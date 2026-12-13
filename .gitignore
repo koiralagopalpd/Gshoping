@@ -1,0 +1,16 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+wp-config.php
+wp-content/uploads/
+wp-content/cache/
+vendor/
+node_modules/
+.phpunit.cache/
+.phpcs-cache
+.DS_Store
+Thumbs.db
+*.log
+*.sql
+*.sql.gz
