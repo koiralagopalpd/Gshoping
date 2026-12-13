@@ -68,6 +68,6 @@ add_action( 'plugins_loaded', 'gshoping_init_admin' );
  * Initialize WooCommerce event integration after WooCommerce loads.
  */
 function gshoping_init_woocommerce() {
-	Gshoping_WooCommerce_Integration::init();
+	Gshoping_WooCommerce::init();
 }
 add_action( 'plugins_loaded', 'gshoping_init_woocommerce', 20 );
