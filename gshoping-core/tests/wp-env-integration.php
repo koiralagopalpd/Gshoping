@@ -64,7 +64,7 @@ gshoping_integration_assert( $main_store && 'Main Store' === $main_store->name, 
 // Simulate an existing schema-v1 installation and verify the additive v2 upgrade.
 $stock_balance_table = $wpdb->prefix . 'gshoping_stock_balances';
 // This test database is disposable; drop only the newly introduced v2 table before running the migration.
-$wpdb->query( 'DROP TABLE ' . $stock_balance_table );
+$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', $stock_balance_table ) );
 update_option( 'gshoping_db_version', '1' );
 gshoping_maybe_upgrade();
 $upgraded_balance_table = $wpdb->get_var(
