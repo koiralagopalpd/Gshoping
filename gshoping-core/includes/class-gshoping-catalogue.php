@@ -10,6 +10,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Adds catalogue features without duplicating WooCommerce product records.
+ */
 final class Gshoping_Catalogue {
 	/**
 	 * Translate commonly used catalogue labels for Nepali-admin sites.
@@ -25,7 +28,7 @@ final class Gshoping_Catalogue {
 		if ( 'gshoping' !== $domain || ! function_exists( 'get_locale' ) || 'ne_NP' !== get_locale() ) {
 			return $translation;
 		}
-	
+
 		$labels = array(
 			'Barcode' => 'बारकोड',
 			'Unit' => 'एकाइ',
@@ -54,10 +57,10 @@ final class Gshoping_Catalogue {
 			'Choose the unit used when counting or selling this product.' => 'सामान गन्दा वा बिक्री गर्दा प्रयोग हुने एकाइ छान्नुहोस्।',
 			'Internal purchase cost. This value is not shown to customers.' => 'आन्तरिक खरिद लागत। यो मूल्य ग्राहकलाई देखाइँदैन।',
 		);
-	
+
 		return isset( $labels[ $text ] ) ? $labels[ $text ] : $translation;
 	}
-	
+
 
 	/**
 	 * Register catalogue hooks.
