@@ -82,7 +82,16 @@ gshoping_integration_assert( '' === $duplicate->get_meta( '_gshoping_barcode', t
 $imported = new WC_Product_Simple();
 $imported->set_name( 'Gshoping CSV Import Sample' );
 $imported->set_status( 'draft' );
-$imported->save();
+$imported_id = $imported->save();
+// Match the real CSV-import context: the importing user owns the new draft product.
+wp_update_post(
+	array(
+		'ID'          => $imported_id,
+		'post_author' => get_current_user_id(),
+	)
+);
+$imported = wc_get_product( $imported_id );
+gshoping_integration_assert( current_user_can( 'edit_post', $imported_id ), 'Importer can edit the newly created draft product' );
 $imported = Gshoping_Catalogue::import_csv_product(
 	$imported,
 	array(
