@@ -205,4 +205,22 @@ $_POST['_gshoping_variation_cost_price'][0] = '';
 Gshoping_Catalogue::save_variation_cost_price( 301, 0 );
 check( null === $variation->meta_value( '_gshoping_cost_price' ), 'blank variation cost clears metadata' );
 
+// Product units are restricted to the configured unit list.
+$unit_product = new WC_Product( 401 );
+$_POST = array( '_gshoping_unit' => 'kg', 'woocommerce_meta_nonce' => 'valid' );
+Gshoping_Catalogue::save_unit( $unit_product );
+check( 'kg' === $unit_product->meta_value( '_gshoping_unit' ), 'supported product unit is saved' );
+$_POST['_gshoping_unit'] = 'made-up-unit';
+Gshoping_Catalogue::save_unit( $unit_product );
+check( 'kg' === $unit_product->meta_value( '_gshoping_unit' ), 'unsupported product unit is rejected' );
+$GLOBALS['nonce_valid'] = false;
+$_POST['_gshoping_unit'] = 'piece';
+Gshoping_Catalogue::save_unit( $unit_product );
+check( 'kg' === $unit_product->meta_value( '_gshoping_unit' ), 'invalid nonce prevents unit change' );
+$GLOBALS['nonce_valid'] = true;
+$GLOBALS['can_edit_product'] = false;
+Gshoping_Catalogue::save_unit( $unit_product );
+check( 'kg' === $unit_product->meta_value( '_gshoping_unit' ), 'missing permission prevents unit change' );
+$GLOBALS['can_edit_product'] = true;
+
 echo "PASS: Gshoping foundation, barcode and cost-price validation smoke tests completed.\n";
