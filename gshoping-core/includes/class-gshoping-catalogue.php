@@ -228,7 +228,7 @@ final class Gshoping_Catalogue {
 	/**
 	 * Export a product barcode.
 	 *
-	 * @param string    $value   Existing export value.
+	 * @param string     $value   Existing export value.
 	 * @param WC_Product $product Product being exported.
 	 * @return string
 	 */
