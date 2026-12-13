@@ -33,6 +33,7 @@ function plugin_dir_url( $file ) { return 'https://example.test/plugins/'; }
 function register_activation_hook( $file, $callback ) { $GLOBALS['activation'] = $callback; }
 function register_deactivation_hook( $file, $callback ) { $GLOBALS['deactivation'] = $callback; }
 function add_action( $hook, $callback, $priority = 10, $accepted_args = 1 ) { $GLOBALS['hooks'][$hook][] = array($callback,$priority,$accepted_args); }
+function add_filter( $hook, $callback, $priority = 10, $accepted_args = 1 ) { $GLOBALS['filters'][$hook][] = array($callback,$priority,$accepted_args); }
 function is_admin() { return true; }
 function get_option( $key, $default = false ) { return $GLOBALS['options'][$key] ?? $default; }
 function update_option( $key, $value, $autoload = null ) { $GLOBALS['options'][$key] = $value; }
@@ -107,6 +108,11 @@ check(isset($GLOBALS['hooks']['woocommerce_product_options_pricing']),'Catalogue
 check(isset($GLOBALS['hooks']['woocommerce_variation_options_pricing']),'Variation cost-price field hook registered');
 check(isset($GLOBALS['hooks']['woocommerce_save_product_variation']),'Variation cost-price save hook registered');
 check(isset($GLOBALS['hooks']['woocommerce_admin_process_product_object']),'Catalogue barcode save hook registered');
+check(isset($GLOBALS['filters']['manage_edit-product_columns']),'Catalogue list columns filter registered');
+check(isset($GLOBALS['hooks']['manage_product_posts_custom_column']),'Catalogue list column renderer registered');
+check(isset($GLOBALS['hooks']['restrict_manage_posts']),'Catalogue filter controls registered');
+check(isset($GLOBALS['hooks']['pre_get_posts']),'Catalogue query filters registered');
+check(isset($GLOBALS['filters']['posts_search']),'Barcode search extension registered');
 call_user_func($GLOBALS['hooks']['init'][0][0]);
 check(isset($GLOBALS['taxonomies']['product_brand']),'Product brand taxonomy registered');
 check(!empty($GLOBALS['taxonomies']['product_brand']['show_in_rest']),'Product brand taxonomy supports REST');
