@@ -36,7 +36,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [~] Add admin navigation and basic audit logging; settings and health checks still pending.
 - [~] Add WooCommerce hooks for product saves, customer creation, order status changes and refunds; live WordPress/WooCommerce event tests still pending.
 - [x] Add safe uninstall/deactivation policy that preserves all business records (destructive deletion is not exposed).
-- [ ] Add automated tests for installation, upgrades, permissions and WooCommerce compatibility.
+- [~] Add automated foundation smoke tests for schema creation, initial store, role capabilities, hashed-IP audit logging and WooCommerce hook registration; real WordPress/WooCommerce upgrade, permission and event compatibility tests remain pending.
 
 ### Phase 2 — Product catalogue
 - [ ] Product/category/brand management.
@@ -168,6 +168,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 1 — WordPress/WooCommerce core integration (foundation code committed; runtime verification and shop-profile confirmation pending)
+- Current phase: Phase 1 — WordPress/WooCommerce core integration (foundation smoke tests pass on PHP 7.4, 8.1, 8.2, 8.3 and 8.4; real WordPress/WooCommerce runtime verification and shop-profile confirmation pending)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
