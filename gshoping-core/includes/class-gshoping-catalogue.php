@@ -24,10 +24,12 @@ final class Gshoping_Catalogue {
 
 		add_action( 'init', array( __CLASS__, 'register_brand_taxonomy' ) );
 		add_action( 'woocommerce_product_options_inventory_product_data', array( __CLASS__, 'render_barcode_field' ) );
+		add_action( 'woocommerce_product_options_inventory_product_data', array( __CLASS__, 'render_unit_field' ) );
 		add_action( 'woocommerce_product_options_pricing', array( __CLASS__, 'render_cost_price_field' ) );
 		add_action( 'woocommerce_variation_options_pricing', array( __CLASS__, 'render_variation_cost_price_field' ), 10, 3 );
 		add_action( 'woocommerce_save_product_variation', array( __CLASS__, 'save_variation_cost_price' ), 10, 2 );
 		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'save_barcode' ) );
+		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'save_unit' ) );
 		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'save_cost_price' ) );
 	}
 
@@ -78,6 +80,70 @@ final class Gshoping_Catalogue {
 				'value'       => $product_object ? $product_object->get_meta( '_gshoping_barcode', true ) : '',
 			)
 		);
+	}
+
+	/**
+	 * Return supported stock/selling units.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function get_units() {
+		return array(
+			'piece'  => __( 'Piece (pcs)', 'gshoping' ),
+			'kg'     => __( 'Kilogram (kg)', 'gshoping' ),
+			'g'      => __( 'Gram (g)', 'gshoping' ),
+			'l'      => __( 'Litre (L)', 'gshoping' ),
+			'ml'     => __( 'Millilitre (ml)', 'gshoping' ),
+			'm'      => __( 'Metre (m)', 'gshoping' ),
+			'cm'     => __( 'Centimetre (cm)', 'gshoping' ),
+			'pack'   => __( 'Pack', 'gshoping' ),
+			'box'    => __( 'Box', 'gshoping' ),
+			'dozen'  => __( 'Dozen', 'gshoping' ),
+		);
+	}
+
+	/**
+	 * Render the product unit selector in inventory data.
+	 */
+	public static function render_unit_field() {
+		global $product_object;
+
+		woocommerce_wp_select(
+			array(
+				'id'          => '_gshoping_unit',
+				'label'       => __( 'Unit of measure', 'gshoping' ),
+				'description' => __( 'Choose the unit used when counting or selling this product.', 'gshoping' ),
+				'desc_tip'    => true,
+				'value'       => $product_object ? $product_object->get_meta( '_gshoping_unit', true ) : 'piece',
+				'options'     => self::get_units(),
+			)
+		);
+	}
+
+	/**
+	 * Validate and save the product unit.
+	 *
+	 * @param WC_Product $product Product being saved.
+	 */
+	public static function save_unit( $product ) {
+		if ( ! is_a( $product, 'WC_Product' ) || ! isset( $_POST['_gshoping_unit'], $_POST['woocommerce_meta_nonce'] ) ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce values must be unslashed before verification, not sanitized.
+		if ( ! wp_verify_nonce( wp_unslash( $_POST['woocommerce_meta_nonce'] ), 'woocommerce_save_data' ) || ! current_user_can( 'edit_post', $product->get_id() ) ) {
+			return;
+		}
+
+		$unit = sanitize_key( wp_unslash( $_POST['_gshoping_unit'] ) );
+		$units = self::get_units();
+
+		if ( ! array_key_exists( $unit, $units ) ) {
+			WC_Admin_Meta_Boxes::add_error( __( 'Please select a supported unit of measure.', 'gshoping' ) );
+			return;
+		}
+
+		$product->update_meta_data( '_gshoping_unit', $unit );
 	}
 
 	/**
