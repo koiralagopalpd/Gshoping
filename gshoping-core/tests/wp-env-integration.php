@@ -30,6 +30,7 @@ global $wpdb;
 $expected_tables = array(
 	$wpdb->prefix . 'gshoping_branches',
 	$wpdb->prefix . 'gshoping_stock_movements',
+	$wpdb->prefix . 'gshoping_stock_balances',
 	$wpdb->prefix . 'gshoping_audit_logs',
 );
 foreach ( $expected_tables as $table ) {
@@ -70,6 +71,59 @@ $product = wc_get_product( $product_id );
 gshoping_integration_assert( 'INT-TEST-1001' === $product->get_meta( '_gshoping_barcode', true ), 'Barcode persists through WooCommerce CRUD' );
 gshoping_integration_assert( 'kg' === $product->get_meta( '_gshoping_unit', true ), 'Unit persists through WooCommerce CRUD' );
 gshoping_integration_assert( '75.50' === $product->get_meta( '_gshoping_cost_price', true ), 'Private cost price persists through WooCommerce CRUD' );
+
+gshoping_integration_assert( class_exists( 'Gshoping_Inventory' ), 'Inventory ledger service is loaded' );
+$main_branch_id = (int) $wpdb->get_var( "SELECT id FROM {$wpdb->prefix}gshoping_branches WHERE code = 'MAIN'" );
+$opening_movement_id = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $product_id,
+		'movement_type' => 'opening',
+		'quantity'      => '10',
+		'note'          => 'Integration opening balance',
+	)
+);
+gshoping_integration_assert( is_int( $opening_movement_id ) && $opening_movement_id > 0, 'Opening stock movement is recorded in the ledger' );
+gshoping_integration_assert( 10.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Opening stock creates the expected branch balance' );
+
+$sale_movement_id = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $product_id,
+		'movement_type' => 'sale',
+		'quantity'      => '3.5',
+		'reference_type'=> 'integration_test',
+		'reference_id'  => $product_id,
+	)
+);
+gshoping_integration_assert( is_int( $sale_movement_id ) && $sale_movement_id > 0, 'POS sale movement is recorded in the ledger' );
+gshoping_integration_assert( 6.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Sale movement atomically reduces the stock balance' );
+
+$oversell = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $product_id,
+		'movement_type' => 'sale',
+		'quantity'      => '7',
+	)
+);
+gshoping_integration_assert( is_wp_error( $oversell ) && 'gshoping_insufficient_stock' === $oversell->get_error_code(), 'Insufficient stock sale is rejected' );
+gshoping_integration_assert( 6.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Rejected oversell leaves the balance unchanged' );
+
+$invalid_quantity = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $product_id,
+		'movement_type' => 'opening',
+		'quantity'      => '0',
+	)
+);
+gshoping_integration_assert( is_wp_error( $invalid_quantity ), 'Zero-quantity stock movement is rejected' );
+
+$movement_history = Gshoping_Inventory::get_movement_history( $main_branch_id, $product_id );
+gshoping_integration_assert( 2 === count( $movement_history ) && 'sale' === $movement_history[0]->movement_type, 'Stock movement history returns newest ledger entries first' );
+
+
 
 $duplicate = new WC_Product_Simple();
 $duplicate->set_name( 'Gshoping Duplicate Barcode Sample' );
