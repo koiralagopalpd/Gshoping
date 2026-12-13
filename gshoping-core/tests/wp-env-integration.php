@@ -92,7 +92,7 @@ $sale_movement_id = Gshoping_Inventory::record_movement(
 		'product_id'    => $product_id,
 		'movement_type' => 'sale',
 		'quantity'      => '3.5',
-		'reference_type'=> 'integration_test',
+		'reference_type' => 'integration_test',
 		'reference_id'  => $product_id,
 	)
 );
