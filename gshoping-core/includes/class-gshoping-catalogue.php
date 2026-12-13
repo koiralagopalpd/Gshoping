@@ -25,6 +25,8 @@ final class Gshoping_Catalogue {
 		add_action( 'init', array( __CLASS__, 'register_brand_taxonomy' ) );
 		add_action( 'woocommerce_product_options_inventory_product_data', array( __CLASS__, 'render_barcode_field' ) );
 		add_action( 'woocommerce_product_options_pricing', array( __CLASS__, 'render_cost_price_field' ) );
+		add_action( 'woocommerce_variation_options_pricing', array( __CLASS__, 'render_variation_cost_price_field' ), 10, 3 );
+		add_action( 'woocommerce_save_product_variation', array( __CLASS__, 'save_variation_cost_price' ), 10, 2 );
 		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'save_barcode' ) );
 		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'save_cost_price' ) );
 	}
@@ -101,6 +103,83 @@ final class Gshoping_Catalogue {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Render the private cost-price input for a product variation.
+	 *
+	 * @param int          $loop           Variation row index.
+	 * @param array        $variation_data Variation form data.
+	 * @param WC_Product   $variation      Variation product.
+	 */
+	public static function render_variation_cost_price_field( $loop, $variation_data, $variation ) {
+		if ( ! is_a( $variation, 'WC_Product_Variation' ) ) {
+			return;
+		}
+
+		woocommerce_wp_text_input(
+			array(
+				'id'                => '_gshoping_variation_cost_price[' . absint( $loop ) . ']',
+				'label'             => __( 'Cost price (internal)', 'gshoping' ),
+				'description'       => __( 'Internal purchase cost for this variation. Not shown to customers.', 'gshoping' ),
+				'desc_tip'          => true,
+				'type'              => 'text',
+				'value'             => $variation->get_meta( '_gshoping_cost_price', true ),
+				'custom_attributes' => array(
+					'inputmode'    => 'decimal',
+					'autocomplete' => 'off',
+				),
+			)
+		);
+	}
+
+	/**
+	 * Validate and save a variation's private cost price.
+	 *
+	 * WooCommerce validates the save-variations request before firing this hook;
+	 * verify its nonce again here and check permission for the variation itself.
+	 *
+	 * @param int $variation_id Variation product ID.
+	 * @param int $loop         Variation row index.
+	 */
+	public static function save_variation_cost_price( $variation_id, $loop ) {
+		if ( ! isset( $_POST['_gshoping_variation_cost_price'], $_POST['security'] ) || ! is_array( $_POST['_gshoping_variation_cost_price'] ) ) {
+			return;
+		}
+
+		$variation_id = absint( $variation_id );
+		$loop         = absint( $loop );
+		$posted_costs = wp_unslash( $_POST['_gshoping_variation_cost_price'] );
+
+		if ( ! array_key_exists( $loop, $posted_costs ) ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce values must be unslashed before verification, not sanitized.
+		if ( ! wp_verify_nonce( wp_unslash( $_POST['security'] ), 'save-variations' ) || ! current_user_can( 'edit_post', $variation_id ) ) {
+			return;
+		}
+
+		$variation = wc_get_product( $variation_id );
+		if ( ! is_a( $variation, 'WC_Product_Variation' ) ) {
+			return;
+		}
+
+		$raw_cost = trim( sanitize_text_field( $posted_costs[ $loop ] ) );
+		if ( '' === $raw_cost ) {
+			$variation->delete_meta_data( '_gshoping_cost_price' );
+			$variation->save();
+			return;
+		}
+
+		$cost = wc_format_decimal( $raw_cost );
+		if ( '' === $cost || ! is_numeric( $cost ) || (float) $cost < 0 || strlen( (string) $cost ) > 30 ) {
+			WC_Admin_Meta_Boxes::add_error( __( 'Variation cost price must be a valid non-negative amount.', 'gshoping' ) );
+			return;
+		}
+
+		$variation->update_meta_data( '_gshoping_cost_price', $cost );
+		$variation->save();
 	}
 
 	/**
