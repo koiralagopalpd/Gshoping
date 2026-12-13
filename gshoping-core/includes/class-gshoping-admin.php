@@ -104,7 +104,7 @@ final class Gshoping_Admin {
 		$movement_types = array(
 			'opening'        => __( 'Opening stock', 'gshoping' ),
 			'purchase'       => __( 'Purchase received', 'gshoping' ),
-			'purchase_return'=> __( 'Purchase return', 'gshoping' ),
+			'purchase_return' => __( 'Purchase return', 'gshoping' ),
 			'adjustment_in'  => __( 'Adjustment in', 'gshoping' ),
 			'adjustment_out' => __( 'Adjustment out', 'gshoping' ),
 			'damaged'        => __( 'Damaged stock', 'gshoping' ),
@@ -274,7 +274,7 @@ final class Gshoping_Admin {
 				array(
 					'page'             => 'gshoping-inventory',
 					'gshoping_result'  => 'success',
-					'gshoping_movement'=> absint( $result ),
+					'gshoping_movement' => absint( $result ),
 				),
 				admin_url( 'admin.php' )
 			);
