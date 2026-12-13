@@ -105,6 +105,45 @@ gshoping_integration_assert( 'INT-CSV-2001' === $stored_import_barcode, 'CSV imp
 $imported = wc_get_product( $imported_id );
 gshoping_integration_assert( '20.25' === $imported->get_meta( '_gshoping_cost_price', true ), 'Privileged CSV import stores private cost price' );
 
+// Exercise the real WooCommerce variable-product and variation cost-price workflow.
+$variable_product = new WC_Product_Variable();
+$variable_product->set_name( 'Gshoping Variation Integration Sample' );
+$variable_product->set_status( 'publish' );
+$variable_product_id = $variable_product->save();
+gshoping_integration_assert( $variable_product_id > 0, 'WooCommerce variable parent product can be created' );
+
+$variation = new WC_Product_Variation();
+$variation->set_parent_id( $variable_product_id );
+$variation->set_regular_price( '150.00' );
+$variation_id = $variation->save();
+gshoping_integration_assert( $variation_id > 0, 'WooCommerce variation can be created and attached to its parent' );
+
+$_POST = array(
+	'_gshoping_variation_cost_price' => array( 0 => '33.40' ),
+	'security'                       => wp_create_nonce( 'save-variations' ),
+);
+Gshoping_Catalogue::save_variation_cost_price( $variation_id, 0 );
+$variation = wc_get_product( $variation_id );
+gshoping_integration_assert( '33.40' === $variation->get_meta( '_gshoping_cost_price', true ), 'Variation cost price saves through WooCommerce CRUD' );
+
+$_POST['_gshoping_variation_cost_price'][0] = '-5';
+Gshoping_Catalogue::save_variation_cost_price( $variation_id, 0 );
+$variation = wc_get_product( $variation_id );
+gshoping_integration_assert( '33.40' === $variation->get_meta( '_gshoping_cost_price', true ), 'Negative variation cost price is rejected without overwriting saved value' );
+
+$_POST['_gshoping_variation_cost_price'][0] = '';
+Gshoping_Catalogue::save_variation_cost_price( $variation_id, 0 );
+$variation = wc_get_product( $variation_id );
+gshoping_integration_assert( '' === $variation->get_meta( '_gshoping_cost_price', true ), 'Blank variation cost price clears saved metadata' );
+
+$_POST = array(
+	'_gshoping_variation_cost_price' => array( 0 => '44.00' ),
+	'security'                       => 'invalid-nonce',
+);
+Gshoping_Catalogue::save_variation_cost_price( $variation_id, 0 );
+$variation = wc_get_product( $variation_id );
+gshoping_integration_assert( '' === $variation->get_meta( '_gshoping_cost_price', true ), 'Invalid variation nonce prevents cost-price changes' );
+
 $exported_cost = Gshoping_Catalogue::export_cost_price( '', $product );
 gshoping_integration_assert( '75.50' === $exported_cost, 'WooCommerce manager can export private cost price' );
 
@@ -118,5 +157,7 @@ gshoping_integration_assert( 'बारकोड' === $nepali, 'Nepali catalogue
 wp_delete_post( $product_id, true );
 wp_delete_post( $duplicate_id, true );
 wp_delete_post( $imported->get_id(), true );
+wp_delete_post( $variation_id, true );
+wp_delete_post( $variable_product_id, true );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
