@@ -35,7 +35,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [~] Add capability-based roles and permissions (owner, manager, cashier, stock staff, accountant); runtime permission tests still pending.
 - [~] Add admin navigation and basic audit logging; settings and health checks still pending.
 - [ ] Integrate with WooCommerce products, customers, orders and refunds without duplicating core records.
-- [ ] Add uninstall policy that preserves business records unless the owner explicitly chooses deletion.
+- [x] Add safe uninstall/deactivation policy that preserves all business records (destructive deletion is not exposed).
 - [ ] Add automated tests for installation, upgrades, permissions and WooCommerce compatibility.
 
 ### Phase 2 — Product catalogue
