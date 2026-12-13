@@ -129,6 +129,18 @@ check(
 	'Nepali locale translates product units'
 );
 check(
+	'Gshoping आन्तरिक लागत मूल्य' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Gshoping Internal Cost Price', 'Gshoping Internal Cost Price', 'gshoping' ),
+	'Nepali locale translates CSV catalogue headings'
+);
+check(
+	'कृपया उपलब्ध मापन एकाइ छान्नुहोस्।' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Please select a supported unit of measure.', 'Please select a supported unit of measure.', 'gshoping' ),
+	'Nepali locale translates catalogue validation messages'
+);
+check(
+	'यो बारकोड अर्को सामानमा पहिले नै प्रयोग भएको छ.' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'This barcode is already assigned to another product.', 'This barcode is already assigned to another product.', 'gshoping' ),
+	'Nepali locale translates duplicate barcode errors'
+);
+check(
 	'Barcode' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Barcode', 'Barcode', 'other-domain' ),
 	'translation does not affect other text domains'
 );
