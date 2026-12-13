@@ -34,7 +34,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [~] Create installable Gshoping Core plugin with activation and additive schema installation (runtime installation test still pending).
 - [~] Add capability-based roles and permissions (owner, manager, cashier, stock staff, accountant); runtime permission tests still pending.
 - [~] Add admin navigation and basic audit logging; settings and health checks still pending.
-- [ ] Integrate with WooCommerce products, customers, orders and refunds without duplicating core records.
+- [~] Add WooCommerce hooks for product saves, customer creation, order status changes and refunds; live WordPress/WooCommerce event tests still pending.
 - [x] Add safe uninstall/deactivation policy that preserves all business records (destructive deletion is not exposed).
 - [ ] Add automated tests for installation, upgrades, permissions and WooCommerce compatibility.
 
