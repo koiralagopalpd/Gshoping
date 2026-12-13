@@ -39,8 +39,8 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [~] Add automated foundation smoke tests for schema creation, initial store, role capabilities, hashed-IP audit logging and WooCommerce hook registration; real WordPress/WooCommerce upgrade, permission and event compatibility tests remain pending.
 
 ### Phase 2 — Product catalogue
-- [ ] Product/category/brand management.
-- [ ] SKU and barcode support; unique-code validation.
+- [~] Use WooCommerce as the canonical product/category manager; add a Gshoping product-brand taxonomy (runtime admin verification pending).
+- [~] Use WooCommerce SKU handling and add a Gshoping barcode field with duplicate checking (runtime save/duplicate validation pending).
 - [ ] Product variants, units, images and descriptions.
 - [ ] Cost price, selling price, tax class and price history.
 - [ ] Product search, filters and import/export.
@@ -168,6 +168,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 1 — WordPress/WooCommerce core integration (foundation smoke tests pass on PHP 7.4, 8.1, 8.2, 8.3 and 8.4; real WordPress/WooCommerce runtime verification and shop-profile confirmation pending)
+- Current phase: Phase 2 — Product catalogue (WooCommerce-backed brand taxonomy and barcode field implemented; runtime WordPress/WooCommerce verification pending; Phase 1 foundation smoke tests pass across PHP 7.4, 8.1, 8.2, 8.3 and 8.4)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
