@@ -108,9 +108,9 @@ final class Gshoping_Catalogue {
 	/**
 	 * Render the private cost-price input for a product variation.
 	 *
-	 * @param int          $loop           Variation row index.
-	 * @param array        $variation_data Variation form data.
-	 * @param WC_Product   $variation      Variation product.
+	 * @param int        $loop           Variation row index.
+	 * @param array      $variation_data Variation form data.
+	 * @param WC_Product $variation      Variation product.
 	 */
 	public static function render_variation_cost_price_field( $loop, $variation_data, $variation ) {
 		if ( ! is_a( $variation, 'WC_Product_Variation' ) ) {
@@ -143,6 +143,7 @@ final class Gshoping_Catalogue {
 	 * @param int $loop         Variation row index.
 	 */
 	public static function save_variation_cost_price( $variation_id, $loop ) {
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validate the array shape before unslashing and sanitizing its selected scalar value.
 		if ( ! isset( $_POST['_gshoping_variation_cost_price'], $_POST['security'] ) || ! is_array( $_POST['_gshoping_variation_cost_price'] ) ) {
 			return;
 		}
