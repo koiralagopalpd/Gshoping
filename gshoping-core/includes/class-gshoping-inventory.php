@@ -93,7 +93,7 @@ final class Gshoping_Inventory {
 
 		$active_branch = $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT id FROM %i WHERE id = %d AND is_active = 1",
+				'SELECT id FROM %i WHERE id = %d AND is_active = 1',
 				$branch_table,
 				$branch_id
 			)
@@ -109,8 +109,8 @@ final class Gshoping_Inventory {
 		$now = current_time( 'mysql', true );
 		$created_balance = $wpdb->query(
 			$wpdb->prepare(
-				"INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, updated_at)
-				VALUES (%d, %d, %d, 0, %s)",
+				'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, updated_at)
+				VALUES (%d, %d, %d, 0, %s)',
 				$balance_table,
 				$branch_id,
 				$product_id,
@@ -126,9 +126,9 @@ final class Gshoping_Inventory {
 
 		$current_balance = $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT quantity FROM %i
+				'SELECT quantity FROM %i
 				WHERE branch_id = %d AND product_id = %d AND variation_id = %d
-				FOR UPDATE",
+				FOR UPDATE',
 				$balance_table,
 				$branch_id,
 				$product_id,
@@ -151,9 +151,9 @@ final class Gshoping_Inventory {
 		$delta = $is_inbound ? $quantity_value : -$quantity_value;
 		$updated = $wpdb->query(
 			$wpdb->prepare(
-				"UPDATE %i
+				'UPDATE %i
 				SET quantity = quantity + %f, updated_at = %s
-				WHERE branch_id = %d AND product_id = %d AND variation_id = %d",
+				WHERE branch_id = %d AND product_id = %d AND variation_id = %d',
 				$balance_table,
 				$delta,
 				$now,
@@ -226,8 +226,8 @@ final class Gshoping_Inventory {
 		$table = $wpdb->prefix . 'gshoping_stock_balances';
 		$value = $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT quantity FROM %i
-				WHERE branch_id = %d AND product_id = %d AND variation_id = %d",
+				'SELECT quantity FROM %i
+				WHERE branch_id = %d AND product_id = %d AND variation_id = %d',
 				$table,
 				absint( $branch_id ),
 				absint( $product_id ),
@@ -257,9 +257,9 @@ final class Gshoping_Inventory {
 
 		return $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT * FROM %i
+				'SELECT * FROM %i
 				WHERE branch_id = %d AND product_id = %d AND variation_id = %d
-				ORDER BY id DESC LIMIT %d OFFSET %d",
+				ORDER BY id DESC LIMIT %d OFFSET %d',
 				$table,
 				absint( $branch_id ),
 				absint( $product_id ),
