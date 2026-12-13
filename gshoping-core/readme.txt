@@ -12,7 +12,7 @@ Core WordPress plugin for the Gshoping Nepal Retail Management System.
 1. Upload the `gshoping-core` folder to `wp-content/plugins/`, or install its ZIP from WordPress Admin → Plugins → Add New → Upload Plugin.
 2. Activate **Gshoping Core**.
 3. Open the **Gshoping** menu in WordPress Admin.
-4. Activation creates the initial Main Store, stock movement and audit tables, and capability-based staff roles.
+4. Activation creates the initial Main Store, InnoDB stock movement/balance tables, audit table, and capability-based staff roles. Existing installations are upgraded additively to schema version 2.
 
 ## Current scope (0.1.0)
 - Plugin bootstrap and activation.
@@ -23,8 +23,16 @@ Core WordPress plugin for the Gshoping Nepal Retail Management System.
 - Admin dashboard foundation.
 - WooCommerce-backed product brand taxonomy.
 - Product inventory barcode field with duplicate-code lookup.
+- Append-only inventory movement ledger with per-branch/product/variation balances.
+- Transactional stock movement API with InnoDB row locking, rollback on insufficient stock, movement history and audit records.
+- Opening/adjustment reason validation and cashier POS permission for sale movements.
+
+## Inventory API (internal integration)
+Use `Gshoping_Inventory::record_movement()` for stock changes; do not write directly to stock tables. Supported movement types are `opening`, `purchase`, `sale_return`, `adjustment_in`, `transfer_in`, `sale`, `purchase_return`, `adjustment_out`, `damaged`, `expired` and `transfer_out`. Manual opening, adjustment, damage and expiry movements require a reason in `note`. Cashiers may record `sale` and `sale_return`; other movements require `gshoping_manage_inventory`.
+
+The API returns a movement ID on success or `WP_Error` on failure. Use `Gshoping_Inventory::get_stock_balance()` and `Gshoping_Inventory::get_movement_history()` to read the ledger state. The API does not yet synchronize WooCommerce `_stock` or automatically process online orders; those integrations are still pending.
 
 ## Not implemented yet
-POS transactions, stock balance calculations, WooCommerce stock synchronization, purchasing workflows, accounting postings, tax invoices, payment processing, multi-branch transfers and production deployment. Product brand/barcode features still require runtime WordPress/WooCommerce acceptance testing.
+POS screens and transaction orchestration, WooCommerce stock synchronization, online-order reservations, purchasing workflows, accounting postings, tax invoices, payment processing, multi-branch transfer workflows and production deployment. Concurrent load testing and browser-based inventory administration acceptance are also pending.
 
 **Do not use this development build for real business transactions.**
