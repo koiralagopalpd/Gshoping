@@ -113,6 +113,10 @@ check(isset($GLOBALS['hooks']['manage_product_posts_custom_column']),'Catalogue 
 check(isset($GLOBALS['hooks']['restrict_manage_posts']),'Catalogue filter controls registered');
 check(isset($GLOBALS['hooks']['pre_get_posts']),'Catalogue query filters registered');
 check(isset($GLOBALS['filters']['posts_search']),'Barcode search extension registered');
+check(isset($GLOBALS['filters']['woocommerce_product_export_product_default_columns']),'Gshoping CSV export columns registered');
+check(isset($GLOBALS['filters']['woocommerce_csv_product_import_mapping_default_columns']),'Gshoping CSV import mappings registered');
+check(isset($GLOBALS['filters']['woocommerce_product_import_inserted_product_object']),'Gshoping CSV import handler registered');
+
 call_user_func($GLOBALS['hooks']['init'][0][0]);
 check(isset($GLOBALS['taxonomies']['product_brand']),'Product brand taxonomy registered');
 check(!empty($GLOBALS['taxonomies']['product_brand']['show_in_rest']),'Product brand taxonomy supports REST');
@@ -228,5 +232,29 @@ $GLOBALS['can_edit_product'] = false;
 Gshoping_Catalogue::save_unit( $unit_product );
 check( 'kg' === $unit_product->meta_value( '_gshoping_unit' ), 'missing permission prevents unit change' );
 $GLOBALS['can_edit_product'] = true;
+
+// CSV import stores validated catalogue metadata through WooCommerce CRUD.
+$csv_product = new WC_Product( 501 );
+$GLOBALS['products'] = array();
+$imported = Gshoping_Catalogue::import_csv_product(
+	$csv_product,
+	array(
+		'gshoping_barcode' => 'CSV-501',
+		'gshoping_unit' => 'kg',
+		'gshoping_cost_price' => '42.75',
+	)
+);
+check( 'CSV-501' === $imported->meta_value( '_gshoping_barcode' ), 'CSV import stores barcode' );
+check( 'kg' === $imported->meta_value( '_gshoping_unit' ), 'CSV import stores supported unit' );
+check( '42.75' === $imported->meta_value( '_gshoping_cost_price' ), 'privileged CSV import stores normalized internal cost' );
+check( in_array( 501, $GLOBALS['saved_products'], true ), 'CSV import persists product metadata' );
+
+$csv_invalid_product = new WC_Product( 502 );
+Gshoping_Catalogue::import_csv_product(
+	$csv_invalid_product,
+	array( 'gshoping_unit' => 'unknown', 'gshoping_cost_price' => '-3' )
+);
+check( '' === $csv_invalid_product->meta_value( '_gshoping_unit' ), 'CSV import rejects unsupported unit' );
+check( null === $csv_invalid_product->meta_value( '_gshoping_cost_price' ), 'CSV import rejects negative internal cost' );
 
 echo "PASS: Gshoping foundation, barcode and cost-price validation smoke tests completed.\n";
