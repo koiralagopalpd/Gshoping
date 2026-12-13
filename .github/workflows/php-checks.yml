@@ -27,5 +27,7 @@ jobs:
         run: composer install --no-interaction --prefer-dist
       - name: Check PHP syntax
         run: composer lint
+      - name: Run foundation smoke tests
+        run: composer test
       - name: Check WordPress coding standards
         run: composer cs
