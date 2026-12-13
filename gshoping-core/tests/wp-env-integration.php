@@ -44,7 +44,8 @@ $balance_status = $wpdb->get_row(
 		$wpdb->esc_like( $wpdb->prefix . 'gshoping_stock_balances' )
 	)
 );
-gshoping_integration_assert( $balance_status && 'InnoDB' === $balance_status->Engine, 'Stock balance table uses InnoDB row-level transactions' );
+$balance_status_data = $balance_status ? get_object_vars( $balance_status ) : array();
+gshoping_integration_assert( isset( $balance_status_data['Engine'] ) && 'InnoDB' === $balance_status_data['Engine'], 'Stock balance table uses InnoDB row-level transactions' );
 
 $main_store = $wpdb->get_row( "SELECT * FROM {$wpdb->prefix}gshoping_branches WHERE code = 'MAIN'" );
 gshoping_integration_assert( $main_store && 'Main Store' === $main_store->name, 'Main Store was installed' );
