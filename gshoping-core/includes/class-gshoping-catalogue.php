@@ -150,6 +150,7 @@ final class Gshoping_Catalogue {
 
 		$variation_id = absint( $variation_id );
 		$loop         = absint( $loop );
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Array values are individually sanitized after selecting the requested variation row.
 		$posted_costs = wp_unslash( $_POST['_gshoping_variation_cost_price'] );
 
 		if ( ! array_key_exists( $loop, $posted_costs ) ) {
