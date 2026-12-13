@@ -103,9 +103,10 @@ $import_debug = array(
 	'product_class' => get_class( $imported ),
 	'product_id'    => $imported_id,
 	'has_barcode'   => isset( $import_data['gshoping_barcode'] ),
-	'barcode_value' => isset( $data['gshoping_barcode'] ) ? $import_data['gshoping_barcode'] : 'MISSING',
+	'barcode_value' => isset( $import_data['gshoping_barcode'] ) ? $import_data['gshoping_barcode'] : 'MISSING',
 	'object_meta'   => $imported->get_meta( '_gshoping_barcode', true ),
 	'db_meta'       => get_post_meta( $imported_id, '_gshoping_barcode', true ),
+	'barcode_matches' => wc_get_products( array( 'limit' => 10, 'return' => 'ids', 'status' => array( 'publish', 'private', 'draft', 'pending' ), 'meta_query' => array( array( 'key' => '_gshoping_barcode', 'value' => 'INT-CSV-2001', 'compare' => '=' ) ) ) ),
 );
 fwrite( STDOUT, 'CSV IMPORT DIAGNOSTIC: ' . wp_json_encode( $import_debug ) . "\\n" );
 gshoping_integration_assert( 'INT-CSV-2001' === $imported->get_meta( '_gshoping_barcode', true ), 'CSV import sets barcode on the returned product object' );
