@@ -1,0 +1,143 @@
+<?php
+/**
+ * Database schema and role capabilities.
+ *
+ * @package Gshoping
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+final class Gshoping_Installer {
+	/**
+	 * Create or upgrade Gshoping tables. dbDelta performs additive schema updates.
+	 */
+	public static function install() {
+		global $wpdb;
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		$charset = $wpdb->get_charset_collate();
+		$prefix  = $wpdb->prefix . 'gshoping_';
+
+		$tables = array();
+
+		$tables[] = "CREATE TABLE {$prefix}branches (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			name varchar(190) NOT NULL,
+			code varchar(50) NOT NULL,
+			address text NULL,
+			is_active tinyint(1) NOT NULL DEFAULT 1,
+			created_at datetime NOT NULL,
+			updated_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY code (code),
+			KEY is_active (is_active)
+		) {$charset};";
+
+		$tables[] = "CREATE TABLE {$prefix}stock_movements (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			branch_id bigint(20) unsigned NOT NULL,
+			product_id bigint(20) unsigned NOT NULL,
+			variation_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			movement_type varchar(40) NOT NULL,
+			quantity decimal(20,6) NOT NULL,
+			reference_type varchar(40) NOT NULL DEFAULT '',
+			reference_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			note text NULL,
+			created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			KEY product_branch (product_id, branch_id),
+			KEY reference_lookup (reference_type, reference_id),
+			KEY created_at (created_at)
+		) {$charset};";
+
+		$tables[] = "CREATE TABLE {$prefix}audit_logs (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			action varchar(100) NOT NULL,
+			object_type varchar(80) NOT NULL DEFAULT '',
+			object_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			details longtext NULL,
+			ip_hash char(64) NOT NULL DEFAULT '',
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			KEY user_action (user_id, action),
+			KEY object_lookup (object_type, object_id),
+			KEY created_at (created_at)
+		) {$charset};";
+
+		foreach ( $tables as $sql ) {
+			dbDelta( $sql );
+		}
+
+		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$prefix}branches" );
+		if ( 0 === $count ) {
+			$wpdb->insert(
+				$prefix . 'branches',
+				array(
+					'name'       => 'Main Store',
+					'code'       => 'MAIN',
+					'address'    => '',
+					'is_active'  => 1,
+					'created_at' => current_time( 'mysql', true ),
+					'updated_at' => current_time( 'mysql', true ),
+				),
+				array( '%s', '%s', '%s', '%d', '%s', '%s' )
+			);
+		}
+
+		update_option( 'gshoping_db_version', GSHOPING_DB_VERSION, false );
+	}
+
+	/**
+	 * Add granular capabilities to administrator and shop roles.
+	 */
+	public static function add_capabilities() {
+		$caps = array(
+			'gshoping_view_dashboard',
+			'gshoping_manage_settings',
+			'gshoping_manage_inventory',
+			'gshoping_manage_purchases',
+			'gshoping_use_pos',
+			'gshoping_manage_accounting',
+			'gshoping_view_reports',
+		);
+
+		$administrator = get_role( 'administrator' );
+		if ( $administrator ) {
+			foreach ( $caps as $cap ) {
+				$administrator->add_cap( $cap );
+			}
+		}
+
+		$roles = array(
+			'gshoping_manager'    => 'Shop Manager',
+			'gshoping_cashier'    => 'Cashier',
+			'gshoping_stock_staff'=> 'Stock Staff',
+			'gshoping_accountant' => 'Accountant',
+		);
+
+		foreach ( $roles as $role_key => $role_name ) {
+			if ( ! get_role( $role_key ) ) {
+				add_role( $role_key, $role_name, array( 'read' => true ) );
+			}
+		}
+
+		$role_caps = array(
+			'gshoping_manager' => array( 'gshoping_view_dashboard', 'gshoping_manage_inventory', 'gshoping_manage_purchases', 'gshoping_use_pos', 'gshoping_view_reports' ),
+			'gshoping_cashier' => array( 'gshoping_use_pos' ),
+			'gshoping_stock_staff' => array( 'gshoping_manage_inventory' ),
+			'gshoping_accountant' => array( 'gshoping_manage_accounting', 'gshoping_view_reports' ),
+		);
+
+		foreach ( $role_caps as $role_key => $role_caps_list ) {
+			$role = get_role( $role_key );
+			if ( $role ) {
+				foreach ( $role_caps_list as $cap ) {
+					$role->add_cap( $cap );
+				}
+			}
+		}
+	}
+}
