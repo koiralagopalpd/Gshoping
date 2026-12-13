@@ -31,9 +31,9 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [ ] Define backup, restore and data migration procedures.
 
 ### Phase 1 — WordPress/WooCommerce core integration
-- [ ] Create installable Gshoping Core plugin with activation/deactivation and safe schema migrations.
-- [ ] Add capability-based roles and permissions (owner, manager, cashier, stock staff, accountant).
-- [ ] Add admin navigation, settings, health checks and audit logging.
+- [~] Create installable Gshoping Core plugin with activation and additive schema installation (runtime installation test still pending).
+- [~] Add capability-based roles and permissions (administrator, manager, cashier, stock staff, accountant); owner-specific role and full permission review still pending.
+- [~] Add admin navigation and basic audit logging; settings and health checks still pending.
 - [ ] Integrate with WooCommerce products, customers, orders and refunds without duplicating core records.
 - [ ] Add uninstall policy that preserves business records unless the owner explicitly chooses deletion.
 - [ ] Add automated tests for installation, upgrades, permissions and WooCommerce compatibility.
@@ -167,7 +167,7 @@ For every task:
 
 ## Current release status
 
-- Version: `0.0.1-dev`
-- Current phase: Phase 0 — Project foundation and requirements
+- Version: `0.1.0-dev`
+- Current phase: Phase 1 — WordPress/WooCommerce core integration (foundation code committed; runtime verification pending)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
