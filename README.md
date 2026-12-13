@@ -36,7 +36,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [~] Add admin navigation and basic audit logging; settings and health checks still pending.
 - [~] Add WooCommerce hooks for product saves, customer creation, order status changes and refunds; live WordPress/WooCommerce event tests still pending.
 - [x] Add safe uninstall/deactivation policy that preserves all business records (destructive deletion is not exposed).
-- [~] Add automated foundation smoke tests for schema creation, initial store, role capabilities, hashed-IP audit logging and WooCommerce hook registration; real WordPress/WooCommerce upgrade, permission and event compatibility tests remain pending.
+- [~] Add automated foundation smoke tests for schema creation, initial store, role capabilities, hashed-IP audit logging and WooCommerce hook registration. A Docker-based `wp-env` environment with real WordPress + WooCommerce integration checks is now wired into CI; migration/upgrade paths, full role matrix and complete order/refund event coverage remain pending.
 
 ### Phase 2 — Product catalogue
 - [~] Use WooCommerce as the canonical product/category manager; add a Gshoping product-brand taxonomy (runtime admin verification pending).
@@ -44,7 +44,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [~] Product variants, selling prices, images and descriptions use WooCommerce native variable products and product fields (runtime variation workflow verification pending); Gshoping product-level unit selector added for pcs, kg, g, L, ml, m, cm, pack, box and dozen (runtime verification pending).
 - [~] Add private internal cost-price field with numeric/non-negative validation and capability/nonce checks; base-product and variation-specific cost fields with automated validation added (runtime verification and cost history remain pending). Selling price and tax class remain WooCommerce-native; price history remains pending.
 - [~] Extend WooCommerce product search to include barcode; add barcode/unit list columns and brand/unit filters (automated hook checks added; runtime query and admin-screen verification pending). Add native WooCommerce CSV columns and import handling for barcode, unit, brand and internal cost price; cost-price export/import is restricted to WooCommerce managers and import validates units, barcode length/uniqueness and non-negative cost (automated tests added; full WooCommerce runtime/import-export verification pending).
-- [~] Add Nepali translations for all Gshoping catalogue labels, CSV headings and catalogue validation messages when the WordPress site locale is `ne_NP`; English remains the default and Unicode Nepali product text is supported by WordPress/WooCommerce (automated locale, CSV-heading, validation-message and Unicode smoke checks added; real WordPress/WooCommerce admin-screen and content-entry verification pending).
+- [~] Add Nepali translations for all Gshoping catalogue labels, CSV headings and catalogue validation messages when the WordPress site locale is `ne_NP`; English remains the default and Unicode Nepali product text is supported by WordPress/WooCommerce (automated locale, CSV-heading, validation-message and Unicode smoke checks added; real admin-screen and content-entry verification pending).
 
 ### Phase 3 — Unified inventory
 - [ ] Branch and store-location foundation (one active store initially).
@@ -165,9 +165,16 @@ For every task:
 7. Do not mark a feature complete merely because files were created.
 8. Do not break or silently remove previously working functionality.
 
+## Development integration test environment
+
+- `.wp-env.json` provisions a disposable WordPress + WooCommerce environment using Docker; it is for automated testing only and contains no production credentials or business data.
+- `gshoping-core/tests/wp-env-integration.php` checks real database tables, initial store, role capabilities, brand taxonomy, WooCommerce product CRUD, barcode duplicate rejection, unit/cost metadata, CSV import, manager-only cost export and audit writes.
+- GitHub Actions runs this integration suite separately from the five-version PHP syntax/smoke/coding-standards matrix. A green result is required before marking the relevant runtime checks complete.
+- Local command sequence (requires Docker and Node.js): `npm install --global @wordpress/env`, `wp-env start`, then `wp-env run cli wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/wp-env-integration.php`, and finally `wp-env stop`.
+
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 2 — Product catalogue (WooCommerce-backed brand taxonomy, barcode validation, base/variation private cost-price fields and product-level unit selector implemented; barcode search and catalogue list filters added but require CI/runtime verification; automated smoke tests previously passed across PHP 7.4, 8.1, 8.2, 8.3 and 8.4)
+- Current phase: Phase 2 — Product catalogue (catalogue features and Nepali labels implemented; real WordPress/WooCommerce CI integration suite has been added and is awaiting its first verified run; admin-screen, variation workflow, barcode search/filter and CSV round-trip checks remain incomplete)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
