@@ -349,22 +349,7 @@ final class Gshoping_Catalogue {
 			if ( '' === $barcode ) {
 				$product->delete_meta_data( '_gshoping_barcode' );
 			} elseif ( strlen( $barcode ) <= 100 ) {
-				$matches = wc_get_products(
-					array(
-						'limit' => 1,
-						'return' => 'ids',
-						'status' => array( 'publish', 'private', 'draft', 'pending' ),
-						'exclude'    => array( $product->get_id() ),
-						'meta_query' => array(
-							array(
-								'key'     => '_gshoping_barcode',
-								'value'   => $barcode,
-								'compare' => '=',
-							),
-						),
-					)
-				);
-				if ( empty( $matches ) ) {
+				if ( ! self::barcode_exists( $barcode, $product->get_id() ) ) {
 					$product->update_meta_data( '_gshoping_barcode', $barcode );
 				}
 			}
@@ -398,6 +383,38 @@ final class Gshoping_Catalogue {
 
 		$product->save();
 		return $product;
+	}
+
+	/**
+	 * Check barcode uniqueness directly against WordPress product metadata.
+	 *
+	 * WooCommerce product queries do not consistently apply custom meta_query
+	 * clauses across supported data stores, so use the canonical postmeta table.
+	 *
+	 * @param string $barcode Barcode to find.
+	 * @param int    $exclude_product_id Product being saved.
+	 * @return bool
+	 */
+	private static function barcode_exists( $barcode, $exclude_product_id ) {
+		global $wpdb;
+
+		$match = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT pm.meta_id FROM {$wpdb->postmeta} AS pm
+				INNER JOIN {$wpdb->posts} AS p ON p.ID = pm.post_id
+				WHERE pm.meta_key = %s
+				AND pm.meta_value = %s
+				AND p.post_type IN ('product', 'product_variation')
+				AND p.post_status IN ('publish', 'private', 'draft', 'pending')
+				AND p.ID <> %d
+				LIMIT 1",
+				'_gshoping_barcode',
+				$barcode,
+				absint( $exclude_product_id )
+			)
+		);
+
+		return ! empty( $match );
 	}
 
 	/**
@@ -680,23 +697,7 @@ final class Gshoping_Catalogue {
 			return;
 		}
 
-		$matches = wc_get_products(
-			array(
-				'limit'      => 1,
-				'return'     => 'ids',
-				'status'     => array( 'publish', 'private', 'draft', 'pending' ),
-				'exclude'    => array( $product->get_id() ),
-				'meta_query' => array(
-					array(
-						'key'     => '_gshoping_barcode',
-						'value'   => $barcode,
-						'compare' => '=',
-					),
-				),
-			)
-		);
-
-		if ( ! empty( $matches ) ) {
+		if ( self::barcode_exists( $barcode, $product->get_id() ) ) {
 			WC_Admin_Meta_Boxes::add_error( __( 'This barcode is already assigned to another product.', 'gshoping' ) );
 			return;
 		}
