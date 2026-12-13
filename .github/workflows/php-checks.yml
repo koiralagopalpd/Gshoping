@@ -1,0 +1,29 @@
+name: PHP checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['7.4', '8.1', '8.2']
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer:v2
+          coverage: none
+      - name: Install development tools
+        run: composer install --no-interaction --prefer-dist
+      - name: Check PHP syntax
+        run: composer lint
+      - name: Check WordPress coding standards
+        run: composer cs
