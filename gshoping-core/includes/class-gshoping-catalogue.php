@@ -225,18 +225,34 @@ final class Gshoping_Catalogue {
 		return $mapping;
 	}
 
-	/** Export a product barcode. */
+	/**
+	 * Export a product barcode.
+	 *
+	 * @param string    $value   Existing export value.
+	 * @param WC_Product $product Product being exported.
+	 * @return string
+	 */
 	public static function export_barcode( $value, $product ) {
 		return $product->get_meta( '_gshoping_barcode', true );
 	}
 
-	/** Export a product unit. */
+	/**
+	 * Export a product unit.
+	 *
+	 * @param string     $value   Existing export value.
+	 * @param WC_Product $product Product being exported.
+	 * @return string
+	 */
 	public static function export_unit( $value, $product ) {
 		return $product->get_meta( '_gshoping_unit', true );
 	}
 
 	/**
 	 * Export private cost price only to privileged WooCommerce managers.
+	 *
+	 * @param string     $value   Existing export value.
+	 * @param WC_Product $product Product being exported.
+	 * @return string
 	 */
 	public static function export_cost_price( $value, $product ) {
 		if ( ! current_user_can( 'manage_woocommerce' ) ) {
@@ -245,7 +261,13 @@ final class Gshoping_Catalogue {
 		return $product->get_meta( '_gshoping_cost_price', true );
 	}
 
-	/** Export assigned brand names. */
+	/**
+	 * Export assigned brand names.
+	 *
+	 * @param string     $value   Existing export value.
+	 * @param WC_Product $product Product being exported.
+	 * @return string
+	 */
 	public static function export_brand( $value, $product ) {
 		$terms = wp_get_post_terms( $product->get_id(), 'product_brand', array( 'fields' => 'names' ) );
 		return is_wp_error( $terms ) ? '' : implode( ', ', $terms );
@@ -273,8 +295,14 @@ final class Gshoping_Catalogue {
 						'limit' => 1,
 						'return' => 'ids',
 						'status' => array( 'publish', 'private', 'draft', 'pending' ),
-					'exclude' => array( $product->get_id() ),
-					'meta_query' => array( array( 'key' => '_gshoping_barcode', 'value' => $barcode, 'compare' => '=' ) ),
+						'exclude'    => array( $product->get_id() ),
+						'meta_query' => array(
+							array(
+								'key'     => '_gshoping_barcode',
+								'value'   => $barcode,
+								'compare' => '=',
+							),
+						),
 					)
 				);
 				if ( empty( $matches ) ) {
