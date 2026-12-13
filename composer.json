@@ -12,7 +12,8 @@
   },
   "scripts": {
     "lint": "find gshoping-core -name '*.php' -print0 | xargs -0 -n1 php -l",
-    "cs": "phpcs --standard=phpcs.xml.dist --warning-severity=0 gshoping-core"
+    "cs": "phpcs --standard=phpcs.xml.dist --warning-severity=0 gshoping-core",
+    "test": "php tests/run.php"
   },
   "config": {
     "sort-packages": true,
