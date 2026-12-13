@@ -145,27 +145,42 @@ final class Gshoping_Inventory {
 			return new WP_Error( 'gshoping_balance_lock_failed', __( 'Could not lock the stock balance.', 'gshoping' ) );
 		}
 
-		$current_balance = (float) $current_balance;
-		$quantity_value  = (float) $quantity;
-		if ( $is_outbound && $current_balance < $quantity_value ) {
-			$wpdb->query( 'ROLLBACK' );
-			return new WP_Error( 'gshoping_insufficient_stock', __( 'There is not enough stock for this movement.', 'gshoping' ) );
-		}
+		if ( $is_outbound ) {
+			$updated = $wpdb->query(
+				$wpdb->prepare(
+					'UPDATE %i
+					SET quantity = quantity - %s, updated_at = %s
+					WHERE branch_id = %d AND product_id = %d AND variation_id = %d
+					AND quantity >= %s',
+					$balance_table,
+					$quantity,
+					$now,
+					$branch_id,
+					$product_id,
+					$variation_id,
+					$quantity
+				)
+			);
 
-		$delta = $is_inbound ? $quantity_value : -$quantity_value;
-		$updated = $wpdb->query(
-			$wpdb->prepare(
-				'UPDATE %i
-				SET quantity = quantity + %f, updated_at = %s
-				WHERE branch_id = %d AND product_id = %d AND variation_id = %d',
-				$balance_table,
-				$delta,
-				$now,
-				$branch_id,
-				$product_id,
-				$variation_id
-			)
-		);
+			if ( 0 === $updated ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_insufficient_stock', __( 'There is not enough stock for this movement.', 'gshoping' ) );
+			}
+		} else {
+			$updated = $wpdb->query(
+				$wpdb->prepare(
+					'UPDATE %i
+					SET quantity = quantity + %s, updated_at = %s
+					WHERE branch_id = %d AND product_id = %d AND variation_id = %d',
+					$balance_table,
+					$quantity,
+					$now,
+					$branch_id,
+					$product_id,
+					$variation_id
+				)
+			);
+		}
 
 		if ( false === $updated ) {
 			$wpdb->query( 'ROLLBACK' );
