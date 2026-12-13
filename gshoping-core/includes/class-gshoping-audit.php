@@ -7,6 +7,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Writes non-sensitive business activity to the audit table.
+ */
 final class Gshoping_Audit {
 	/**
 	 * Record a business action. Never pass passwords, tokens or payment secrets.
