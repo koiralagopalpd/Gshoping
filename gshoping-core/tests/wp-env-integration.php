@@ -171,7 +171,7 @@ gshoping_integration_assert( is_int( $precision_in ) && is_int( $precision_out )
 gshoping_integration_assert( '6.500000' === number_format( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 6, '.', '' ), 'Six-decimal inbound and outbound movements preserve exact balance' );
 
 $movement_history = Gshoping_Inventory::get_movement_history( $main_branch_id, $product_id );
-gshoping_integration_assert( 2 === count( $movement_history ) && 'sale' === $movement_history[0]->movement_type, 'Stock movement history returns newest ledger entries first' );
+gshoping_integration_assert( 4 === count( $movement_history ) && 'sale' === $movement_history[0]->movement_type, 'Stock movement history returns newest ledger entries first' );
 
 
 
