@@ -10,57 +10,55 @@
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Adds catalogue features without duplicating WooCommerce product records.
- */
-/**
- * Translate commonly used catalogue labels for Nepali-admin sites.
- *
- * English remains the source language; other locales use WordPress translation packs.
- *
- * @param string $translation Translated text supplied by WordPress.
- * @param string $text        Original source text.
- * @param string $domain      Text domain.
- * @return string
- */
-public static function translate_nepali_catalogue_labels( $translation, $text, $domain ) {
-	if ( 'gshoping' !== $domain || ! function_exists( 'get_locale' ) || 'ne_NP' !== get_locale() ) {
-		return $translation;
-	}
-
-	$labels = array(
-		'Barcode' => 'बारकोड',
-		'Unit' => 'एकाइ',
-		'All units' => 'सबै एकाइ',
-		'All brands' => 'सबै ब्रान्ड',
-		'Brands' => 'ब्रान्डहरू',
-		'Brand' => 'ब्रान्ड',
-		'Search brands' => 'ब्रान्ड खोज्नुहोस्',
-		'Edit brand' => 'ब्रान्ड सम्पादन गर्नुहोस्',
-		'Update brand' => 'ब्रान्ड अद्यावधिक गर्नुहोस्',
-		'Add new brand' => 'नयाँ ब्रान्ड थप्नुहोस्',
-		'New brand name' => 'नयाँ ब्रान्डको नाम',
-		'Unit of measure' => 'मापन एकाइ',
-		'Piece (pcs)' => 'थान (pcs)',
-		'Kilogram (kg)' => 'किलोग्राम (kg)',
-		'Gram (g)' => 'ग्राम (g)',
-		'Litre (L)' => 'लिटर (L)',
-		'Millilitre (ml)' => 'मिलिलिटर (ml)',
-		'Metre (m)' => 'मिटर (m)',
-		'Centimetre (cm)' => 'सेन्टिमिटर (cm)',
-		'Pack' => 'प्याकेट',
-		'Box' => 'बक्स',
-		'Dozen' => 'दर्जन',
-		'Cost price (internal)' => 'लागत मूल्य (आन्तरिक)',
-		'Enter a unique barcode for this product. Leave blank if not available.' => 'यस सामानको छुट्टै बारकोड राख्नुहोस्। उपलब्ध नभए खाली छोड्नुहोस्।',
-		'Choose the unit used when counting or selling this product.' => 'सामान गन्दा वा बिक्री गर्दा प्रयोग हुने एकाइ छान्नुहोस्।',
-		'Internal purchase cost. This value is not shown to customers.' => 'आन्तरिक खरिद लागत। यो मूल्य ग्राहकलाई देखाइँदैन।',
-	);
-
-	return isset( $labels[ $text ] ) ? $labels[ $text ] : $translation;
-}
-
 final class Gshoping_Catalogue {
+	/**
+	 * Translate commonly used catalogue labels for Nepali-admin sites.
+	 *
+	 * English remains the source language; other locales use WordPress translation packs.
+	 *
+	 * @param string $translation Translated text supplied by WordPress.
+	 * @param string $text        Original source text.
+	 * @param string $domain      Text domain.
+	 * @return string
+	 */
+	public static function translate_nepali_catalogue_labels( $translation, $text, $domain ) {
+		if ( 'gshoping' !== $domain || ! function_exists( 'get_locale' ) || 'ne_NP' !== get_locale() ) {
+			return $translation;
+		}
+	
+		$labels = array(
+			'Barcode' => 'बारकोड',
+			'Unit' => 'एकाइ',
+			'All units' => 'सबै एकाइ',
+			'All brands' => 'सबै ब्रान्ड',
+			'Brands' => 'ब्रान्डहरू',
+			'Brand' => 'ब्रान्ड',
+			'Search brands' => 'ब्रान्ड खोज्नुहोस्',
+			'Edit brand' => 'ब्रान्ड सम्पादन गर्नुहोस्',
+			'Update brand' => 'ब्रान्ड अद्यावधिक गर्नुहोस्',
+			'Add new brand' => 'नयाँ ब्रान्ड थप्नुहोस्',
+			'New brand name' => 'नयाँ ब्रान्डको नाम',
+			'Unit of measure' => 'मापन एकाइ',
+			'Piece (pcs)' => 'थान (pcs)',
+			'Kilogram (kg)' => 'किलोग्राम (kg)',
+			'Gram (g)' => 'ग्राम (g)',
+			'Litre (L)' => 'लिटर (L)',
+			'Millilitre (ml)' => 'मिलिलिटर (ml)',
+			'Metre (m)' => 'मिटर (m)',
+			'Centimetre (cm)' => 'सेन्टिमिटर (cm)',
+			'Pack' => 'प्याकेट',
+			'Box' => 'बक्स',
+			'Dozen' => 'दर्जन',
+			'Cost price (internal)' => 'लागत मूल्य (आन्तरिक)',
+			'Enter a unique barcode for this product. Leave blank if not available.' => 'यस सामानको छुट्टै बारकोड राख्नुहोस्। उपलब्ध नभए खाली छोड्नुहोस्।',
+			'Choose the unit used when counting or selling this product.' => 'सामान गन्दा वा बिक्री गर्दा प्रयोग हुने एकाइ छान्नुहोस्।',
+			'Internal purchase cost. This value is not shown to customers.' => 'आन्तरिक खरिद लागत। यो मूल्य ग्राहकलाई देखाइँदैन।',
+		);
+	
+		return isset( $labels[ $text ] ) ? $labels[ $text ] : $translation;
+	}
+	
+
 	/**
 	 * Register catalogue hooks.
 	 */
