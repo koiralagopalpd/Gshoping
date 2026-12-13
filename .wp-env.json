@@ -5,6 +5,6 @@
 	"mariadbVersion": "10.11",
 	"plugins": [
 		"./gshoping-core",
-		"woocommerce"
+		"https://downloads.wordpress.org/plugin/woocommerce.zip"
 	]
 }
