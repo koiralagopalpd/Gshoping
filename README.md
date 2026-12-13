@@ -1,2 +1,173 @@
-# Gshoping
-Nrms
+# Gshoping — NRMS (Nepal Retail Management System)
+
+A unified retail management platform for a Nepal-based shop. The first release supports one physical store, with a data model designed to allow additional branches later.
+
+**Development rule:** build and test the software before choosing production hosting. Do not connect real customer payments or issue tax invoices until the relevant integrations and legal requirements have been verified.
+
+## Project principles
+
+- WordPress + WooCommerce as the foundation.
+- Custom Gshoping modules for POS, inventory, purchasing, accounting, staff controls and reporting.
+- One shared product, customer, order and stock data source; avoid duplicate records.
+- Online orders and counter sales must use the same inventory ledger.
+- Stock-changing operations must be atomic and protected against overselling.
+- Keep the system modular, documented, versioned and testable.
+- Nepali and English interface support.
+- Phone-friendly administration and POS screens.
+- Never store passwords, API keys, payment secrets or customer data in Git.
+- Keep IRD/CBMS e-invoicing integration as a separately verified compliance phase. Do not claim IRD approval without confirmation.
+
+## Ordered development roadmap
+
+Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[!]` Blocked / needs external verification.
+
+### Phase 0 — Project foundation and requirements
+- [x] Create the Gshoping GitHub repository.
+- [x] Record the ordered development roadmap in this README.
+- [ ] Confirm shop profile, currency (NPR), timezone (Asia/Kathmandu), tax settings and receipt details.
+- [ ] Define supported WordPress, PHP, MySQL/MariaDB and WooCommerce versions.
+- [ ] Establish coding standards, module boundaries, versioning and release process.
+- [ ] Add development setup instructions and a safe sample configuration.
+- [ ] Define backup, restore and data migration procedures.
+
+### Phase 1 — WordPress/WooCommerce core integration
+- [ ] Create installable Gshoping Core plugin with activation/deactivation and safe schema migrations.
+- [ ] Add capability-based roles and permissions (owner, manager, cashier, stock staff, accountant).
+- [ ] Add admin navigation, settings, health checks and audit logging.
+- [ ] Integrate with WooCommerce products, customers, orders and refunds without duplicating core records.
+- [ ] Add uninstall policy that preserves business records unless the owner explicitly chooses deletion.
+- [ ] Add automated tests for installation, upgrades, permissions and WooCommerce compatibility.
+
+### Phase 2 — Product catalogue
+- [ ] Product/category/brand management.
+- [ ] SKU and barcode support; unique-code validation.
+- [ ] Product variants, units, images and descriptions.
+- [ ] Cost price, selling price, tax class and price history.
+- [ ] Product search, filters and import/export.
+- [ ] Nepali/English labels and product content support.
+
+### Phase 3 — Unified inventory
+- [ ] Branch and store-location foundation (one active store initially).
+- [ ] Stock ledger and stock movement history.
+- [ ] Opening stock and controlled stock adjustments with reasons.
+- [ ] Atomic stock deduction/reservation for POS and online orders.
+- [ ] Prevent overselling under simultaneous checkout/counter sales.
+- [ ] Returns, damaged/expired stock and reversal movements.
+- [ ] Low-stock alerts and stock valuation.
+- [ ] Reconciliation report comparing ledger and on-hand quantities.
+
+### Phase 4 — Purchasing and suppliers
+- [ ] Supplier records and contact details.
+- [ ] Purchase orders and purchase order items.
+- [ ] Goods receiving with partial/full receipt support.
+- [ ] Update inventory through auditable receiving transactions.
+- [ ] Supplier invoices, payments and outstanding balances.
+- [ ] Purchase returns and supplier credit records.
+
+### Phase 5 — Point of Sale (POS)
+- [ ] Fast, responsive cashier screen.
+- [ ] Barcode scanner input and product lookup.
+- [ ] Cart, quantity, discount and tax calculation.
+- [ ] Cash, card and split-payment recording (payment gateway integration separately).
+- [ ] Complete sale using the shared inventory ledger.
+- [ ] Receipt layout and print support.
+- [ ] Park/resume sale and cashier register sessions.
+- [ ] Returns, exchanges, refunds and credit notes.
+- [ ] Cash drawer opening/closing and shift reconciliation.
+
+### Phase 6 — Online shopping storefront
+- [ ] Responsive storefront home page and navigation.
+- [ ] Product listing, categories, brands, search and filters.
+- [ ] Product details, variants, gallery and availability.
+- [ ] Cart, checkout and customer account.
+- [ ] Order history, order status and delivery tracking.
+- [ ] Delivery zones, shipping rates and fulfilment workflow.
+- [ ] Coupons and promotions.
+- [ ] Online orders use the same stock controls as POS.
+
+### Phase 7 — Accounting and financial records
+- [ ] Chart of accounts and double-entry journal foundation.
+- [ ] Sales, purchases, receipts, payments and refunds posting rules.
+- [ ] Expenses and income entries.
+- [ ] Cash/bank accounts and cash-flow reporting.
+- [ ] Cost of goods sold and gross/net profit reports.
+- [ ] Customer receivables and supplier payables.
+- [ ] Tax summaries and exportable records.
+- [ ] Period closing and correction/reversal audit trail.
+- [ ] Reconciliation tests for sales, stock, cash and journal totals.
+
+### Phase 8 — Staff, security and audit
+- [ ] Role-based access control for every sensitive action.
+- [ ] Audit trail for price, stock, sale, refund, user and settings changes.
+- [ ] Secure REST/AJAX endpoints, nonce checks and input validation.
+- [ ] Rate limiting and safe session handling where applicable.
+- [ ] Privacy-conscious customer data handling and retention settings.
+- [ ] Backup/restore verification and security review.
+
+### Phase 9 — Reports and business dashboard
+- [ ] Daily/monthly sales and payment reports.
+- [ ] Product, category and staff performance reports.
+- [ ] Stock-on-hand, stock movement and low-stock reports.
+- [ ] Purchase and supplier balance reports.
+- [ ] Profit/loss, cash flow and tax summary reports.
+- [ ] Export to CSV/PDF where appropriate.
+
+### Phase 10 — Multi-branch readiness
+- [ ] Branch-specific stock and registers.
+- [ ] Inter-branch transfers and transfer audit trail.
+- [ ] Branch permissions and consolidated reporting.
+- [ ] Test data isolation and concurrent stock operations across branches.
+
+### Phase 11 — Nepal tax / IRD / CBMS compliance (external verification required)
+- [ ] Confirm current legal requirements for this business and invoice type with IRD/tax professional.
+- [ ] Verify approved/registered provider and Nepal data-location requirements before selecting production hosting.
+- [ ] Confirm required agreement, notification and data-separation obligations.
+- [ ] Implement the required invoice format and numbering rules only after verification.
+- [ ] Integrate CBMS/IRD web service/API according to current official specifications.
+- [ ] Test submission, acknowledgement, retry, correction, cancellation and audit records in the authorized test environment.
+- [ ] Obtain formal confirmation before production use.
+
+### Phase 12 — Quality assurance and release
+- [ ] Unit, integration, security and regression test suites.
+- [ ] Test simultaneous online/POS sales and stock race conditions.
+- [ ] Test refunds, returns, partial receipts and accounting reversals.
+- [ ] Mobile usability and printer/scanner compatibility tests.
+- [ ] Backup/restore and migration rehearsal.
+- [ ] User acceptance testing with sample data.
+- [ ] Document installation, upgrades, recovery and daily operation.
+- [ ] Tag a release only after its acceptance tests pass.
+
+### Phase 13 — Hosting and deployment (after software is ready)
+- [ ] Compare development/staging and production hosting requirements.
+- [ ] Choose hosting based on WordPress compatibility, reliability, security, backups and applicable Nepal compliance.
+- [ ] Deploy staging and run full acceptance tests.
+- [ ] Configure HTTPS, DNS, backups, monitoring and access controls.
+- [ ] Migrate verified data and validate record counts/totals.
+- [ ] Go live only after owner approval and rollback plan are ready.
+
+## Data ownership and integration boundaries
+
+- WooCommerce owns the canonical product, customer, online order and refund records wherever practical.
+- Gshoping owns POS/register, stock ledger, purchasing, supplier, accounting, branch, audit and operational records.
+- Every sale channel must create consistent stock and accounting events; no direct unlogged stock edits.
+- External payment providers, delivery providers and IRD/CBMS are integrations, not sources of truth for the internal ledger.
+- Never place live credentials or production personal data in this repository.
+
+## Development tracking
+
+For every task:
+1. Inspect the current repository and relevant code before editing.
+2. Implement only the next unfinished roadmap item (or a clearly required subtask).
+3. Add/update tests and documentation.
+4. Run available checks; report checks that could not be run.
+5. Commit with a clear message.
+6. Update this README status only when the code is actually implemented and verified.
+7. Do not mark a feature complete merely because files were created.
+8. Do not break or silently remove previously working functionality.
+
+## Current release status
+
+- Version: `0.0.1-dev`
+- Current phase: Phase 0 — Project foundation and requirements
+- Production readiness: **Not ready**
+- Real sales, tax invoices and payment processing: **Not enabled**
