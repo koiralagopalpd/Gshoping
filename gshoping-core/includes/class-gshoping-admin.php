@@ -1,6 +1,6 @@
 <?php
 /**
- * Minimal administration landing page.
+ * Administration pages for Gshoping.
  *
  * @package Gshoping
  */
@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Registers and renders the Gshoping administration page.
+ * Registers and renders Gshoping administration pages.
  */
 final class Gshoping_Admin {
 	/**
@@ -16,10 +16,11 @@ final class Gshoping_Admin {
 	 */
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
+		add_action( 'admin_post_gshoping_record_stock_movement', array( __CLASS__, 'record_stock_movement' ) );
 	}
 
 	/**
-	 * Add the Gshoping dashboard menu.
+	 * Add the Gshoping dashboard and inventory pages.
 	 */
 	public static function menu() {
 		add_menu_page(
@@ -30,6 +31,16 @@ final class Gshoping_Admin {
 			array( __CLASS__, 'render_dashboard' ),
 			'dashicons-store',
 			56
+		);
+
+		add_menu_page(
+			__( 'Inventory', 'gshoping' ),
+			__( 'Inventory', 'gshoping' ),
+			'gshoping_manage_inventory',
+			'gshoping-inventory',
+			array( __CLASS__, 'render_inventory_page' ),
+			'dashicons-archive',
+			57
 		);
 	}
 
@@ -59,5 +70,217 @@ final class Gshoping_Admin {
 			</table>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Render the inventory movement form and recent ledger entries.
+	 */
+	public static function render_inventory_page() {
+		if ( ! current_user_can( 'gshoping_manage_inventory' ) ) {
+			wp_die( esc_html__( 'You do not have permission to manage inventory.', 'gshoping' ) );
+		}
+
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			wp_die( esc_html__( 'Install and activate WooCommerce before managing stock.', 'gshoping' ) );
+		}
+
+		global $wpdb;
+		$branch_table = $wpdb->prefix . 'gshoping_branches';
+		$branches     = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT id, name, code FROM %i WHERE is_active = 1 ORDER BY name ASC',
+				$branch_table
+			)
+		);
+		$products = wc_get_products(
+			array(
+				'limit'   => 100,
+				'status'  => array( 'publish', 'private', 'draft' ),
+				'orderby' => 'name',
+				'order'   => 'ASC',
+				'return'  => 'objects',
+			)
+		);
+		$movement_types = array(
+			'opening'        => __( 'Opening stock', 'gshoping' ),
+			'purchase'       => __( 'Purchase received', 'gshoping' ),
+			'purchase_return'=> __( 'Purchase return', 'gshoping' ),
+			'adjustment_in'  => __( 'Adjustment in', 'gshoping' ),
+			'adjustment_out' => __( 'Adjustment out', 'gshoping' ),
+			'damaged'        => __( 'Damaged stock', 'gshoping' ),
+			'expired'        => __( 'Expired stock', 'gshoping' ),
+			'transfer_in'    => __( 'Transfer in', 'gshoping' ),
+			'transfer_out'   => __( 'Transfer out', 'gshoping' ),
+		);
+		$selected_branch  = isset( $_GET['branch_id'] ) ? absint( $_GET['branch_id'] ) : 0;
+		$selected_product = isset( $_GET['product_id'] ) ? absint( $_GET['product_id'] ) : 0;
+		$recent_movements = Gshoping_Inventory::get_recent_movements( 50 );
+		?>
+		<div class="wrap">
+			<h1><?php echo esc_html__( 'Inventory', 'gshoping' ); ?></h1>
+			<p><?php echo esc_html__( 'Record opening stock, receipts, returns and controlled adjustments. Every change is recorded in the stock ledger.', 'gshoping' ); ?></p>
+			<?php if ( isset( $_GET['gshoping_result'] ) && 'success' === sanitize_key( wp_unslash( $_GET['gshoping_result'] ) ) ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Stock movement recorded successfully.', 'gshoping' ); ?></p></div>
+			<?php elseif ( isset( $_GET['gshoping_result'] ) && 'error' === sanitize_key( wp_unslash( $_GET['gshoping_result'] ) ) ) : ?>
+				<div class="notice notice-error"><p><?php echo esc_html__( 'Stock movement could not be recorded. Check the quantity, reason, branch and permissions.', 'gshoping' ); ?></p></div>
+			<?php endif; ?>
+
+			<h2><?php echo esc_html__( 'Record stock movement', 'gshoping' ); ?></h2>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="gshoping_record_stock_movement">
+				<?php wp_nonce_field( 'gshoping_record_stock_movement' ); ?>
+				<table class="form-table" role="presentation">
+					<tbody>
+						<tr>
+							<th scope="row"><label for="gshoping_branch_id"><?php echo esc_html__( 'Store', 'gshoping' ); ?></label></th>
+							<td>
+								<select name="branch_id" id="gshoping_branch_id" required>
+									<option value=""><?php echo esc_html__( 'Select store', 'gshoping' ); ?></option>
+									<?php foreach ( $branches as $branch ) : ?>
+										<option value="<?php echo esc_attr( $branch->id ); ?>"><?php echo esc_html( $branch->name . ' (' . $branch->code . ')' ); ?></option>
+									<?php endforeach; ?>
+								</select>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="gshoping_product_id"><?php echo esc_html__( 'Product', 'gshoping' ); ?></label></th>
+							<td>
+								<select name="product_id" id="gshoping_product_id" required>
+									<option value=""><?php echo esc_html__( 'Select product', 'gshoping' ); ?></option>
+									<?php foreach ( $products as $product ) : ?>
+										<?php if ( ! $product->is_type( 'variation' ) ) : ?>
+											<option value="<?php echo esc_attr( $product->get_id() ); ?>"><?php echo esc_html( $product->get_name() ); ?></option>
+										<?php endif; ?>
+									<?php endforeach; ?>
+								</select>
+								<p class="description"><?php echo esc_html__( 'For a specific variation, enter its variation ID below.', 'gshoping' ); ?></p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="gshoping_variation_id"><?php echo esc_html__( 'Variation ID', 'gshoping' ); ?></label></th>
+							<td><input type="number" min="0" step="1" name="variation_id" id="gshoping_variation_id" value="0"></td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="gshoping_movement_type"><?php echo esc_html__( 'Movement type', 'gshoping' ); ?></label></th>
+							<td>
+								<select name="movement_type" id="gshoping_movement_type" required>
+									<?php foreach ( $movement_types as $type => $label ) : ?>
+										<option value="<?php echo esc_attr( $type ); ?>"><?php echo esc_html( $label ); ?></option>
+									<?php endforeach; ?>
+								</select>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="gshoping_quantity"><?php echo esc_html__( 'Quantity', 'gshoping' ); ?></label></th>
+							<td><input type="number" min="0.000001" step="0.000001" name="quantity" id="gshoping_quantity" required></td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="gshoping_note"><?php echo esc_html__( 'Reason / note', 'gshoping' ); ?></label></th>
+							<td><textarea name="note" id="gshoping_note" rows="3" class="large-text" required></textarea></td>
+						</tr>
+					</tbody>
+				</table>
+				<?php submit_button( __( 'Record stock movement', 'gshoping' ) ); ?>
+			</form>
+
+			<h2><?php echo esc_html__( 'Current stock balance', 'gshoping' ); ?></h2>
+			<form method="get">
+				<input type="hidden" name="page" value="gshoping-inventory">
+				<select name="branch_id" required>
+					<option value=""><?php echo esc_html__( 'Select store', 'gshoping' ); ?></option>
+					<?php foreach ( $branches as $branch ) : ?>
+						<option value="<?php echo esc_attr( $branch->id ); ?>" <?php selected( $selected_branch, $branch->id ); ?>><?php echo esc_html( $branch->name ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<select name="product_id" required>
+					<option value=""><?php echo esc_html__( 'Select product', 'gshoping' ); ?></option>
+					<?php foreach ( $products as $product ) : ?>
+						<?php if ( ! $product->is_type( 'variation' ) ) : ?>
+							<option value="<?php echo esc_attr( $product->get_id() ); ?>" <?php selected( $selected_product, $product->get_id() ); ?>><?php echo esc_html( $product->get_name() ); ?></option>
+						<?php endif; ?>
+					<?php endforeach; ?>
+				</select>
+				<?php submit_button( __( 'View balance', 'gshoping' ), 'secondary', 'submit', false ); ?>
+			</form>
+			<?php if ( $selected_branch && $selected_product ) : ?>
+				<p><strong><?php echo esc_html( Gshoping_Inventory::get_stock_balance( $selected_branch, $selected_product ) ); ?></strong> <?php echo esc_html__( 'units available in the selected store.', 'gshoping' ); ?></p>
+			<?php endif; ?>
+
+			<h2><?php echo esc_html__( 'Recent stock movements', 'gshoping' ); ?></h2>
+			<table class="widefat striped">
+				<thead><tr>
+					<th><?php echo esc_html__( 'Date', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Store', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Product', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Movement', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Quantity', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Reason / note', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Recorded by', 'gshoping' ); ?></th>
+				</tr></thead>
+				<tbody>
+					<?php if ( empty( $recent_movements ) ) : ?>
+						<tr><td colspan="7"><?php echo esc_html__( 'No stock movements have been recorded yet.', 'gshoping' ); ?></td></tr>
+					<?php else : ?>
+						<?php foreach ( $recent_movements as $movement ) : ?>
+							<tr>
+								<td><?php echo esc_html( $movement->created_at ); ?></td>
+								<td><?php echo esc_html( $movement->branch_name ); ?></td>
+								<td><?php echo esc_html( $movement->product_name . ( $movement->variation_name ? ' — ' . $movement->variation_name : '' ) ); ?></td>
+								<td><?php echo esc_html( ucwords( str_replace( '_', ' ', $movement->movement_type ) ) ); ?></td>
+								<td><?php echo esc_html( $movement->quantity ); ?></td>
+								<td><?php echo esc_html( $movement->note ); ?></td>
+								<td><?php echo esc_html( $movement->user_name ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</tbody>
+			</table>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Process a stock movement submitted from the inventory administration page.
+	 */
+	public static function record_stock_movement() {
+		if ( ! current_user_can( 'gshoping_manage_inventory' ) ) {
+			wp_die( esc_html__( 'You do not have permission to manage inventory.', 'gshoping' ) );
+		}
+
+		check_admin_referer( 'gshoping_record_stock_movement' );
+
+		$result = Gshoping_Inventory::record_movement(
+			array(
+				'branch_id'     => isset( $_POST['branch_id'] ) ? absint( wp_unslash( $_POST['branch_id'] ) ) : 0,
+				'product_id'    => isset( $_POST['product_id'] ) ? absint( wp_unslash( $_POST['product_id'] ) ) : 0,
+				'variation_id'  => isset( $_POST['variation_id'] ) ? absint( wp_unslash( $_POST['variation_id'] ) ) : 0,
+				'movement_type' => isset( $_POST['movement_type'] ) ? sanitize_key( wp_unslash( $_POST['movement_type'] ) ) : '',
+				'quantity'      => isset( $_POST['quantity'] ) ? sanitize_text_field( wp_unslash( $_POST['quantity'] ) ) : '',
+				'note'          => isset( $_POST['note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['note'] ) ) : '',
+			)
+		);
+
+		if ( is_wp_error( $result ) ) {
+			$redirect_url = add_query_arg(
+				array(
+					'page'             => 'gshoping-inventory',
+					'gshoping_result'  => 'error',
+					'gshoping_error'   => $result->get_error_code(),
+				),
+				admin_url( 'admin.php' )
+			);
+		} else {
+			$redirect_url = add_query_arg(
+				array(
+					'page'             => 'gshoping-inventory',
+					'gshoping_result'  => 'success',
+					'gshoping_movement'=> absint( $result ),
+				),
+				admin_url( 'admin.php' )
+			);
+		}
+
+		wp_safe_redirect( $redirect_url );
+		exit;
 	}
 }
