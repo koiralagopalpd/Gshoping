@@ -16,7 +16,7 @@ class TestDB {
 	public function get_charset_collate() { return 'DEFAULT CHARACTER SET utf8mb4'; }
 	public function prepare( $query, ...$args ) { $this->args = $args; return $query; }
 	public function esc_like( $value ) { return addcslashes( $value, '_%\\\\' ); }
-	public function get_var( $query ) { return false !== strpos( $query, 'SHOW TABLES LIKE' ) ? $this->args[0] : 0; }
+	public function get_var( $query ) { return false !== strpos( $query, 'SHOW TABLES LIKE' ) ? str_replace( '\\\\', '', $this->args[0] ) : 0; }
 	public function insert( $table, $data, $formats = array() ) { $this->inserts[] = array( $table, $data, $formats ); return 1; }
 }
 $GLOBALS['wpdb'] = new TestDB();
