@@ -1,0 +1,105 @@
+<?php
+/**
+ * WooCommerce integration using WooCommerce CRUD objects and public hooks.
+ *
+ * WooCommerce remains the source of truth for products, customers, orders
+ * and refunds. Gshoping stores audit references only; it does not duplicate
+ * WooCommerce records or customer personal data.
+ *
+ * @package Gshoping
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+final class Gshoping_WooCommerce_Integration {
+	/**
+	 * Register integration hooks only after WooCommerce has loaded.
+	 */
+	public static function init() {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return;
+		}
+
+		add_action( 'woocommerce_after_product_object_save', array( __CLASS__, 'product_saved' ), 10, 2 );
+		add_action( 'woocommerce_created_customer', array( __CLASS__, 'customer_created' ), 10, 3 );
+		add_action( 'woocommerce_order_status_changed', array( __CLASS__, 'order_status_changed' ), 10, 4 );
+		add_action( 'woocommerce_order_refunded', array( __CLASS__, 'order_refunded' ), 10, 3 );
+	}
+
+	/**
+	 * Log product changes without copying product data into Gshoping tables.
+	 *
+	 * @param WC_Product        $product Product object.
+	 * @param WC_Data_Store_WP  $data_store Product data store.
+	 */
+	public static function product_saved( $product, $data_store ) {
+		if ( ! is_object( $product ) || ! is_a( $product, 'WC_Product' ) ) {
+			return;
+		}
+
+		Gshoping_Audit::record(
+			'woocommerce_product_saved',
+			'product',
+			$product->get_id(),
+			array(
+				'product_type' => sanitize_key( $product->get_type() ),
+				'sku_present'  => '' !== $product->get_sku(),
+			)
+		);
+	}
+
+	/**
+	 * Log customer creation using only the WordPress user ID.
+	 *
+	 * @param int      $customer_id New customer ID.
+	 * @param array    $new_customer_data Submitted customer data (not stored).
+	 * @param bool     $password_generated Whether a password was generated.
+	 */
+	public static function customer_created( $customer_id, $new_customer_data, $password_generated ) {
+		Gshoping_Audit::record(
+			'woocommerce_customer_created',
+			'customer',
+			absint( $customer_id ),
+			array( 'source' => 'woocommerce' )
+		);
+	}
+
+	/**
+	 * Log order status transitions without copying addresses or payment data.
+	 *
+	 * @param int      $order_id Order ID.
+	 * @param string   $old_status Previous status.
+	 * @param string   $new_status New status.
+	 * @param WC_Order $order Order object.
+	 */
+	public static function order_status_changed( $order_id, $old_status, $new_status, $order ) {
+		Gshoping_Audit::record(
+			'woocommerce_order_status_changed',
+			'order',
+			absint( $order_id ),
+			array(
+				'from' => sanitize_key( $old_status ),
+				'to'   => sanitize_key( $new_status ),
+			)
+		);
+	}
+
+	/**
+	 * Log refund references only; WooCommerce remains the refund record owner.
+	 *
+	 * @param int    $order_id Order ID.
+	 * @param int    $refund_id Refund ID.
+	 * @param float  $amount Refund amount.
+	 */
+	public static function order_refunded( $order_id, $refund_id, $amount ) {
+		Gshoping_Audit::record(
+			'woocommerce_order_refunded',
+			'refund',
+			absint( $refund_id ),
+			array(
+				'order_id' => absint( $order_id ),
+				'amount'   => wc_format_decimal( $amount, 2 ),
+			)
+		);
+	}
+}
