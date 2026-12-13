@@ -36,6 +36,15 @@ final class Gshoping_Catalogue {
 		add_action( 'restrict_manage_posts', array( __CLASS__, 'render_catalogue_filters' ) );
 		add_action( 'pre_get_posts', array( __CLASS__, 'apply_catalogue_filters' ) );
 		add_filter( 'posts_search', array( __CLASS__, 'search_by_barcode' ), 10, 2 );
+		add_filter( 'woocommerce_product_export_column_names', array( __CLASS__, 'add_csv_columns' ) );
+		add_filter( 'woocommerce_product_export_product_default_columns', array( __CLASS__, 'add_csv_columns' ) );
+		add_filter( 'woocommerce_csv_product_import_mapping_options', array( __CLASS__, 'add_csv_columns' ) );
+		add_filter( 'woocommerce_csv_product_import_mapping_default_columns', array( __CLASS__, 'add_csv_mapping' ) );
+		add_filter( 'woocommerce_product_export_product_column_gshoping_barcode', array( __CLASS__, 'export_barcode' ), 10, 2 );
+		add_filter( 'woocommerce_product_export_product_column_gshoping_unit', array( __CLASS__, 'export_unit' ), 10, 2 );
+		add_filter( 'woocommerce_product_export_product_column_gshoping_cost_price', array( __CLASS__, 'export_cost_price' ), 10, 2 );
+		add_filter( 'woocommerce_product_export_product_column_gshoping_brand', array( __CLASS__, 'export_brand' ), 10, 2 );
+		add_filter( 'woocommerce_product_import_inserted_product_object', array( __CLASS__, 'import_csv_product' ), 10, 2 );
 	}
 
 
@@ -182,6 +191,126 @@ final class Gshoping_Catalogue {
 		$search = ' AND (' . $search . ' OR ' . $barcode_clause . ')';
 
 		return $search;
+	}
+
+	/**
+	 * Register Gshoping fields in WooCommerce's native CSV importer/exporter.
+	 *
+	 * Cost price is included only for users allowed to manage WooCommerce.
+	 *
+	 * @param array $columns Existing CSV columns.
+	 * @return array
+	 */
+	public static function add_csv_columns( $columns ) {
+		$columns['gshoping_barcode'] = __( 'Gshoping Barcode', 'gshoping' );
+		$columns['gshoping_unit'] = __( 'Gshoping Unit', 'gshoping' );
+		$columns['gshoping_brand'] = __( 'Gshoping Brand', 'gshoping' );
+		if ( current_user_can( 'manage_woocommerce' ) ) {
+			$columns['gshoping_cost_price'] = __( 'Gshoping Internal Cost Price', 'gshoping' );
+		}
+		return $columns;
+	}
+
+	/**
+	 * Add human-readable default CSV headings to the importer mapping.
+	 *
+	 * @param array $mapping Existing mappings.
+	 * @return array
+	 */
+	public static function add_csv_mapping( $mapping ) {
+		$mapping[ __( 'Gshoping Barcode', 'gshoping' ) ] = 'gshoping_barcode';
+		$mapping[ __( 'Gshoping Unit', 'gshoping' ) ] = 'gshoping_unit';
+		$mapping[ __( 'Gshoping Brand', 'gshoping' ) ] = 'gshoping_brand';
+		$mapping[ __( 'Gshoping Internal Cost Price', 'gshoping' ) ] = 'gshoping_cost_price';
+		return $mapping;
+	}
+
+	/** Export a product barcode. */
+	public static function export_barcode( $value, $product ) {
+		return $product->get_meta( '_gshoping_barcode', true );
+	}
+
+	/** Export a product unit. */
+	public static function export_unit( $value, $product ) {
+		return $product->get_meta( '_gshoping_unit', true );
+	}
+
+	/**
+	 * Export private cost price only to privileged WooCommerce managers.
+	 */
+	public static function export_cost_price( $value, $product ) {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			return '';
+		}
+		return $product->get_meta( '_gshoping_cost_price', true );
+	}
+
+	/** Export assigned brand names. */
+	public static function export_brand( $value, $product ) {
+		$terms = wp_get_post_terms( $product->get_id(), 'product_brand', array( 'fields' => 'names' ) );
+		return is_wp_error( $terms ) ? '' : implode( ', ', $terms );
+	}
+
+	/**
+	 * Import Gshoping CSV fields after WooCommerce has created/updated the product.
+	 *
+	 * @param WC_Product $product Imported product.
+	 * @param array      $data    Parsed CSV row.
+	 * @return WC_Product
+	 */
+	public static function import_csv_product( $product, $data ) {
+		if ( ! is_a( $product, 'WC_Product' ) || ! current_user_can( 'edit_post', $product->get_id() ) ) {
+			return $product;
+		}
+
+		if ( isset( $data['gshoping_barcode'] ) ) {
+			$barcode = trim( sanitize_text_field( $data['gshoping_barcode'] ) );
+			if ( '' === $barcode ) {
+				$product->delete_meta_data( '_gshoping_barcode' );
+			} elseif ( strlen( $barcode ) <= 100 ) {
+				$matches = wc_get_products(
+					array(
+						'limit' => 1,
+						'return' => 'ids',
+						'status' => array( 'publish', 'private', 'draft', 'pending' ),
+					'exclude' => array( $product->get_id() ),
+					'meta_query' => array( array( 'key' => '_gshoping_barcode', 'value' => $barcode, 'compare' => '=' ) ),
+					)
+				);
+				if ( empty( $matches ) ) {
+					$product->update_meta_data( '_gshoping_barcode', $barcode );
+				}
+			}
+		}
+
+		if ( isset( $data['gshoping_unit'] ) ) {
+			$unit = sanitize_key( $data['gshoping_unit'] );
+			if ( array_key_exists( $unit, self::get_units() ) ) {
+				$product->update_meta_data( '_gshoping_unit', $unit );
+			}
+		}
+
+		if ( isset( $data['gshoping_cost_price'] ) && current_user_can( 'manage_woocommerce' ) ) {
+			$raw_cost = trim( sanitize_text_field( $data['gshoping_cost_price'] ) );
+			if ( '' === $raw_cost ) {
+				$product->delete_meta_data( '_gshoping_cost_price' );
+			} else {
+				$cost = wc_format_decimal( $raw_cost );
+				if ( '' !== $cost && is_numeric( $cost ) && (float) $cost >= 0 && strlen( (string) $cost ) <= 30 ) {
+					$product->update_meta_data( '_gshoping_cost_price', $cost );
+				}
+			}
+		}
+
+		if ( isset( $data['gshoping_brand'] ) && current_user_can( 'manage_product_terms' ) ) {
+			$brands = array_filter( array_map( 'sanitize_text_field', array_map( 'trim', explode( ',', $data['gshoping_brand'] ) ) ) );
+			if ( function_exists( 'wp_set_object_terms' ) ) {
+				wp_set_object_terms( $product->get_id(), $brands, 'product_brand', false );
+			}
+		}
+
+		$product->save();
+		return $product;
 	}
 
 	/**
