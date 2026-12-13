@@ -273,4 +273,37 @@ final class Gshoping_Inventory {
 			)
 		);
 	}
+
+	/**
+	 * Get the latest stock movements across all branches.
+	 *
+	 * @param int $limit Maximum rows, capped at 100.
+	 * @return array
+	 */
+	public static function get_recent_movements( $limit = 50 ) {
+		global $wpdb;
+
+		$movement_table = $wpdb->prefix . 'gshoping_stock_movements';
+		$branch_table   = $wpdb->prefix . 'gshoping_branches';
+		$limit          = min( 100, max( 1, absint( $limit ) ) );
+
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT m.*, b.name AS branch_name, p.post_title AS product_name,
+					v.post_title AS variation_name, u.display_name AS user_name
+				FROM %i AS m
+				LEFT JOIN %i AS b ON b.id = m.branch_id
+				LEFT JOIN %i AS p ON p.ID = m.product_id
+				LEFT JOIN %i AS v ON v.ID = m.variation_id
+				LEFT JOIN %i AS u ON u.ID = m.created_by
+				ORDER BY m.id DESC LIMIT %d',
+				$movement_table,
+				$branch_table,
+				$wpdb->posts,
+				$wpdb->posts,
+				$wpdb->users,
+				$limit
+			)
+		);
+	}
 }
