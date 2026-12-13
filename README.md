@@ -49,10 +49,10 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 ### Phase 3 — Unified inventory
 - [x] Branch and store-location schema foundation (one active Main Store initially; branch management UI remains future work).
 - [x] Append-only stock movement ledger, current per-branch/product/variation balances and movement-history query API.
-- [~] Opening stock and controlled adjustment movement types; a reason is required for opening/adjustment/damage/expiry entries, with admin workflow still pending.
-- [~] Transactional stock deduction API for POS sales, using InnoDB row locks and rollback on failure; WooCommerce online-order integration remains pending.
+- [x] Opening stock and controlled adjustment form with required reasons; the inventory admin page records movements and shows recent ledger history.
+- [~] Transactional stock deduction API for POS sales, using InnoDB row locks and rollback on failure; cashier POS permission is verified, but sale checkout and WooCommerce online-order integration remain pending.
 - [~] Reject insufficient stock atomically; simultaneous multi-request stress testing remains pending.
-- [ ] Complete returns, damaged/expired stock and reversal workflows (movement types are defined; operational flows remain pending).
+- [~] Manual purchase-return, damaged, expired and transfer movements are available in the inventory form; linked return/reversal workflows and POS sale returns remain pending.
 - [ ] Low-stock alerts and stock valuation.
 - [ ] Reconciliation report comparing ledger and on-hand quantities.
 
@@ -175,6 +175,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 3 — Unified inventory (branch/store schema, InnoDB stock balances, append-only movement ledger and atomic stock movement API implemented; real WordPress/WooCommerce CI verifies opening stock, sale deduction, oversell rejection, movement history, cashier POS permissions and required adjustment reasons. Concurrent stress tests, online-order integration and inventory admin screens remain pending)
+- Current phase: Phase 3 — Unified inventory (branch/store schema, InnoDB stock balances, append-only movement ledger and atomic stock movement API implemented; real WordPress/WooCommerce CI verifies opening stock, sale deduction, oversell rejection, movement history, cashier POS permissions and required adjustment reasons. Inventory admin form and recent movement list now pass real WordPress rendering tests; concurrent stress tests, online-order integration, branch management UI and browser acceptance remain pending)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
