@@ -46,7 +46,7 @@ jobs:
       - name: Start WordPress and WooCommerce
         run: wp-env start
       - name: Run real WordPress and WooCommerce integration tests
-        run: wp-env run cli wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/wp-env-integration.php
+        run: wp-env run cli php -d memory_limit=512M /usr/local/bin/wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/wp-env-integration.php
       - name: Stop wp-env
         if: always()
         run: wp-env stop
