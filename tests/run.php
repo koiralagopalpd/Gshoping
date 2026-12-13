@@ -48,7 +48,7 @@ function sanitize_key( $v ) { return strtolower(preg_replace('/[^a-zA-Z0-9_-]/',
 function absint( $v ) { return abs((int)$v); }
 function wp_json_encode( $v ) { return json_encode($v); }
 function wp_salt( $scheme = 'auth' ) { return 'test-secret'; }
-function wc_format_decimal( $v, $dp = 2 ) { return number_format((float)$v,$dp,'.',''); }
+function wc_format_decimal( $v, $dp = 2 ) { $v = trim( (string) $v ); return is_numeric( $v ) ? number_format( (float) $v, $dp, '.', '' ) : ''; }
 function __( $v, $d = null ) { return $v; }
 function esc_html__( $v, $d = null ) { return $v; }
 function esc_html( $v ) { return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8'); }
@@ -100,6 +100,7 @@ Gshoping_WooCommerce::init();
 check(isset($GLOBALS['hooks']['woocommerce_order_status_changed']),'WooCommerce order hook registered');
 Gshoping_Catalogue::init();
 check(isset($GLOBALS['hooks']['woocommerce_product_options_inventory_product_data']),'Catalogue barcode field hook registered');
+check(isset($GLOBALS['hooks']['woocommerce_product_options_pricing']),'Catalogue internal cost-price field hook registered');
 check(isset($GLOBALS['hooks']['woocommerce_admin_process_product_object']),'Catalogue barcode save hook registered');
 call_user_func($GLOBALS['hooks']['init'][0][0]);
 check(isset($GLOBALS['taxonomies']['product_brand']),'Product brand taxonomy registered');
@@ -138,4 +139,34 @@ $duplicate_product->update_meta_data( '_gshoping_barcode', 'OLD-CODE' );
 Gshoping_Catalogue::save_barcode( $duplicate_product );
 check( null === $duplicate_product->meta_value( '_gshoping_barcode' ), 'blank barcode removes existing metadata' );
 
-echo "PASS: Gshoping foundation and barcode validation smoke tests completed.\n";
+// Internal cost price: valid values are normalized and stored in private product meta.
+$cost_product = new WC_Product( 201 );
+$_POST = array( '_gshoping_cost_price' => '125.5', 'woocommerce_meta_nonce' => 'valid' );
+Gshoping_Catalogue::save_cost_price( $cost_product );
+check( '125.50' === $cost_product->meta_value( '_gshoping_cost_price' ), 'valid cost price is normalized and saved' );
+
+// Negative or non-numeric costs are rejected without overwriting the last valid value.
+$_POST['_gshoping_cost_price'] = '-10';
+Gshoping_Catalogue::save_cost_price( $cost_product );
+check( '125.50' === $cost_product->meta_value( '_gshoping_cost_price' ), 'negative cost price is rejected' );
+$_POST['_gshoping_cost_price'] = 'not-a-price';
+Gshoping_Catalogue::save_cost_price( $cost_product );
+check( '125.50' === $cost_product->meta_value( '_gshoping_cost_price' ), 'non-numeric cost price is rejected' );
+
+// Nonce and capability checks also protect cost-price edits.
+$GLOBALS['nonce_valid'] = false;
+$_POST['_gshoping_cost_price'] = '200';
+Gshoping_Catalogue::save_cost_price( $cost_product );
+check( '125.50' === $cost_product->meta_value( '_gshoping_cost_price' ), 'invalid nonce prevents cost-price save' );
+$GLOBALS['nonce_valid'] = true;
+$GLOBALS['can_edit_product'] = false;
+Gshoping_Catalogue::save_cost_price( $cost_product );
+check( '125.50' === $cost_product->meta_value( '_gshoping_cost_price' ), 'missing permission prevents cost-price save' );
+
+// Blank cost price clears the private value.
+$GLOBALS['can_edit_product'] = true;
+$_POST['_gshoping_cost_price'] = '';
+Gshoping_Catalogue::save_cost_price( $cost_product );
+check( null === $cost_product->meta_value( '_gshoping_cost_price' ), 'blank cost price clears existing value' );
+
+echo "PASS: Gshoping foundation, barcode and cost-price validation smoke tests completed.\n";
