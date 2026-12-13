@@ -254,7 +254,7 @@ Gshoping_Catalogue::import_csv_product(
 	$csv_invalid_product,
 	array( 'gshoping_unit' => 'unknown', 'gshoping_cost_price' => '-3' )
 );
-check( '' === $csv_invalid_product->meta_value( '_gshoping_unit' ), 'CSV import rejects unsupported unit' );
+check( null === $csv_invalid_product->meta_value( '_gshoping_unit' ), 'CSV import rejects unsupported unit' );
 check( null === $csv_invalid_product->meta_value( '_gshoping_cost_price' ), 'CSV import rejects negative internal cost' );
 
 echo "PASS: Gshoping foundation, barcode and cost-price validation smoke tests completed.\n";
