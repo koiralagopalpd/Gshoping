@@ -8,6 +8,10 @@ $GLOBALS['hooks'] = array();
 $GLOBALS['roles'] = array();
 $GLOBALS['deltas'] = array();
 $GLOBALS['options'] = array();
+$GLOBALS['products'] = array();
+$GLOBALS['wc_errors'] = array();
+$GLOBALS['nonce_valid'] = true;
+$GLOBALS['can_edit_product'] = true;
 class TestDB {
 	public $prefix = 'wp_';
 	public $insert_id = 41;
@@ -51,6 +55,30 @@ function esc_html( $v ) { return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8')
 function number_format_i18n( $v ) { return number_format($v); }
 function wp_die( $v ) { throw new RuntimeException($v); }
 class WooCommerce {}
+class WC_Product {
+	private $id;
+	private $meta = array();
+	public function __construct( $id, $meta = array() ) { $this->id = $id; $this->meta = $meta; }
+	public function get_id() { return $this->id; }
+	public function get_meta( $key, $single = true ) { return $this->meta[$key] ?? ''; }
+	public function update_meta_data( $key, $value ) { $this->meta[$key] = $value; }
+	public function delete_meta_data( $key ) { unset( $this->meta[$key] ); }
+	public function meta_value( $key ) { return $this->meta[$key] ?? null; }
+}
+class WC_Admin_Meta_Boxes {
+	public static function add_error( $message ) { $GLOBALS['wc_errors'][] = $message; }
+}
+function wp_verify_nonce( $nonce, $action ) { return $GLOBALS['nonce_valid']; }
+function current_user_can( $capability, $object_id = 0 ) { return $GLOBALS['can_edit_product']; }
+function wc_get_products( $args ) {
+	$found = array();
+	foreach ( $GLOBALS['products'] as $candidate ) {
+		if ( $candidate->get_id() !== (int) $args['exclude'][0] && $candidate->meta_value( '_gshoping_barcode' ) === $args['meta_query'][0]['value'] ) {
+			$found[] = $candidate->get_id();
+		}
+	}
+	return array_slice( $found, 0, $args['limit'] );
+}
 function check( $ok, $message ) { if (!$ok) { fwrite(STDERR,"FAIL: ".$message."\n"); exit(1); } }
 require dirname(__DIR__).'/gshoping-core/gshoping-core.php';
 check(isset($GLOBALS['activation']),'activation hook registered');
@@ -76,4 +104,38 @@ check(isset($GLOBALS['hooks']['woocommerce_admin_process_product_object']),'Cata
 call_user_func($GLOBALS['hooks']['init'][0][0]);
 check(isset($GLOBALS['taxonomies']['product_brand']),'Product brand taxonomy registered');
 check(!empty($GLOBALS['taxonomies']['product_brand']['show_in_rest']),'Product brand taxonomy supports REST');
-echo "PASS: Gshoping foundation smoke tests completed.\n";
+// Barcode save: valid unique value is stored through the WooCommerce product object.
+$barcode_product = new WC_Product( 101 );
+$_POST = array( '_gshoping_barcode' => '  123456789  ', 'woocommerce_meta_nonce' => 'valid' );
+Gshoping_Catalogue::save_barcode( $barcode_product );
+check( '123456789' === $barcode_product->meta_value( '_gshoping_barcode' ), 'valid barcode is trimmed and saved' );
+
+// Duplicate barcode is rejected without changing the product.
+$GLOBALS['products'] = array( new WC_Product( 102, array( '_gshoping_barcode' => 'DUPLICATE' ) ) );
+$duplicate_product = new WC_Product( 103 );
+$_POST['_gshoping_barcode'] = 'DUPLICATE';
+Gshoping_Catalogue::save_barcode( $duplicate_product );
+check( null === $duplicate_product->meta_value( '_gshoping_barcode' ), 'duplicate barcode is not saved' );
+check( false !== strpos( end( $GLOBALS['wc_errors'] ), 'already assigned' ), 'duplicate barcode error is reported' );
+
+// Invalid nonce and insufficient permissions both prevent saving.
+$GLOBALS['nonce_valid'] = false;
+$_POST['_gshoping_barcode'] = 'NONCE-FAIL';
+Gshoping_Catalogue::save_barcode( $duplicate_product );
+check( null === $duplicate_product->meta_value( '_gshoping_barcode' ), 'invalid nonce prevents barcode save' );
+$GLOBALS['nonce_valid'] = true;
+$GLOBALS['can_edit_product'] = false;
+Gshoping_Catalogue::save_barcode( $duplicate_product );
+check( null === $duplicate_product->meta_value( '_gshoping_barcode' ), 'missing edit permission prevents barcode save' );
+
+// Overlong values are rejected; blank values remove existing barcode metadata.
+$GLOBALS['can_edit_product'] = true;
+$_POST['_gshoping_barcode'] = str_repeat( 'X', 101 );
+Gshoping_Catalogue::save_barcode( $duplicate_product );
+check( null === $duplicate_product->meta_value( '_gshoping_barcode' ), 'overlong barcode is not saved' );
+$_POST['_gshoping_barcode'] = '';
+$duplicate_product->update_meta_data( '_gshoping_barcode', 'OLD-CODE' );
+Gshoping_Catalogue::save_barcode( $duplicate_product );
+check( null === $duplicate_product->meta_value( '_gshoping_barcode' ), 'blank barcode removes existing metadata' );
+
+echo "PASS: Gshoping foundation and barcode validation smoke tests completed.\n";
