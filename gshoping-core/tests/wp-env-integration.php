@@ -1,0 +1,103 @@
+<?php
+/**
+ * Real WordPress + WooCommerce integration smoke tests.
+ *
+ * Run inside wp-env with WP-CLI:
+ * wp eval-file wp-content/plugins/gshoping-core/tests/wp-env-integration.php
+ */
+
+function gshoping_integration_assert( $condition, $message ) {
+	if ( ! $condition ) {
+		fwrite( STDERR, "FAIL: {$message}\n" );
+		exit( 1 );
+	}
+	echo "PASS: {$message}\n";
+}
+
+gshoping_integration_assert( class_exists( 'WooCommerce' ), 'WooCommerce is active' );
+gshoping_integration_assert( class_exists( 'Gshoping_Installer' ), 'Gshoping plugin is loaded' );
+
+global $wpdb;
+$expected_tables = array(
+	$wpdb->prefix . 'gshoping_branches',
+	$wpdb->prefix . 'gshoping_stock_movements',
+	$wpdb->prefix . 'gshoping_audit_logs',
+);
+foreach ( $expected_tables as $table ) {
+	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
+	gshoping_integration_assert( $table === $found, "Database table {$table} exists" );
+}
+
+$main_store = $wpdb->get_row( "SELECT * FROM {$wpdb->prefix}gshoping_branches WHERE code = 'MAIN'" );
+gshoping_integration_assert( $main_store && 'Main Store' === $main_store->name, 'Main Store was installed' );
+
+$cashier = get_role( 'gshoping_cashier' );
+gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
+gshoping_integration_assert( ! $cashier->has_cap( 'gshoping_manage_accounting' ), 'Cashier cannot manage accounting' );
+gshoping_integration_assert( taxonomy_exists( 'product_brand' ), 'Product brand taxonomy is registered' );
+
+$user_id = get_current_user_id();
+gshoping_integration_assert( user_can( $user_id, 'manage_woocommerce' ), 'Integration runner has WooCommerce manager capability' );
+
+$product = new WC_Product_Simple();
+$product->set_name( 'Gshoping Integration Sample' );
+$product->set_status( 'publish' );
+$product->set_regular_price( '125.00' );
+$product_id = $product->save();
+gshoping_integration_assert( $product_id > 0, 'WooCommerce product can be created' );
+
+$_POST = array(
+	'_gshoping_barcode'      => 'INT-TEST-1001',
+	'_gshoping_unit'         => 'kg',
+	'_gshoping_cost_price'   => '75.50',
+	'woocommerce_meta_nonce' => wp_create_nonce( 'woocommerce_save_data' ),
+);
+$product = wc_get_product( $product_id );
+Gshoping_Catalogue::save_barcode( $product );
+Gshoping_Catalogue::save_unit( $product );
+Gshoping_Catalogue::save_cost_price( $product );
+$product->save();
+$product = wc_get_product( $product_id );
+gshoping_integration_assert( 'INT-TEST-1001' === $product->get_meta( '_gshoping_barcode', true ), 'Barcode persists through WooCommerce CRUD' );
+gshoping_integration_assert( 'kg' === $product->get_meta( '_gshoping_unit', true ), 'Unit persists through WooCommerce CRUD' );
+gshoping_integration_assert( '75.50' === $product->get_meta( '_gshoping_cost_price', true ), 'Private cost price persists through WooCommerce CRUD' );
+
+$duplicate = new WC_Product_Simple();
+$duplicate->set_name( 'Gshoping Duplicate Barcode Sample' );
+$duplicate->set_status( 'publish' );
+$duplicate_id = $duplicate->save();
+$_POST['_gshoping_barcode'] = 'INT-TEST-1001';
+Gshoping_Catalogue::save_barcode( $duplicate );
+gshoping_integration_assert( '' === $duplicate->get_meta( '_gshoping_barcode', true ), 'Duplicate barcode is rejected by WooCommerce product lookup' );
+
+$imported = new WC_Product_Simple();
+$imported->set_name( 'Gshoping CSV Import Sample' );
+$imported->set_status( 'draft' );
+$imported->save();
+$imported = Gshoping_Catalogue::import_csv_product(
+	$imported,
+	array(
+		'gshoping_barcode'    => 'INT-CSV-2001',
+		'gshoping_unit'       => 'piece',
+		'gshoping_cost_price' => '20.25',
+	)
+);
+$imported = wc_get_product( $imported->get_id() );
+gshoping_integration_assert( 'INT-CSV-2001' === $imported->get_meta( '_gshoping_barcode', true ), 'CSV import stores barcode' );
+gshoping_integration_assert( '20.25' === $imported->get_meta( '_gshoping_cost_price', true ), 'Privileged CSV import stores private cost price' );
+
+$exported_cost = Gshoping_Catalogue::export_cost_price( '', $product );
+gshoping_integration_assert( '75.50' === $exported_cost, 'WooCommerce manager can export private cost price' );
+
+$audit_id = Gshoping_Audit::record( 'integration_test', 'product', $product_id, array( 'source' => 'wp-env' ) );
+gshoping_integration_assert( $audit_id > 0, 'Audit event writes to the real WordPress database' );
+
+$GLOBALS['wp_locale'] = 'ne_NP';
+$nepali = Gshoping_Catalogue::translate_nepali_catalogue_labels( 'बारकोड', 'Barcode', 'gshoping' );
+gshoping_integration_assert( 'बारकोड' === $nepali, 'Nepali catalogue translation function returns Nepali label' );
+
+wp_delete_post( $product_id, true );
+wp_delete_post( $duplicate_id, true );
+wp_delete_post( $imported->get_id(), true );
+
+echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
