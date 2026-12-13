@@ -71,6 +71,15 @@ final class Gshoping_Installer {
 			dbDelta( $sql );
 		}
 
+		// Do not mark the schema version as installed unless every required table exists.
+		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'audit_logs' );
+		foreach ( $required_tables as $table_name ) {
+			$found_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
+			if ( $table_name !== $found_table ) {
+				return;
+			}
+		}
+
 		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$prefix}branches" );
 		if ( 0 === $count ) {
 			$wpdb->insert(
@@ -112,6 +121,7 @@ final class Gshoping_Installer {
 		}
 
 		$roles = array(
+			'gshoping_owner'      => 'Shop Owner',
 			'gshoping_manager'    => 'Shop Manager',
 			'gshoping_cashier'    => 'Cashier',
 			'gshoping_stock_staff'=> 'Stock Staff',
@@ -125,6 +135,7 @@ final class Gshoping_Installer {
 		}
 
 		$role_caps = array(
+			'gshoping_owner' => $caps,
 			'gshoping_manager' => array( 'gshoping_view_dashboard', 'gshoping_manage_inventory', 'gshoping_manage_purchases', 'gshoping_use_pos', 'gshoping_view_reports' ),
 			'gshoping_cashier' => array( 'gshoping_use_pos' ),
 			'gshoping_stock_staff' => array( 'gshoping_manage_inventory' ),
