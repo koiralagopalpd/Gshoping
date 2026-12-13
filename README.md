@@ -25,14 +25,14 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] Create the Gshoping GitHub repository.
 - [x] Record the ordered development roadmap in this README.
 - [ ] Confirm shop profile, currency (NPR), timezone (Asia/Kathmandu), tax settings and receipt details.
-- [ ] Define supported WordPress, PHP, MySQL/MariaDB and WooCommerce versions.
-- [ ] Establish coding standards, module boundaries, versioning and release process.
-- [ ] Add development setup instructions and a safe sample configuration.
-- [ ] Define backup, restore and data migration procedures.
+- [x] Define provisional supported WordPress, PHP, MySQL/MariaDB and WooCommerce development baselines (final compatibility matrix requires runtime testing).
+- [x] Establish initial WordPress coding standards, module boundaries, Composer checks and versioning baseline.
+- [x] Add development setup instructions and a placeholder-only sample configuration.
+- [x] Document backup, restore rehearsal and additive migration safety procedures.
 
 ### Phase 1 — WordPress/WooCommerce core integration
 - [~] Create installable Gshoping Core plugin with activation and additive schema installation (runtime installation test still pending).
-- [~] Add capability-based roles and permissions (administrator, manager, cashier, stock staff, accountant); owner-specific role and full permission review still pending.
+- [~] Add capability-based roles and permissions (owner, manager, cashier, stock staff, accountant); runtime permission tests still pending.
 - [~] Add admin navigation and basic audit logging; settings and health checks still pending.
 - [ ] Integrate with WooCommerce products, customers, orders and refunds without duplicating core records.
 - [ ] Add uninstall policy that preserves business records unless the owner explicitly chooses deletion.
@@ -168,6 +168,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 1 — WordPress/WooCommerce core integration (foundation code committed; runtime verification pending)
+- Current phase: Phase 1 — WordPress/WooCommerce core integration (foundation code committed; runtime verification and shop-profile confirmation pending)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
