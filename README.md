@@ -43,7 +43,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [~] Use WooCommerce SKU handling and add a Gshoping barcode field with duplicate checking (runtime save/duplicate validation pending).
 - [~] Product variants, selling prices, images and descriptions use WooCommerce native variable products and product fields (runtime variation workflow verification pending); Gshoping product-level unit selector added for pcs, kg, g, L, ml, m, cm, pack, box and dozen (runtime verification pending).
 - [~] Add private internal cost-price field with numeric/non-negative validation and capability/nonce checks; base-product and variation-specific cost fields with automated validation added (runtime verification and cost history remain pending). Selling price and tax class remain WooCommerce-native; price history remains pending.
-- [~] Extend WooCommerce product search to include barcode; add barcode/unit list columns and brand/unit filters (automated hook checks added; runtime query and admin-screen verification pending). WooCommerce native CSV import/export compatibility for Gshoping fields remains pending.
+- [~] Extend WooCommerce product search to include barcode; add barcode/unit list columns and brand/unit filters (automated hook checks added; runtime query and admin-screen verification pending). Add native WooCommerce CSV columns and import handling for barcode, unit, brand and internal cost price; cost-price export/import is restricted to WooCommerce managers and import validates units, barcode length/uniqueness and non-negative cost (automated tests added; full WooCommerce runtime/import-export verification pending).
 - [ ] Nepali/English labels and product content support.
 
 ### Phase 3 — Unified inventory
