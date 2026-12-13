@@ -16,6 +16,7 @@ function gshoping_integration_assert( $condition, $message ) {
 
 gshoping_integration_assert( class_exists( 'WooCommerce' ), 'WooCommerce is active' );
 gshoping_integration_assert( class_exists( 'Gshoping_Installer' ), 'Gshoping plugin is loaded' );
+wp_set_current_user( 1 );
 
 global $wpdb;
 $expected_tables = array(
@@ -92,7 +93,7 @@ gshoping_integration_assert( '75.50' === $exported_cost, 'WooCommerce manager ca
 $audit_id = Gshoping_Audit::record( 'integration_test', 'product', $product_id, array( 'source' => 'wp-env' ) );
 gshoping_integration_assert( $audit_id > 0, 'Audit event writes to the real WordPress database' );
 
-$GLOBALS['wp_locale'] = 'ne_NP';
+update_option( 'WPLANG', 'ne_NP' );
 $nepali = Gshoping_Catalogue::translate_nepali_catalogue_labels( 'बारकोड', 'Barcode', 'gshoping' );
 gshoping_integration_assert( 'बारकोड' === $nepali, 'Nepali catalogue translation function returns Nepali label' );
 
