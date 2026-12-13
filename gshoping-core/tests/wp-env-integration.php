@@ -61,6 +61,21 @@ gshoping_integration_assert( isset( $movement_status_data['Engine'] ) && 'InnoDB
 $main_store = $wpdb->get_row( "SELECT * FROM {$wpdb->prefix}gshoping_branches WHERE code = 'MAIN'" );
 gshoping_integration_assert( $main_store && 'Main Store' === $main_store->name, 'Main Store was installed' );
 
+// Simulate an existing schema-v1 installation and verify the additive v2 upgrade.
+$stock_balance_table = $wpdb->prefix . 'gshoping_stock_balances';
+// This test database is disposable; drop only the newly introduced v2 table before running the migration.
+$wpdb->query( 'DROP TABLE ' . $stock_balance_table );
+update_option( 'gshoping_db_version', '1' );
+gshoping_maybe_upgrade();
+$upgraded_balance_table = $wpdb->get_var(
+	$wpdb->prepare(
+		'SHOW TABLES LIKE %s',
+		$wpdb->esc_like( $stock_balance_table )
+	)
+);
+gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
+gshoping_integration_assert( '2' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 2' );
+
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
 gshoping_integration_assert( ! $cashier->has_cap( 'gshoping_manage_accounting' ), 'Cashier cannot manage accounting' );
