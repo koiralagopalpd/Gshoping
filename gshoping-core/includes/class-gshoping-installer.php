@@ -7,6 +7,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Installs and upgrades Gshoping database structures.
+ */
 final class Gshoping_Installer {
 	/**
 	 * Create or upgrade Gshoping tables. dbDelta performs additive schema updates.
@@ -19,8 +22,7 @@ final class Gshoping_Installer {
 		$charset = $wpdb->get_charset_collate();
 		$prefix  = $wpdb->prefix . 'gshoping_';
 
-		$tables = array();
-
+		$tables   = array();
 		$tables[] = "CREATE TABLE {$prefix}branches (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			name varchar(190) NOT NULL,
@@ -71,7 +73,7 @@ final class Gshoping_Installer {
 			dbDelta( $sql );
 		}
 
-		// Do not mark the schema version as installed unless every required table exists.
+		// The table names are built only from the trusted WordPress prefix.
 		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'audit_logs' );
 		foreach ( $required_tables as $table_name ) {
 			$found_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
@@ -80,6 +82,7 @@ final class Gshoping_Installer {
 			}
 		}
 
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table identifier is derived from the trusted WordPress prefix.
 		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$prefix}branches" );
 		if ( 0 === $count ) {
 			$wpdb->insert(
@@ -121,11 +124,11 @@ final class Gshoping_Installer {
 		}
 
 		$roles = array(
-			'gshoping_owner'      => 'Shop Owner',
-			'gshoping_manager'    => 'Shop Manager',
-			'gshoping_cashier'    => 'Cashier',
-			'gshoping_stock_staff'=> 'Stock Staff',
-			'gshoping_accountant' => 'Accountant',
+			'gshoping_owner'       => 'Shop Owner',
+			'gshoping_manager'     => 'Shop Manager',
+			'gshoping_cashier'     => 'Cashier',
+			'gshoping_stock_staff' => 'Stock Staff',
+			'gshoping_accountant'  => 'Accountant',
 		);
 
 		foreach ( $roles as $role_key => $role_name ) {
@@ -135,11 +138,11 @@ final class Gshoping_Installer {
 		}
 
 		$role_caps = array(
-			'gshoping_owner' => $caps,
-			'gshoping_manager' => array( 'gshoping_view_dashboard', 'gshoping_manage_inventory', 'gshoping_manage_purchases', 'gshoping_use_pos', 'gshoping_view_reports' ),
-			'gshoping_cashier' => array( 'gshoping_use_pos' ),
+			'gshoping_owner'       => $caps,
+			'gshoping_manager'     => array( 'gshoping_view_dashboard', 'gshoping_manage_inventory', 'gshoping_manage_purchases', 'gshoping_use_pos', 'gshoping_view_reports' ),
+			'gshoping_cashier'     => array( 'gshoping_use_pos' ),
 			'gshoping_stock_staff' => array( 'gshoping_manage_inventory' ),
-			'gshoping_accountant' => array( 'gshoping_manage_accounting', 'gshoping_view_reports' ),
+			'gshoping_accountant'  => array( 'gshoping_manage_accounting', 'gshoping_view_reports' ),
 		);
 
 		foreach ( $role_caps as $role_key => $role_caps_list ) {
