@@ -35,6 +35,7 @@ function update_option( $key, $value, $autoload = null ) { $GLOBALS['options'][$
 function get_role( $key ) { return $GLOBALS['roles'][$key] ?? null; }
 function add_role( $key, $name, $caps ) { $role = new TestRole(); $role->caps = $caps; $GLOBALS['roles'][$key] = $role; return $role; }
 function dbDelta( $sql ) { $GLOBALS['deltas'][] = $sql; }
+function register_taxonomy( $name, $objects, $args ) { $GLOBALS['taxonomies'][$name] = $args; }
 function current_time( $type, $gmt = false ) { return '2026-01-01 00:00:00'; }
 function get_current_user_id() { return 7; }
 function sanitize_text_field( $v ) { return trim(strip_tags($v)); }
@@ -69,4 +70,10 @@ $row = end($GLOBALS['wpdb']->inserts);
 check(strlen($row[1]['ip_hash']) === 64 && $row[1]['ip_hash'] !== $_SERVER['REMOTE_ADDR'],'audit stores hashed IP only');
 Gshoping_WooCommerce::init();
 check(isset($GLOBALS['hooks']['woocommerce_order_status_changed']),'WooCommerce order hook registered');
+Gshoping_Catalogue::init();
+check(isset($GLOBALS['hooks']['woocommerce_product_options_inventory_product_data']),'Catalogue barcode field hook registered');
+check(isset($GLOBALS['hooks']['woocommerce_admin_process_product_object']),'Catalogue barcode save hook registered');
+call_user_func($GLOBALS['hooks']['init'][0][0]);
+check(isset($GLOBALS['taxonomies']['product_brand']),'Product brand taxonomy registered');
+check(!empty($GLOBALS['taxonomies']['product_brand']['show_in_rest']),'Product brand taxonomy supports REST');
 echo "PASS: Gshoping foundation smoke tests completed.\n";
