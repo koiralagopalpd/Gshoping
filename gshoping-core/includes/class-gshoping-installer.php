@@ -54,6 +54,18 @@ final class Gshoping_Installer {
 			KEY created_at (created_at)
 		) {$charset};";
 
+		$tables[] = "CREATE TABLE {$prefix}stock_balances (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			branch_id bigint(20) unsigned NOT NULL,
+			product_id bigint(20) unsigned NOT NULL,
+			variation_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			quantity decimal(20,6) NOT NULL DEFAULT 0.000000,
+			updated_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY branch_product_variation (branch_id, product_id, variation_id),
+			KEY product_lookup (product_id, variation_id)
+		) {$charset};";
+
 		$tables[] = "CREATE TABLE {$prefix}audit_logs (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
@@ -74,7 +86,7 @@ final class Gshoping_Installer {
 		}
 
 		// The table names are built only from the trusted WordPress prefix.
-		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'audit_logs' );
+		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'audit_logs' );
 		foreach ( $required_tables as $table_name ) {
 			$found_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
 			if ( $table_name !== $found_table ) {
