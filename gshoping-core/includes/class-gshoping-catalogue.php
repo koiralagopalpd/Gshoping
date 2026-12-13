@@ -168,10 +168,12 @@ final class Gshoping_Catalogue {
 		}
 
 		$like = '%' . $wpdb->esc_like( $term ) . '%';
-		$search .= $wpdb->prepare(
-			" OR EXISTS (SELECT 1 FROM {$wpdb->postmeta} AS gshoping_barcode_meta WHERE gshoping_barcode_meta.post_id = {$wpdb->posts}.ID AND gshoping_barcode_meta.meta_key = '_gshoping_barcode' AND gshoping_barcode_meta.meta_value LIKE %s)",
+		$barcode_clause = $wpdb->prepare(
+			"EXISTS (SELECT 1 FROM {$wpdb->postmeta} AS gshoping_barcode_meta WHERE gshoping_barcode_meta.post_id = {$wpdb->posts}.ID AND gshoping_barcode_meta.meta_key = '_gshoping_barcode' AND gshoping_barcode_meta.meta_value LIKE %s)",
 			$like
 		);
+		$search = preg_replace( '/^\\s*AND\\s*/', '', $search );
+		$search = ' AND (' . $search . ' OR ' . $barcode_clause . ')';
 
 		return $search;
 	}
