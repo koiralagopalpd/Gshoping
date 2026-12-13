@@ -105,6 +105,24 @@ gshoping_integration_assert( 'INT-CSV-2001' === $stored_import_barcode, 'CSV imp
 $imported = wc_get_product( $imported_id );
 gshoping_integration_assert( '20.25' === $imported->get_meta( '_gshoping_cost_price', true ), 'Privileged CSV import stores private cost price' );
 
+// Render the actual WooCommerce catalogue input controls and verify their field names.
+include_once WC_ABSPATH . 'includes/admin/wc-meta-box-functions.php';
+$GLOBALS['product_object'] = $product;
+ob_start();
+Gshoping_Catalogue::render_barcode_field();
+$barcode_field_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $barcode_field_html, 'id="_gshoping_barcode"' ), 'WooCommerce product editor renders the Gshoping barcode input' );
+
+ob_start();
+Gshoping_Catalogue::render_unit_field();
+$unit_field_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $unit_field_html, 'id="_gshoping_unit"' ) && false !== strpos( $unit_field_html, 'value="kg"' ), 'WooCommerce product editor renders the saved unit selector value' );
+
+ob_start();
+Gshoping_Catalogue::render_cost_price_field();
+$cost_field_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $cost_field_html, 'id="_gshoping_cost_price"' ) && false !== strpos( $cost_field_html, '75.50' ), 'WooCommerce product editor renders the private cost-price input' );
+
 // Verify catalogue columns, barcode search SQL and product-list filters in real WordPress.
 $catalogue_columns = Gshoping_Catalogue::add_catalogue_columns( array( 'name' => 'Name' ) );
 gshoping_integration_assert( isset( $catalogue_columns['gshoping_barcode'], $catalogue_columns['gshoping_unit'] ), 'Product list registers barcode and unit columns' );
@@ -152,7 +170,7 @@ $filter_query->is_search = true;
 $filter_query->set( 's', 'INT-TEST-1001' );
 $barcode_search_sql = Gshoping_Catalogue::search_by_barcode( ' AND (' . $GLOBALS['wpdb']->posts . '.post_title LIKE \'%INT-TEST-1001%\')', $filter_query );
 gshoping_integration_assert( false !== strpos( $barcode_search_sql, '_gshoping_barcode' ) && false !== strpos( $barcode_search_sql, '%INT-TEST-1001%' ), 'Product admin search SQL includes barcode metadata matches' );
-unset( $GLOBALS['current_screen'], $GLOBALS['wp_the_query'] );
+unset( $GLOBALS['current_screen'], $GLOBALS['wp_the_query'], $GLOBALS['product_object'] );
 $_GET = array();
 
 // Exercise the real WooCommerce variable-product and variation cost-price workflow.
