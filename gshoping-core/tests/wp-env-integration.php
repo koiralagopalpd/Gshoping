@@ -4,8 +4,16 @@
  *
  * Run inside wp-env with WP-CLI:
  * wp eval-file wp-content/plugins/gshoping-core/tests/wp-env-integration.php
+ *
+ * @package Gshoping
  */
 
+/**
+ * Stop the integration run when an assertion fails.
+ *
+ * @param bool   $condition Whether the assertion passed.
+ * @param string $message  Human-readable assertion description.
+ */
 function gshoping_integration_assert( $condition, $message ) {
 	if ( ! $condition ) {
 		fwrite( STDERR, "FAIL: {$message}\n" );
