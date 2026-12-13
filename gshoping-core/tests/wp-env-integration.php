@@ -197,6 +197,58 @@ gshoping_integration_assert( '' === $variation->get_meta( '_gshoping_cost_price'
 $exported_cost = Gshoping_Catalogue::export_cost_price( '', $product );
 gshoping_integration_assert( '75.50' === $exported_cost, 'WooCommerce manager can export private cost price' );
 
+// Exercise WooCommerce's native CSV exporter and importer as a full round trip.
+$product->set_sku( 'GSHOP-ROUNDTRIP-1001' );
+$product->save();
+include_once WC_ABSPATH . 'includes/export/class-wc-product-csv-exporter.php';
+$exporter = new WC_Product_CSV_Exporter();
+$exporter->set_product_ids_to_export( array( $product_id ) );
+$exporter->set_columns_to_export(
+	array(
+		'id',
+		'type',
+		'sku',
+		'name',
+		'regular_price',
+		'gshoping_barcode',
+		'gshoping_unit',
+		'gshoping_cost_price',
+	)
+);
+gshoping_integration_assert( $exporter->generate_file(), 'WooCommerce native CSV exporter generates a product file' );
+$roundtrip_csv = $exporter->get_file();
+gshoping_integration_assert( false !== strpos( $roundtrip_csv, 'INT-TEST-1001' ) && false !== strpos( $roundtrip_csv, '75.50' ), 'Native CSV export includes barcode and manager-only cost price' );
+
+$roundtrip_path = wp_tempnam( 'gshoping-roundtrip.csv' );
+file_put_contents( $roundtrip_path, $roundtrip_csv );
+include_once WC_ABSPATH . 'includes/import/class-wc-product-csv-importer.php';
+$roundtrip_mapping = array(
+	'ID'                           => 'id',
+	'Type'                         => 'type',
+	'SKU'                          => 'sku',
+	'Name'                         => 'name',
+	'Regular price'                => 'regular_price',
+	'Gshoping Barcode'             => 'gshoping_barcode',
+	'Gshoping Unit'                => 'gshoping_unit',
+	'Gshoping Internal Cost Price' => 'gshoping_cost_price',
+);
+$roundtrip_importer = new WC_Product_CSV_Importer(
+	$roundtrip_path,
+	array(
+		'mapping'         => $roundtrip_mapping,
+		'parse'           => true,
+		'update_existing' => true,
+		'lines'           => -1,
+	)
+);
+$roundtrip_results = $roundtrip_importer->import();
+gshoping_integration_assert( 1 === count( $roundtrip_results['updated'] ) && empty( $roundtrip_results['failed'] ), 'WooCommerce native CSV importer updates the exported product without row errors' );
+$product = wc_get_product( $product_id );
+gshoping_integration_assert( 'INT-TEST-1001' === $product->get_meta( '_gshoping_barcode', true ), 'Native CSV round trip preserves product barcode' );
+gshoping_integration_assert( 'kg' === $product->get_meta( '_gshoping_unit', true ), 'Native CSV round trip preserves product unit' );
+gshoping_integration_assert( '75.50' === $product->get_meta( '_gshoping_cost_price', true ), 'Native CSV round trip preserves privileged internal cost price' );
+wp_delete_file( $roundtrip_path );
+
 $audit_id = Gshoping_Audit::record( 'integration_test', 'product', $product_id, array( 'source' => 'wp-env' ) );
 gshoping_integration_assert( $audit_id > 0, 'Audit event writes to the real WordPress database' );
 
