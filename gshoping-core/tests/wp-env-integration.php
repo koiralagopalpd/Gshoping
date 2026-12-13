@@ -100,8 +100,11 @@ $imported = Gshoping_Catalogue::import_csv_product(
 		'gshoping_cost_price' => '20.25',
 	)
 );
-$imported = wc_get_product( $imported->get_id() );
-gshoping_integration_assert( 'INT-CSV-2001' === $imported->get_meta( '_gshoping_barcode', true ), 'CSV import stores barcode' );
+$imported_id = $imported->get_id();
+gshoping_integration_assert( 'INT-CSV-2001' === $imported->get_meta( '_gshoping_barcode', true ), 'CSV import sets barcode on the returned product object' );
+$stored_import_barcode = get_post_meta( $imported_id, '_gshoping_barcode', true );
+gshoping_integration_assert( 'INT-CSV-2001' === $stored_import_barcode, 'CSV import persists barcode in WordPress post meta' );
+$imported = wc_get_product( $imported_id );
 gshoping_integration_assert( '20.25' === $imported->get_meta( '_gshoping_cost_price', true ), 'Privileged CSV import stores private cost price' );
 
 $exported_cost = Gshoping_Catalogue::export_cost_price( '', $product );
