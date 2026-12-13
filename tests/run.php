@@ -64,12 +64,15 @@ class WC_Product {
 	public function update_meta_data( $key, $value ) { $this->meta[$key] = $value; }
 	public function delete_meta_data( $key ) { unset( $this->meta[$key] ); }
 	public function meta_value( $key ) { return $this->meta[$key] ?? null; }
+	public function save() { $GLOBALS['saved_products'][] = $this->id; return $this->id; }
 }
+class WC_Product_Variation extends WC_Product {}
 class WC_Admin_Meta_Boxes {
 	public static function add_error( $message ) { $GLOBALS['wc_errors'][] = $message; }
 }
 function wp_verify_nonce( $nonce, $action ) { return $GLOBALS['nonce_valid']; }
 function current_user_can( $capability, $object_id = 0 ) { return $GLOBALS['can_edit_product']; }
+function wc_get_product( $id ) { return $GLOBALS['products_by_id'][$id] ?? false; }
 function wc_get_products( $args ) {
 	$found = array();
 	foreach ( $GLOBALS['products'] as $candidate ) {
@@ -101,6 +104,8 @@ check(isset($GLOBALS['hooks']['woocommerce_order_status_changed']),'WooCommerce 
 Gshoping_Catalogue::init();
 check(isset($GLOBALS['hooks']['woocommerce_product_options_inventory_product_data']),'Catalogue barcode field hook registered');
 check(isset($GLOBALS['hooks']['woocommerce_product_options_pricing']),'Catalogue internal cost-price field hook registered');
+check(isset($GLOBALS['hooks']['woocommerce_variation_options_pricing']),'Variation cost-price field hook registered');
+check(isset($GLOBALS['hooks']['woocommerce_save_product_variation']),'Variation cost-price save hook registered');
 check(isset($GLOBALS['hooks']['woocommerce_admin_process_product_object']),'Catalogue barcode save hook registered');
 call_user_func($GLOBALS['hooks']['init'][0][0]);
 check(isset($GLOBALS['taxonomies']['product_brand']),'Product brand taxonomy registered');
@@ -168,5 +173,36 @@ $GLOBALS['can_edit_product'] = true;
 $_POST['_gshoping_cost_price'] = '';
 Gshoping_Catalogue::save_cost_price( $cost_product );
 check( null === $cost_product->meta_value( '_gshoping_cost_price' ), 'blank cost price clears existing value' );
+
+// Variation-specific internal cost price is saved against the WooCommerce variation.
+$variation = new WC_Product_Variation( 301 );
+$GLOBALS['products_by_id'] = array( 301 => $variation );
+$GLOBALS['saved_products'] = array();
+$_POST = array(
+	'_gshoping_variation_cost_price' => array( 0 => '48.75' ),
+	'security' => 'valid',
+);
+Gshoping_Catalogue::save_variation_cost_price( 301, 0 );
+check( '48.75' === $variation->meta_value( '_gshoping_cost_price' ), 'valid variation cost price is saved' );
+check( in_array( 301, $GLOBALS['saved_products'], true ), 'variation cost price persists through WooCommerce save' );
+
+// Invalid variation nonce, permission, and values must not overwrite the saved cost.
+$GLOBALS['nonce_valid'] = false;
+$_POST['_gshoping_variation_cost_price'][0] = '55';
+Gshoping_Catalogue::save_variation_cost_price( 301, 0 );
+check( '48.75' === $variation->meta_value( '_gshoping_cost_price' ), 'invalid variation nonce prevents save' );
+$GLOBALS['nonce_valid'] = true;
+$GLOBALS['can_edit_product'] = false;
+Gshoping_Catalogue::save_variation_cost_price( 301, 0 );
+check( '48.75' === $variation->meta_value( '_gshoping_cost_price' ), 'missing variation edit permission prevents save' );
+$GLOBALS['can_edit_product'] = true;
+$_POST['_gshoping_variation_cost_price'][0] = '-1';
+Gshoping_Catalogue::save_variation_cost_price( 301, 0 );
+check( '48.75' === $variation->meta_value( '_gshoping_cost_price' ), 'negative variation cost is rejected' );
+
+// Blank variation cost clears only that variation's internal cost.
+$_POST['_gshoping_variation_cost_price'][0] = '';
+Gshoping_Catalogue::save_variation_cost_price( 301, 0 );
+check( null === $variation->meta_value( '_gshoping_cost_price' ), 'blank variation cost clears metadata' );
 
 echo "PASS: Gshoping foundation, barcode and cost-price validation smoke tests completed.\n";
