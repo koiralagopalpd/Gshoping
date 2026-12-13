@@ -82,7 +82,13 @@ final class Gshoping_Catalogue {
 	 * @param WC_Product $product Product being saved.
 	 */
 	public static function save_barcode( $product ) {
-		if ( ! is_a( $product, 'WC_Product' ) || ! isset( $_POST['_gshoping_barcode'] ) ) {
+		if ( ! is_a( $product, 'WC_Product' ) || ! isset( $_POST['_gshoping_barcode'], $_POST['woocommerce_meta_nonce'] ) ) {
+			return;
+		}
+
+		// Verify the WooCommerce product editor nonce and edit permission.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce values must be unslashed before verification, not sanitized.
+		if ( ! wp_verify_nonce( wp_unslash( $_POST['woocommerce_meta_nonce'] ), 'woocommerce_save_data' ) || ! current_user_can( 'edit_post', $product->get_id() ) ) {
 			return;
 		}
 
