@@ -11,7 +11,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
-final class Gshoping_WooCommerce_Integration {
+/**
+ * Connects WooCommerce events to the Gshoping audit log.
+ */
+final class Gshoping_WooCommerce {
 	/**
 	 * Register integration hooks only after WooCommerce has loaded.
 	 */
@@ -29,10 +32,11 @@ final class Gshoping_WooCommerce_Integration {
 	/**
 	 * Log product changes without copying product data into Gshoping tables.
 	 *
-	 * @param WC_Product        $product Product object.
-	 * @param WC_Data_Store_WP  $data_store Product data store.
+	 * @param WC_Product       $product Product object.
+	 * @param WC_Data_Store_WP $data_store Product data store.
 	 */
 	public static function product_saved( $product, $data_store ) {
+		unset( $data_store );
 		if ( ! is_object( $product ) || ! is_a( $product, 'WC_Product' ) ) {
 			return;
 		}
@@ -51,11 +55,12 @@ final class Gshoping_WooCommerce_Integration {
 	/**
 	 * Log customer creation using only the WordPress user ID.
 	 *
-	 * @param int      $customer_id New customer ID.
-	 * @param array    $new_customer_data Submitted customer data (not stored).
-	 * @param bool     $password_generated Whether a password was generated.
+	 * @param int   $customer_id New customer ID.
+	 * @param array $new_customer_data Submitted customer data (not stored).
+	 * @param bool  $password_generated Whether a password was generated.
 	 */
 	public static function customer_created( $customer_id, $new_customer_data, $password_generated ) {
+		unset( $new_customer_data, $password_generated );
 		Gshoping_Audit::record(
 			'woocommerce_customer_created',
 			'customer',
@@ -73,6 +78,7 @@ final class Gshoping_WooCommerce_Integration {
 	 * @param WC_Order $order Order object.
 	 */
 	public static function order_status_changed( $order_id, $old_status, $new_status, $order ) {
+		unset( $order );
 		Gshoping_Audit::record(
 			'woocommerce_order_status_changed',
 			'order',
@@ -87,9 +93,9 @@ final class Gshoping_WooCommerce_Integration {
 	/**
 	 * Log refund references only; WooCommerce remains the refund record owner.
 	 *
-	 * @param int    $order_id Order ID.
-	 * @param int    $refund_id Refund ID.
-	 * @param float  $amount Refund amount.
+	 * @param int   $order_id Order ID.
+	 * @param int   $refund_id Refund ID.
+	 * @param float $amount Refund amount.
 	 */
 	public static function order_refunded( $order_id, $refund_id, $amount ) {
 		Gshoping_Audit::record(
