@@ -31,6 +31,149 @@ final class Gshoping_Catalogue {
 		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'save_barcode' ) );
 		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'save_unit' ) );
 		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'save_cost_price' ) );
+		add_filter( 'manage_edit-product_columns', array( __CLASS__, 'add_catalogue_columns' ), 20 );
+		add_action( 'manage_product_posts_custom_column', array( __CLASS__, 'render_catalogue_column' ), 10, 2 );
+		add_action( 'restrict_manage_posts', array( __CLASS__, 'render_catalogue_filters' ) );
+		add_action( 'pre_get_posts', array( __CLASS__, 'apply_catalogue_filters' ) );
+		add_filter( 'posts_search', array( __CLASS__, 'search_by_barcode' ), 10, 2 );
+	}
+
+
+	/**
+	 * Add operational catalogue columns to the WooCommerce product list.
+	 *
+	 * @param array $columns Existing list-table columns.
+	 * @return array
+	 */
+	public static function add_catalogue_columns( $columns ) {
+		$columns['gshoping_barcode'] = __( 'Barcode', 'gshoping' );
+		$columns['gshoping_unit']    = __( 'Unit', 'gshoping' );
+		return $columns;
+	}
+
+	/**
+	 * Render non-sensitive catalogue metadata in the product list.
+	 *
+	 * @param string $column  Column key.
+	 * @param int    $post_id Product ID.
+	 */
+	public static function render_catalogue_column( $column, $post_id ) {
+		if ( ! in_array( $column, array( 'gshoping_barcode', 'gshoping_unit' ), true ) ) {
+			return;
+		}
+
+		$product = wc_get_product( $post_id );
+		if ( ! $product ) {
+			return;
+		}
+
+		if ( 'gshoping_barcode' === $column ) {
+			echo esc_html( $product->get_meta( '_gshoping_barcode', true ) );
+			return;
+		}
+
+		$unit   = $product->get_meta( '_gshoping_unit', true );
+		$units  = self::get_units();
+		$label  = isset( $units[ $unit ] ) ? $units[ $unit ] : $units['piece'];
+		echo esc_html( $label );
+	}
+
+	/**
+	 * Render unit and brand filters on the WooCommerce product list screen.
+	 */
+	public static function render_catalogue_filters() {
+		global $typenow;
+
+		if ( 'product' !== $typenow ) {
+			return;
+		}
+
+		$selected_unit = isset( $_GET['gshoping_unit'] ) ? sanitize_key( wp_unslash( $_GET['gshoping_unit'] ) ) : '';
+		echo '<select name="gshoping_unit"><option value="">' . esc_html__( 'All units', 'gshoping' ) . '</option>';
+		foreach ( self::get_units() as $unit => $label ) {
+			echo '<option value="' . esc_attr( $unit ) . '"' . selected( $selected_unit, $unit, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		echo '</select>';
+
+		wp_dropdown_categories(
+			array(
+				'taxonomy'        => 'product_brand',
+				'name'            => 'product_brand',
+				'show_option_all' => __( 'All brands', 'gshoping' ),
+				'hide_empty'      => false,
+				'hierarchical'    => false,
+				'selected'        => isset( $_GET['product_brand'] ) ? absint( $_GET['product_brand'] ) : 0,
+				'value_field'     => 'term_id',
+			)
+		);
+	}
+
+	/**
+	 * Apply the selected unit filter to the product list query.
+	 *
+	 * @param WP_Query $query Main query.
+	 */
+	public static function apply_catalogue_filters( $query ) {
+		if ( ! is_admin() || ! is_a( $query, 'WP_Query' ) || ! $query->is_main_query() || 'product' !== $query->get( 'post_type' ) ) {
+			return;
+		}
+
+		if ( isset( $_GET['gshoping_unit'] ) ) {
+			$unit  = sanitize_key( wp_unslash( $_GET['gshoping_unit'] ) );
+			$units = self::get_units();
+			if ( array_key_exists( $unit, $units ) ) {
+				$query->set(
+					'meta_query',
+					array(
+						array(
+							'key'   => '_gshoping_unit',
+							'value' => $unit,
+						),
+					)
+				);
+			}
+		}
+
+		if ( isset( $_GET['product_brand'] ) && absint( $_GET['product_brand'] ) > 0 ) {
+			$query->set(
+				'tax_query',
+				array(
+					array(
+						'taxonomy' => 'product_brand',
+						'field'    => 'term_id',
+						'terms'    => absint( $_GET['product_brand'] ),
+					),
+				)
+			);
+		}
+	}
+
+	/**
+	 * Extend the native product search to include barcode matches.
+	 *
+	 * @param string   $search Search SQL.
+	 * @param WP_Query $query  Search query.
+	 * @return string
+	 */
+	public static function search_by_barcode( $search, $query ) {
+		global $wpdb;
+
+		if ( ! is_admin() || ! is_a( $query, 'WP_Query' ) || ! $query->is_main_query() || 'product' !== $query->get( 'post_type' ) || ! $query->is_search() ) {
+			return $search;
+		}
+
+		$term = trim( sanitize_text_field( wp_unslash( $query->get( 's' ) ) ) );
+		if ( '' === $term ) {
+			return $search;
+		}
+
+		$like = '%' . $wpdb->esc_like( $term ) . '%';
+		$search .= $wpdb->prepare(
+			" OR EXISTS (SELECT 1 FROM {$wpdb->postmeta} AS gshoping_barcode_meta WHERE gshoping_barcode_meta.post_id = {$wpdb->posts}.ID AND gshoping_barcode_meta.meta_key = '_gshoping_barcode' AND gshoping_barcode_meta.meta_value LIKE %s)",
+			$like
+		);
+
+		return $search;
 	}
 
 	/**
