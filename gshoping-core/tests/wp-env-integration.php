@@ -47,6 +47,17 @@ $balance_status = $wpdb->get_row(
 $balance_status_data = $balance_status ? get_object_vars( $balance_status ) : array();
 gshoping_integration_assert( isset( $balance_status_data['Engine'] ) && 'InnoDB' === $balance_status_data['Engine'], 'Stock balance table uses InnoDB row-level transactions' );
 
+$movement_status = $wpdb->get_row(
+	$wpdb->prepare(
+		'SHOW TABLE STATUS LIKE %s',
+		$wpdb->esc_like( $wpdb->prefix . 'gshoping_stock_movements' )
+	)
+);
+$movement_status_data = $movement_status ? get_object_vars( $movement_status ) : array();
+gshoping_integration_assert( isset( $movement_status_data['Engine'] ) && 'InnoDB' === $movement_status_data['Engine'], 'Stock movement ledger table uses InnoDB transactions' );
+
+
+
 $main_store = $wpdb->get_row( "SELECT * FROM {$wpdb->prefix}gshoping_branches WHERE code = 'MAIN'" );
 gshoping_integration_assert( $main_store && 'Main Store' === $main_store->name, 'Main Store was installed' );
 
@@ -138,6 +149,26 @@ $missing_reason = Gshoping_Inventory::record_movement(
 	)
 );
 gshoping_integration_assert( is_wp_error( $missing_reason ) && 'gshoping_movement_reason_required' === $missing_reason->get_error_code(), 'Manual stock adjustment without a reason is rejected' );
+
+$precision_in = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $product_id,
+		'movement_type' => 'adjustment_in',
+		'quantity'      => '0.000001',
+		'note'          => 'Six decimal precision check',
+	)
+);
+$precision_out = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $product_id,
+		'movement_type' => 'sale',
+		'quantity'      => '0.000001',
+	)
+);
+gshoping_integration_assert( is_int( $precision_in ) && is_int( $precision_out ), 'Stock ledger accepts exact six-decimal quantities' );
+gshoping_integration_assert( '6.500000' === number_format( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 6, '.', '' ), 'Six-decimal inbound and outbound movements preserve exact balance' );
 
 $movement_history = Gshoping_Inventory::get_movement_history( $main_branch_id, $product_id );
 gshoping_integration_assert( 2 === count( $movement_history ) && 'sale' === $movement_history[0]->movement_type, 'Stock movement history returns newest ledger entries first' );
