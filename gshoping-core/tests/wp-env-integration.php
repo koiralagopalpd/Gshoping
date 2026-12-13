@@ -150,8 +150,8 @@ gshoping_integration_assert( isset( $filtered_tax[0]['taxonomy'] ) && 'product_b
 
 $filter_query->is_search = true;
 $filter_query->set( 's', 'INT-TEST-1001' );
-$barcode_search_sql = Gshoping_Catalogue::search_by_barcode( ' AND (' . $GLOBALS['wpdb']->posts . ".post_title LIKE '%INT-TEST-1001%')", $filter_query );
-gshoping_integration_assert( false !== strpos( $barcode_search_sql, "_gshoping_barcode" ) && false !== strpos( $barcode_search_sql, '%INT-TEST-1001%' ), 'Product admin search SQL includes barcode metadata matches' );
+$barcode_search_sql = Gshoping_Catalogue::search_by_barcode( ' AND (' . $GLOBALS['wpdb']->posts . '.post_title LIKE \'%INT-TEST-1001%\')', $filter_query );
+gshoping_integration_assert( false !== strpos( $barcode_search_sql, '_gshoping_barcode' ) && false !== strpos( $barcode_search_sql, '%INT-TEST-1001%' ), 'Product admin search SQL includes barcode metadata matches' );
 unset( $GLOBALS['current_screen'], $GLOBALS['wp_the_query'] );
 $_GET = array();
 
