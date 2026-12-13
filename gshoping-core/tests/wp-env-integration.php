@@ -243,7 +243,26 @@ $roundtrip_importer = new WC_Product_CSV_Importer(
 		'lines'           => -1,
 	)
 );
+$roundtrip_parsed = $roundtrip_importer->get_parsed_data();
 $roundtrip_results = $roundtrip_importer->import();
+$roundtrip_diagnostic = array(
+	'parsed'   => $roundtrip_parsed,
+	'updated'  => $roundtrip_results['updated'],
+	'imported' => $roundtrip_results['imported'],
+	'failed'   => array_map(
+		static function ( $error ) {
+			return is_wp_error( $error ) ? $error->get_error_message() : (string) $error;
+		},
+		$roundtrip_results['failed']
+	),
+	'skipped'  => array_map(
+		static function ( $error ) {
+			return is_wp_error( $error ) ? $error->get_error_message() : (string) $error;
+		},
+		$roundtrip_results['skipped']
+	),
+);
+fwrite( STDOUT, 'NATIVE CSV ROUNDTRIP DIAGNOSTIC: ' . wp_json_encode( $roundtrip_diagnostic ) . "\\n" );
 gshoping_integration_assert( 1 === count( $roundtrip_results['updated'] ) && empty( $roundtrip_results['failed'] ), 'WooCommerce native CSV importer updates the exported product without row errors' );
 $product = wc_get_product( $product_id );
 gshoping_integration_assert( 'INT-TEST-1001' === $product->get_meta( '_gshoping_barcode', true ), 'Native CSV round trip preserves product barcode' );
