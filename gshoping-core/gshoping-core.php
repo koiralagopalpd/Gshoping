@@ -24,6 +24,7 @@ define( 'GSHOPING_DB_VERSION', '1' );
 require_once GSHOPING_DIR . 'includes/class-gshoping-installer.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-audit.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-admin.php';
+require_once GSHOPING_DIR . 'includes/class-gshoping-woocommerce.php';
 
 /**
  * Activation: install schema and capabilities.
@@ -62,3 +63,11 @@ function gshoping_init_admin() {
 	}
 }
 add_action( 'plugins_loaded', 'gshoping_init_admin' );
+
+/**
+ * Initialize WooCommerce event integration after WooCommerce loads.
+ */
+function gshoping_init_woocommerce() {
+	Gshoping_WooCommerce_Integration::init();
+}
+add_action( 'plugins_loaded', 'gshoping_init_woocommerce', 20 );
