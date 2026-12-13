@@ -52,7 +52,7 @@ final class Gshoping_Installer {
 			KEY product_branch (product_id, branch_id),
 			KEY reference_lookup (reference_type, reference_id),
 			KEY created_at (created_at)
-		) {$charset};";
+		) ENGINE=InnoDB {$charset};";
 
 		$tables[] = "CREATE TABLE {$prefix}stock_balances (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -64,7 +64,7 @@ final class Gshoping_Installer {
 			PRIMARY KEY  (id),
 			UNIQUE KEY branch_product_variation (branch_id, product_id, variation_id),
 			KEY product_lookup (product_id, variation_id)
-		) {$charset};";
+		) ENGINE=InnoDB {$charset};";
 
 		$tables[] = "CREATE TABLE {$prefix}audit_logs (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
