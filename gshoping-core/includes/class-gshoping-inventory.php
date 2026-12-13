@@ -176,7 +176,7 @@ final class Gshoping_Inventory {
 				'variation_id'  => $variation_id,
 				'movement_type' => $movement_type,
 				'quantity'      => $quantity,
-				'reference_type'=> $reference_type,
+				'reference_type' => $reference_type,
 				'reference_id'  => $reference_id,
 				'note'          => $note,
 				'created_by'    => get_current_user_id(),
