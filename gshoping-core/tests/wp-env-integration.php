@@ -121,7 +121,13 @@ gshoping_integration_assert( false !== strpos( $unit_column_output, 'Kilogram (k
 
 $brand_term = wp_insert_term( 'Gshoping Integration Brand', 'product_brand' );
 gshoping_integration_assert( ! is_wp_error( $brand_term ), 'Product brand term can be created for filtering' );
+// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulate an admin screen for this isolated integration query.
 $GLOBALS['current_screen'] = new class() {
+	/**
+	 * Report that the simulated screen belongs to wp-admin.
+	 *
+	 * @return bool
+	 */
 	public function in_admin() {
 		return true;
 	}
@@ -130,6 +136,7 @@ $filter_query = new WP_Query();
 $filter_query->set( 'post_type', 'product' );
 $filter_query->set( 'meta_query', array() );
 $filter_query->set( 'tax_query', array() );
+// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Make the isolated query the main query for this integration assertion.
 $GLOBALS['wp_the_query'] = $filter_query;
 $_GET = array(
 	'gshoping_unit' => 'kg',
@@ -143,7 +150,7 @@ gshoping_integration_assert( isset( $filtered_tax[0]['taxonomy'] ) && 'product_b
 
 $filter_query->is_search = true;
 $filter_query->set( 's', 'INT-TEST-1001' );
-$barcode_search_sql = Gshoping_Catalogue::search_by_barcode( " AND ({$GLOBALS['wpdb']->posts}.post_title LIKE '%INT-TEST-1001%')", $filter_query );
+$barcode_search_sql = Gshoping_Catalogue::search_by_barcode( ' AND (' . $GLOBALS['wpdb']->posts . ".post_title LIKE '%INT-TEST-1001%')", $filter_query );
 gshoping_integration_assert( false !== strpos( $barcode_search_sql, "_gshoping_barcode" ) && false !== strpos( $barcode_search_sql, '%INT-TEST-1001%' ), 'Product admin search SQL includes barcode metadata matches' );
 unset( $GLOBALS['current_screen'], $GLOBALS['wp_the_query'] );
 $_GET = array();
