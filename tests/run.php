@@ -51,6 +51,7 @@ function wp_json_encode( $v ) { return json_encode($v); }
 function wp_salt( $scheme = 'auth' ) { return 'test-secret'; }
 function wc_format_decimal( $v, $dp = 2 ) { $v = trim( (string) $v ); return is_numeric( $v ) ? number_format( (float) $v, $dp, '.', '' ) : ''; }
 function __( $v, $d = null ) { return $v; }
+function get_locale() { return $GLOBALS['test_locale'] ?? 'en_US'; }
 function esc_html__( $v, $d = null ) { return $v; }
 function esc_html( $v ) { return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8'); }
 function number_format_i18n( $v ) { return number_format($v); }
@@ -116,6 +117,31 @@ check(isset($GLOBALS['filters']['posts_search']),'Barcode search extension regis
 check(isset($GLOBALS['filters']['woocommerce_product_export_product_default_columns']),'Gshoping CSV export columns registered');
 check(isset($GLOBALS['filters']['woocommerce_csv_product_import_mapping_default_columns']),'Gshoping CSV import mappings registered');
 check(isset($GLOBALS['filters']['woocommerce_product_import_inserted_product_object']),'Gshoping CSV import handler registered');
+
+// Nepali locale translates Gshoping catalogue labels while English remains unchanged.
+$GLOBALS['test_locale'] = 'ne_NP';
+check(
+	'बारकोड' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Barcode', 'Barcode', 'gshoping' ),
+	'Nepali locale translates the barcode label'
+);
+check(
+	'किलोग्राम (kg)' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Kilogram (kg)', 'Kilogram (kg)', 'gshoping' ),
+	'Nepali locale translates product units'
+);
+check(
+	'Barcode' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Barcode', 'Barcode', 'other-domain' ),
+	'translation does not affect other text domains'
+);
+$GLOBALS['test_locale'] = 'en_US';
+check(
+	'Barcode' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Barcode', 'Barcode', 'gshoping' ),
+	'English locale keeps source labels'
+);
+check(
+	'नेपाली सामान' === sanitize_text_field( 'नेपाली सामान' ),
+	'WordPress text sanitization preserves Nepali product text'
+);
+
 
 call_user_func($GLOBALS['hooks']['init'][0][0]);
 check(isset($GLOBALS['taxonomies']['product_brand']),'Product brand taxonomy registered');
