@@ -38,6 +38,14 @@ foreach ( $expected_tables as $table ) {
 	gshoping_integration_assert( $table === $found, "Database table {$table} exists" );
 }
 
+$balance_status = $wpdb->get_row(
+	$wpdb->prepare(
+		'SHOW TABLE STATUS LIKE %s',
+		$wpdb->esc_like( $wpdb->prefix . 'gshoping_stock_balances' )
+	)
+);
+gshoping_integration_assert( $balance_status && 'InnoDB' === $balance_status->Engine, 'Stock balance table uses InnoDB row-level transactions' );
+
 $main_store = $wpdb->get_row( "SELECT * FROM {$wpdb->prefix}gshoping_branches WHERE code = 'MAIN'" );
 gshoping_integration_assert( $main_store && 'Main Store' === $main_store->name, 'Main Store was installed' );
 
@@ -120,10 +128,52 @@ $invalid_quantity = Gshoping_Inventory::record_movement(
 );
 gshoping_integration_assert( is_wp_error( $invalid_quantity ), 'Zero-quantity stock movement is rejected' );
 
+$missing_reason = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $product_id,
+		'movement_type' => 'adjustment_in',
+		'quantity'      => '1',
+	)
+);
+gshoping_integration_assert( is_wp_error( $missing_reason ) && 'gshoping_movement_reason_required' === $missing_reason->get_error_code(), 'Manual stock adjustment without a reason is rejected' );
+
 $movement_history = Gshoping_Inventory::get_movement_history( $main_branch_id, $product_id );
 gshoping_integration_assert( 2 === count( $movement_history ) && 'sale' === $movement_history[0]->movement_type, 'Stock movement history returns newest ledger entries first' );
 
 
+
+$cashier_user_id = wp_insert_user(
+	array(
+		'user_login' => 'gshoping-integration-cashier',
+		'user_pass'  => wp_generate_password(),
+		'user_email' => 'gshoping-integration-cashier@example.test',
+		'role'       => 'gshoping_cashier',
+	)
+);
+gshoping_integration_assert( ! is_wp_error( $cashier_user_id ), 'Integration cashier account can be created' );
+wp_set_current_user( $cashier_user_id );
+$cashier_sale = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $product_id,
+		'movement_type' => 'sale',
+		'quantity'      => '0.5',
+	)
+);
+gshoping_integration_assert( is_int( $cashier_sale ) && $cashier_sale > 0, 'Cashier with POS permission can record a sale movement' );
+$cashier_adjustment = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $product_id,
+		'movement_type' => 'adjustment_in',
+		'quantity'      => '1',
+		'note'          => 'Unauthorized test adjustment',
+	)
+);
+gshoping_integration_assert( is_wp_error( $cashier_adjustment ) && 'gshoping_forbidden_movement' === $cashier_adjustment->get_error_code(), 'Cashier cannot record manual stock adjustments' );
+wp_set_current_user( 1 );
+wp_delete_user( $cashier_user_id );
 
 $duplicate = new WC_Product_Simple();
 $duplicate->set_name( 'Gshoping Duplicate Barcode Sample' );
