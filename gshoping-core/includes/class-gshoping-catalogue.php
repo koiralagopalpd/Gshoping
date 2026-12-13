@@ -124,11 +124,14 @@ final class Gshoping_Catalogue {
 			if ( array_key_exists( $unit, $units ) ) {
 				$query->set(
 					'meta_query',
-					array(
+					array_merge(
+						(array) $query->get( 'meta_query' ),
 						array(
-							'key'   => '_gshoping_unit',
-							'value' => $unit,
-						),
+							array(
+								'key'   => '_gshoping_unit',
+								'value' => $unit,
+							),
+						)
 					)
 				);
 			}
@@ -137,12 +140,15 @@ final class Gshoping_Catalogue {
 		if ( isset( $_GET['product_brand'] ) && absint( $_GET['product_brand'] ) > 0 ) {
 			$query->set(
 				'tax_query',
-				array(
+				array_merge(
+					(array) $query->get( 'tax_query' ),
 					array(
-						'taxonomy' => 'product_brand',
-						'field'    => 'term_id',
-						'terms'    => absint( $_GET['product_brand'] ),
-					),
+						array(
+							'taxonomy' => 'product_brand',
+							'field'    => 'term_id',
+							'terms'    => absint( $_GET['product_brand'] ),
+						),
+					)
 				)
 			);
 		}
