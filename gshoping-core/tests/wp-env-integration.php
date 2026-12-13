@@ -105,6 +105,49 @@ gshoping_integration_assert( 'INT-CSV-2001' === $stored_import_barcode, 'CSV imp
 $imported = wc_get_product( $imported_id );
 gshoping_integration_assert( '20.25' === $imported->get_meta( '_gshoping_cost_price', true ), 'Privileged CSV import stores private cost price' );
 
+// Verify catalogue columns, barcode search SQL and product-list filters in real WordPress.
+$catalogue_columns = Gshoping_Catalogue::add_catalogue_columns( array( 'name' => 'Name' ) );
+gshoping_integration_assert( isset( $catalogue_columns['gshoping_barcode'], $catalogue_columns['gshoping_unit'] ), 'Product list registers barcode and unit columns' );
+
+ob_start();
+Gshoping_Catalogue::render_catalogue_column( 'gshoping_barcode', $product_id );
+$barcode_column_output = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $barcode_column_output, 'INT-TEST-1001' ), 'Product list barcode column renders saved barcode' );
+
+ob_start();
+Gshoping_Catalogue::render_catalogue_column( 'gshoping_unit', $product_id );
+$unit_column_output = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $unit_column_output, 'Kilogram (kg)' ), 'Product list unit column renders saved unit label' );
+
+$brand_term = wp_insert_term( 'Gshoping Integration Brand', 'product_brand' );
+gshoping_integration_assert( ! is_wp_error( $brand_term ), 'Product brand term can be created for filtering' );
+$GLOBALS['current_screen'] = new class() {
+	public function in_admin() {
+		return true;
+	}
+};
+$filter_query = new WP_Query();
+$filter_query->set( 'post_type', 'product' );
+$filter_query->set( 'meta_query', array() );
+$filter_query->set( 'tax_query', array() );
+$GLOBALS['wp_the_query'] = $filter_query;
+$_GET = array(
+	'gshoping_unit' => 'kg',
+	'product_brand' => (string) $brand_term['term_id'],
+);
+Gshoping_Catalogue::apply_catalogue_filters( $filter_query );
+$filtered_meta = $filter_query->get( 'meta_query' );
+$filtered_tax = $filter_query->get( 'tax_query' );
+gshoping_integration_assert( isset( $filtered_meta[0]['key'] ) && '_gshoping_unit' === $filtered_meta[0]['key'] && 'kg' === $filtered_meta[0]['value'], 'Product list applies selected unit filter to the main query' );
+gshoping_integration_assert( isset( $filtered_tax[0]['taxonomy'] ) && 'product_brand' === $filtered_tax[0]['taxonomy'] && (int) $brand_term['term_id'] === (int) $filtered_tax[0]['terms'], 'Product list applies selected brand filter to the main query' );
+
+$filter_query->is_search = true;
+$filter_query->set( 's', 'INT-TEST-1001' );
+$barcode_search_sql = Gshoping_Catalogue::search_by_barcode( " AND ({$GLOBALS['wpdb']->posts}.post_title LIKE '%INT-TEST-1001%')", $filter_query );
+gshoping_integration_assert( false !== strpos( $barcode_search_sql, "_gshoping_barcode" ) && false !== strpos( $barcode_search_sql, '%INT-TEST-1001%' ), 'Product admin search SQL includes barcode metadata matches' );
+unset( $GLOBALS['current_screen'], $GLOBALS['wp_the_query'] );
+$_GET = array();
+
 // Exercise the real WooCommerce variable-product and variation cost-price workflow.
 $variable_product = new WC_Product_Variable();
 $variable_product->set_name( 'Gshoping Variation Integration Sample' );
