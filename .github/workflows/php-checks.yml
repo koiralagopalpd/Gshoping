@@ -31,3 +31,22 @@ jobs:
         run: composer test
       - name: Check WordPress coding standards
         run: composer cs
+
+  wordpress-woocommerce-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install wp-env
+        run: npm install --global @wordpress/env
+      - name: Start WordPress and WooCommerce
+        run: wp-env start
+      - name: Run real WordPress and WooCommerce integration tests
+        run: wp-env run cli wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/wp-env-integration.php
+      - name: Stop wp-env
+        if: always()
+        run: wp-env stop
