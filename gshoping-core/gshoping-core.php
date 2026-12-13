@@ -35,6 +35,14 @@ function gshoping_activate() {
 register_activation_hook( __FILE__, 'gshoping_activate' );
 
 /**
+ * Deactivation intentionally preserves all business data and database tables.
+ */
+function gshoping_deactivate() {
+	// No destructive cleanup on deactivation.
+}
+register_deactivation_hook( __FILE__, 'gshoping_deactivate' );
+
+/**
  * Run safe schema upgrades on later requests.
  */
 function gshoping_maybe_upgrade() {
