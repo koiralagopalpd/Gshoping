@@ -43,7 +43,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [~] Use WooCommerce SKU handling and add a Gshoping barcode field with duplicate checking (runtime save/duplicate validation pending).
 - [~] Product variants, selling prices, images and descriptions use WooCommerce native variable products and product fields (runtime variation workflow verification pending); Gshoping product-level unit selector added for pcs, kg, g, L, ml, m, cm, pack, box and dozen (runtime verification pending).
 - [~] Add private internal cost-price field with numeric/non-negative validation and capability/nonce checks; base-product and variation-specific cost fields with automated validation added (runtime verification and cost history remain pending). Selling price and tax class remain WooCommerce-native; price history remains pending.
-- [ ] Product search, filters and import/export.
+- [~] Extend WooCommerce product search to include barcode; add barcode/unit list columns and brand/unit filters (automated hook checks added; runtime query and admin-screen verification pending). WooCommerce native CSV import/export compatibility for Gshoping fields remains pending.
 - [ ] Nepali/English labels and product content support.
 
 ### Phase 3 — Unified inventory
@@ -168,6 +168,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 2 — Product catalogue (WooCommerce-backed brand taxonomy, barcode validation, base/variation private cost-price fields and product-level unit selector implemented; live WordPress/WooCommerce verification pending; automated smoke tests run across PHP 7.4, 8.1, 8.2, 8.3 and 8.4)
+- Current phase: Phase 2 — Product catalogue (WooCommerce-backed brand taxonomy, barcode validation, base/variation private cost-price fields and product-level unit selector implemented; barcode search and catalogue list filters added but require CI/runtime verification; automated smoke tests previously passed across PHP 7.4, 8.1, 8.2, 8.3 and 8.4)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
