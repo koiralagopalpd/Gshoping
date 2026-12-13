@@ -21,8 +21,10 @@ Core WordPress plugin for the Gshoping Nepal Retail Management System.
 - Base role/capability definitions.
 - Append-only audit helper with hashed IP address.
 - Admin dashboard foundation.
+- WooCommerce-backed product brand taxonomy.
+- Product inventory barcode field with duplicate-code lookup.
 
 ## Not implemented yet
-POS transactions, stock balance calculations, WooCommerce stock synchronization, purchasing workflows, accounting postings, tax invoices, payment processing, multi-branch transfers and production deployment.
+POS transactions, stock balance calculations, WooCommerce stock synchronization, purchasing workflows, accounting postings, tax invoices, payment processing, multi-branch transfers and production deployment. Product brand/barcode features still require runtime WordPress/WooCommerce acceptance testing.
 
 **Do not use this development build for real business transactions.**
