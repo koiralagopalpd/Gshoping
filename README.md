@@ -40,10 +40,10 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 
 ### Phase 2 — Product catalogue
 - [~] Use WooCommerce as the canonical product/category manager; add a Gshoping product-brand taxonomy (runtime admin verification pending).
-- [~] Use WooCommerce SKU handling and add a Gshoping barcode field with duplicate checking (runtime save/duplicate validation pending).
+- [~] Use WooCommerce SKU handling and add a Gshoping barcode field with duplicate checking (real WordPress/WooCommerce save, duplicate rejection and CSV callback persistence now pass CI; full admin-screen verification remains pending).
 - [~] Product variants, selling prices, images and descriptions use WooCommerce native variable products and product fields (runtime variation workflow verification pending); Gshoping product-level unit selector added for pcs, kg, g, L, ml, m, cm, pack, box and dozen (runtime verification pending).
 - [~] Add private internal cost-price field with numeric/non-negative validation and capability/nonce checks; base-product and variation-specific cost fields with automated validation added (runtime verification and cost history remain pending). Selling price and tax class remain WooCommerce-native; price history remains pending.
-- [~] Extend WooCommerce product search to include barcode; add barcode/unit list columns and brand/unit filters (automated hook checks added; runtime query and admin-screen verification pending). Add native WooCommerce CSV columns and import handling for barcode, unit, brand and internal cost price; cost-price export/import is restricted to WooCommerce managers and import validates units, barcode length/uniqueness and non-negative cost (automated tests added; full WooCommerce runtime/import-export verification pending).
+- [~] Extend WooCommerce product search to include barcode; add barcode/unit list columns and brand/unit filters (automated hook checks added; runtime query and admin-screen verification pending). Add native WooCommerce CSV columns and import handling for barcode, unit, brand and internal cost price; cost-price export/import is restricted to WooCommerce managers and import validates units, barcode length/uniqueness and non-negative cost (automated tests and real WooCommerce callback persistence/manager export checks pass CI; full native CSV importer/exporter round-trip verification remains pending).
 - [~] Add Nepali translations for all Gshoping catalogue labels, CSV headings and catalogue validation messages when the WordPress site locale is `ne_NP`; English remains the default and Unicode Nepali product text is supported by WordPress/WooCommerce (automated locale, CSV-heading, validation-message and Unicode smoke checks added; real admin-screen and content-entry verification pending).
 
 ### Phase 3 — Unified inventory
@@ -175,6 +175,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 2 — Product catalogue (catalogue features and Nepali labels implemented; real WordPress/WooCommerce CI integration suite has been added and is awaiting its first verified run; admin-screen, variation workflow, barcode search/filter and CSV round-trip checks remain incomplete)
+- Current phase: Phase 2 — Product catalogue (catalogue features and Nepali labels implemented; real WordPress/WooCommerce CI integration suite passes (including DB tables, roles, barcode duplicate rejection, CSV callback persistence and manager-only cost export); admin-screen, variation workflow, barcode search/filter and native CSV round-trip checks remain incomplete)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
