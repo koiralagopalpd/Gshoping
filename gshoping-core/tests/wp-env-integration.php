@@ -216,7 +216,7 @@ $exporter->set_columns_to_export(
 	)
 );
 gshoping_integration_assert( $exporter->generate_file(), 'WooCommerce native CSV exporter generates a product file' );
-$roundtrip_csv = $exporter->get_file();
+$roundtrip_csv = $exporter->get_headers_row_file() . $exporter->get_file();
 gshoping_integration_assert( false !== strpos( $roundtrip_csv, 'INT-TEST-1001' ) && false !== strpos( $roundtrip_csv, '75.50' ), 'Native CSV export includes barcode and manager-only cost price' );
 
 $roundtrip_temp = wp_tempnam( 'gshoping-roundtrip' );
