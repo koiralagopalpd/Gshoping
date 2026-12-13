@@ -219,7 +219,9 @@ gshoping_integration_assert( $exporter->generate_file(), 'WooCommerce native CSV
 $roundtrip_csv = $exporter->get_file();
 gshoping_integration_assert( false !== strpos( $roundtrip_csv, 'INT-TEST-1001' ) && false !== strpos( $roundtrip_csv, '75.50' ), 'Native CSV export includes barcode and manager-only cost price' );
 
-$roundtrip_path = wp_tempnam( 'gshoping-roundtrip.csv' );
+$roundtrip_temp = wp_tempnam( 'gshoping-roundtrip' );
+$roundtrip_path = $roundtrip_temp . '.csv';
+rename( $roundtrip_temp, $roundtrip_path );
 file_put_contents( $roundtrip_path, $roundtrip_csv );
 include_once WC_ABSPATH . 'includes/import/class-wc-product-csv-importer.php';
 $roundtrip_mapping = array(
