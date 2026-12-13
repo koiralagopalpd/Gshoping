@@ -92,20 +92,18 @@ wp_update_post(
 );
 $imported = wc_get_product( $imported_id );
 gshoping_integration_assert( current_user_can( 'edit_post', $imported_id ), 'Importer can edit the newly created draft product' );
-$imported = Gshoping_Catalogue::import_csv_product(
-	$imported,
-	array(
-		'gshoping_barcode'    => 'INT-CSV-2001',
-		'gshoping_unit'       => 'piece',
-		'gshoping_cost_price' => '20.25',
-	)
+$import_data = array(
+	'gshoping_barcode'    => 'INT-CSV-2001',
+	'gshoping_unit'       => 'piece',
+	'gshoping_cost_price' => '20.25',
 );
+$imported = Gshoping_Catalogue::import_csv_product( $imported, $import_data );
 $imported_id = $imported->get_id();
 $import_debug = array(
 	'product_class' => get_class( $imported ),
 	'product_id'    => $imported_id,
-	'has_barcode'   => isset( $data['gshoping_barcode'] ),
-	'barcode_value' => isset( $data['gshoping_barcode'] ) ? $data['gshoping_barcode'] : 'MISSING',
+	'has_barcode'   => isset( $import_data['gshoping_barcode'] ),
+	'barcode_value' => isset( $data['gshoping_barcode'] ) ? $import_data['gshoping_barcode'] : 'MISSING',
 	'object_meta'   => $imported->get_meta( '_gshoping_barcode', true ),
 	'db_meta'       => get_post_meta( $imported_id, '_gshoping_barcode', true ),
 );
