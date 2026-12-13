@@ -176,6 +176,14 @@ gshoping_integration_assert( is_wp_error( $cashier_adjustment ) && 'gshoping_for
 wp_set_current_user( 1 );
 wp_delete_user( $cashier_user_id );
 
+// Render the inventory admin page with live WooCommerce products and ledger entries.
+include_once ABSPATH . 'wp-admin/includes/template.php';
+ob_start();
+Gshoping_Admin::render_inventory_page();
+$inventory_page_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $inventory_page_html, 'gshoping_record_stock_movement' ), 'Inventory admin page renders the protected stock movement form' );
+gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Recent stock movements' ) && false !== strpos( $inventory_page_html, 'Gshoping Integration Sample' ), 'Inventory admin page renders recent product movement history' );
+
 $duplicate = new WC_Product_Simple();
 $duplicate->set_name( 'Gshoping Duplicate Barcode Sample' );
 $duplicate->set_status( 'publish' );
