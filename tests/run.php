@@ -14,13 +14,27 @@ $GLOBALS['nonce_valid'] = true;
 $GLOBALS['can_edit_product'] = true;
 class TestDB {
 	public $prefix = 'wp_';
+	public $postmeta = 'wp_postmeta';
+	public $posts = 'wp_posts';
 	public $insert_id = 41;
 	public $args = array();
 	public $inserts = array();
 	public function get_charset_collate() { return 'DEFAULT CHARACTER SET utf8mb4'; }
 	public function prepare( $query, ...$args ) { $this->args = $args; return $query; }
 	public function esc_like( $value ) { return addcslashes( $value, '_%\\\\' ); }
-	public function get_var( $query ) { return false !== strpos( $query, 'SHOW TABLES LIKE' ) ? str_replace( chr( 92 ), '', $this->args[0] ) : 0; }
+	public function get_var( $query ) {
+		if ( false !== strpos( $query, 'SHOW TABLES LIKE' ) ) {
+			return str_replace( chr( 92 ), '', $this->args[0] );
+		}
+		if ( false !== strpos( $query, 'SELECT pm.meta_id' ) ) {
+			foreach ( $GLOBALS['products'] as $candidate ) {
+				if ( $candidate->get_id() !== (int) $this->args[2] && $candidate->get_meta( $this->args[0], true ) === $this->args[1] ) {
+					return 1;
+				}
+			}
+		}
+		return 0;
+	}
 	public function insert( $table, $data, $formats = array() ) { $this->inserts[] = array( $table, $data, $formats ); return 1; }
 }
 $GLOBALS['wpdb'] = new TestDB();
