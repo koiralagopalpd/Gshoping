@@ -56,6 +56,16 @@ final class Gshoping_Catalogue {
 			'Enter a unique barcode for this product. Leave blank if not available.' => 'यस सामानको छुट्टै बारकोड राख्नुहोस्। उपलब्ध नभए खाली छोड्नुहोस्।',
 			'Choose the unit used when counting or selling this product.' => 'सामान गन्दा वा बिक्री गर्दा प्रयोग हुने एकाइ छान्नुहोस्।',
 			'Internal purchase cost. This value is not shown to customers.' => 'आन्तरिक खरिद लागत। यो मूल्य ग्राहकलाई देखाइँदैन।',
+			'Gshoping Barcode' => 'Gshoping बारकोड',
+			'Gshoping Unit' => 'Gshoping एकाइ',
+			'Gshoping Brand' => 'Gshoping ब्रान्ड',
+			'Gshoping Internal Cost Price' => 'Gshoping आन्तरिक लागत मूल्य',
+			'Please select a supported unit of measure.' => 'कृपया उपलब्ध मापन एकाइ छान्नुहोस्।',
+			'Internal purchase cost for this variation. Not shown to customers.' => 'यस भेरिएसनको आन्तरिक खरिद लागत। ग्राहकलाई देखाइँदैन।',
+			'Variation cost price must be a valid non-negative amount.' => 'भेरिएसनको लागत मूल्य शून्य वा सोभन्दा बढी मान्य रकम हुनुपर्छ।',
+			'Cost price must be a valid non-negative amount.' => 'लागत मूल्य शून्य वा सोभन्दा बढी मान्य रकम हुनुपर्छ।',
+			'Barcode must not exceed 100 characters.' => 'बारकोड १०० अक्षरभन्दा लामो हुनु हुँदैन।',
+			'This barcode is already assigned to another product.' => 'यो बारकोड अर्को सामानमा पहिले नै प्रयोग भएको छ.',
 		);
 
 		return isset( $labels[ $text ] ) ? $labels[ $text ] : $translation;
