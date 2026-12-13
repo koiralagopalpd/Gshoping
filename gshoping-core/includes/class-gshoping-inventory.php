@@ -70,6 +70,10 @@ final class Gshoping_Inventory {
 			return new WP_Error( 'gshoping_invalid_movement_type', __( 'Unsupported stock movement type.', 'gshoping' ) );
 		}
 
+		if ( in_array( $movement_type, array( 'opening', 'adjustment_in', 'adjustment_out', 'damaged', 'expired' ), true ) && '' === trim( $note ) ) {
+			return new WP_Error( 'gshoping_movement_reason_required', __( 'A reason is required for opening stock, adjustments, damage and expiry movements.', 'gshoping' ) );
+		}
+
 		$required_capability = in_array( $movement_type, array( 'sale', 'sale_return' ), true ) ? 'gshoping_use_pos' : 'gshoping_manage_inventory';
 		if ( ! current_user_can( $required_capability ) ) {
 			return new WP_Error( 'gshoping_forbidden_movement', __( 'You are not allowed to record this stock movement.', 'gshoping' ) );
