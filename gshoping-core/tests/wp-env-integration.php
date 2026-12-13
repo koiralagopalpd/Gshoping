@@ -16,10 +16,10 @@
  */
 function gshoping_integration_assert( $condition, $message ) {
 	if ( ! $condition ) {
-		fwrite( STDERR, "FAIL: " . esc_html( $message ) . "\n" );
+		fwrite( STDERR, 'FAIL: ' . esc_html( $message ) . "\n" );
 		exit( 1 );
 	}
-	fwrite( STDOUT, "PASS: " . esc_html( $message ) . "\n" );
+	fwrite( STDOUT, 'PASS: ' . esc_html( $message ) . "\n" );
 }
 
 gshoping_integration_assert( class_exists( 'WooCommerce' ), 'WooCommerce is active' );
