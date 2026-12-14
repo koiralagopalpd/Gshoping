@@ -118,15 +118,19 @@ final class Gshoping_Storefront {
 					<div class="gshoping-product-detail__description"><?php echo wp_kses_post( wpautop( $product->get_short_description() ) ); ?></div>
 				<?php endif; ?>
 				<?php
+				global $product;
+				$previous_product = $product;
+				$product          = wc_get_product( $product_id );
 				ob_start();
 				woocommerce_template_single_add_to_cart();
-				echo wp_kses_post( ob_get_clean() );
+				echo ob_get_clean(); // WooCommerce generates the validated add-to-cart form.
+				$product = $previous_product;
 				?>
 			</div>
 			<?php if ( $product->get_description() ) : ?>
 				<section class="gshoping-product-detail__full-description">
 					<h2><?php echo esc_html__( 'Product description', 'gshoping' ); ?></h2>
-					<?php echo wp_kses_post( apply_filters( 'the_content', $product->get_description() ) ); ?>
+					<?php echo wp_kses_post( wpautop( $product->get_description() ) ); ?>
 				</section>
 			<?php endif; ?>
 		</article>
