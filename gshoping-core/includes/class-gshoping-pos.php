@@ -942,6 +942,7 @@ final class Gshoping_POS {
 			<h1><?php echo esc_html__( 'Point of Sale', 'gshoping' ); ?></h1>
 			<section class="gshoping-pos-register" aria-label="<?php echo esc_attr__( 'Cash register session', 'gshoping' ); ?>">
 				<?php if ( $active_session ) : ?>
+					<?php /* translators: %d: register session ID. */ ?>
 					<strong><?php echo esc_html( sprintf( __( 'Register session #%d is open', 'gshoping' ), (int) $active_session->id ) ); ?></strong>
 					<span><?php echo esc_html__( 'Opening cash', 'gshoping' ); ?>: <?php echo wp_kses_post( wc_price( (float) $active_session->opening_cash ) ); ?></span>
 					<label for="gshoping-pos-counted-cash"><?php echo esc_html__( 'Cash counted at closing', 'gshoping' ); ?></label>
