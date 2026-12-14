@@ -678,7 +678,10 @@ wp_delete_post( $variation_id, true );
 wp_delete_post( $variable_product_id, true );
 
 $stock_batches_table = $wpdb->prefix . 'gshoping_stock_batches';
-gshoping_integration_assert( $stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ), 'Schema v3 installs the idempotent stock-batch table' );
-gshoping_integration_assert( '3' === get_option( 'gshoping_db_version' ), 'Schema version advances to v3 after additive install' );
+gshoping_integration_assert(
+	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
+	'Schema v3 installs the idempotent stock-batch table'
+);
+gshoping_integration_assert( '4' === get_option( 'gshoping_db_version' ), 'Schema version advances to v4 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
