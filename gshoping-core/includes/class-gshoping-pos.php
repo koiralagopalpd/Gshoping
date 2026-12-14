@@ -120,7 +120,12 @@ final class Gshoping_POS {
 			return new WP_Error( 'gshoping_pos_no_store', __( 'No active Main Store is configured.', 'gshoping' ) );
 		}
 
-		$order = wc_create_order( array( 'status' => 'pending', 'created_via' => 'gshoping_pos' ) );
+		$order = wc_create_order(
+			array(
+				'status'     => 'pending',
+				'created_via' => 'gshoping_pos',
+			)
+		);
 		if ( is_wp_error( $order ) || ! $order instanceof WC_Order ) {
 			return new WP_Error( 'gshoping_pos_order_failed', __( 'Could not create the sale order.', 'gshoping' ) );
 		}
