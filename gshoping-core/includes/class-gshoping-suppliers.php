@@ -133,6 +133,7 @@ final class Gshoping_Suppliers {
 		if ( ! is_array( $supplier ) ) {
 			$supplier = array();
 		}
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table identifier is derived from the trusted WordPress prefix.
 		$suppliers = $wpdb->get_results( "SELECT id, name, contact_person, phone, email, tax_id, is_active FROM {$table} ORDER BY name ASC LIMIT 500" );
 		?>
 		<div class="wrap">
