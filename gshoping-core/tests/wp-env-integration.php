@@ -490,12 +490,12 @@ $invalid_purchase = Gshoping_Purchases::create_order(
 	array(
 		'supplier_id' => $purchase_supplier_id,
 		'items' => array(
-				array(
-					'product_id' => $product_id,
-					'quantity' => '-1',
-					'unit_cost' => '20',
-				),
+			array(
+				'product_id' => $product_id,
+				'quantity' => '-1',
+				'unit_cost' => '20',
 			),
+		),
 	)
 );
 gshoping_integration_assert( is_wp_error( $invalid_purchase ) && 'gshoping_purchase_item_invalid' === $invalid_purchase->get_error_code(), 'Invalid purchase quantity is rejected' );
@@ -503,12 +503,12 @@ $inactive_purchase = Gshoping_Purchases::create_order(
 	array(
 		'supplier_id' => $updated_supplier,
 		'items' => array(
-				array(
-					'product_id' => $product_id,
-					'quantity' => '1',
-					'unit_cost' => '20',
-				),
+			array(
+				'product_id' => $product_id,
+				'quantity' => '1',
+				'unit_cost' => '20',
 			),
+		),
 	)
 );
 gshoping_integration_assert( is_wp_error( $inactive_purchase ) && 'gshoping_purchase_supplier_invalid' === $inactive_purchase->get_error_code(), 'Archived suppliers cannot receive new purchase orders' );
