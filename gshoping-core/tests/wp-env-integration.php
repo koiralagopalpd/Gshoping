@@ -425,6 +425,8 @@ $cashier_adjustment = Gshoping_Inventory::record_movement(
 	)
 );
 gshoping_integration_assert( is_wp_error( $cashier_adjustment ) && 'gshoping_forbidden_movement' === $cashier_adjustment->get_error_code(), 'Cashier cannot record manual stock adjustments' );
+$cashier_supplier_return = Gshoping_Purchase_Returns::return_items( 1, array(), 'cashier-return-forbidden' );
+gshoping_integration_assert( is_wp_error( $cashier_supplier_return ) && 'gshoping_purchase_return_forbidden' === $cashier_supplier_return->get_error_code(), 'Cashier cannot create supplier purchase returns' );
 // Supplier directory access is restricted to purchase managers.
 wp_set_current_user( 1 );
 $supplier_id = Gshoping_Suppliers::save_supplier(
