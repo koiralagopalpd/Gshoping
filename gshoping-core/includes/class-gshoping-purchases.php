@@ -186,8 +186,14 @@ final class Gshoping_Purchases {
 		}
 		$updated = $wpdb->update(
 			$wpdb->prefix . 'gshoping_purchase_orders',
-			array( 'status' => 'ordered', 'updated_at' => current_time( 'mysql', true ) ),
-			array( 'id' => absint( $order_id ), 'status' => 'draft' ),
+			array(
+				'status' => 'ordered',
+				'updated_at' => current_time( 'mysql', true ),
+			),
+			array(
+				'id' => absint( $order_id ),
+				'status' => 'draft',
+			),
 			array( '%s', '%s' ),
 			array( '%d', '%s' )
 		);
@@ -205,7 +211,15 @@ final class Gshoping_Purchases {
 		check_admin_referer( 'gshoping_create_purchase_order' );
 		$result = self::create_order( $_POST );
 		$status = is_wp_error( $result ) ? 'error' : 'created';
-		wp_safe_redirect( add_query_arg( array( 'page' => 'gshoping-purchase-orders', 'purchase_result' => $status ), admin_url( 'admin.php' ) ) );
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'page' => 'gshoping-purchase-orders',
+					'purchase_result' => $status,
+				),
+				admin_url( 'admin.php' )
+			)
+		);
 		exit;
 	}
 
@@ -266,7 +280,17 @@ final class Gshoping_Purchases {
 				<input type="hidden" name="action" value="gshoping_create_purchase_order">
 				<?php wp_nonce_field( 'gshoping_create_purchase_order' ); ?>
 				<table class="form-table" role="presentation"><tbody>
-					<tr><th scope="row"><label for="gshoping_po_supplier"><?php echo esc_html__( 'Supplier', 'gshoping' ); ?></label></th><td><select required id="gshoping_po_supplier" name="supplier_id"><option value=""><?php echo esc_html__( 'Select supplier', 'gshoping' ); ?></option><?php foreach ( $suppliers as $supplier ) : ?><option value="<?php echo esc_attr( $supplier->id ); ?>"><?php echo esc_html( $supplier->name ); ?></option><?php endforeach; ?></select></td></tr>
+					<tr>
+						<th scope="row"><label for="gshoping_po_supplier"><?php echo esc_html__( 'Supplier', 'gshoping' ); ?></label></th>
+						<td>
+							<select required id="gshoping_po_supplier" name="supplier_id">
+								<option value=""><?php echo esc_html__( 'Select supplier', 'gshoping' ); ?></option>
+								<?php foreach ( $suppliers as $supplier ) : ?>
+									<option value="<?php echo esc_attr( $supplier->id ); ?>"><?php echo esc_html( $supplier->name ); ?></option>
+								<?php endforeach; ?>
+							</select>
+						</td>
+					</tr>
 					<tr><th scope="row"><label for="gshoping_po_date"><?php echo esc_html__( 'Order date', 'gshoping' ); ?></label></th><td><input required type="date" id="gshoping_po_date" name="order_date" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>"></td></tr>
 					<tr><th scope="row"><label for="gshoping_po_expected"><?php echo esc_html__( 'Expected date', 'gshoping' ); ?></label></th><td><input type="date" id="gshoping_po_expected" name="expected_date"></td></tr>
 				</tbody></table>
