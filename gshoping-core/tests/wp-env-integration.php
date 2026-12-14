@@ -42,6 +42,7 @@ $expected_tables = array(
 	$wpdb->prefix . 'gshoping_purchase_returns',
 	$wpdb->prefix . 'gshoping_purchase_return_items',
 	$wpdb->prefix . 'gshoping_supplier_credits',
+	$wpdb->prefix . 'gshoping_supplier_credit_applications',
 );
 foreach ( $expected_tables as $table ) {
 	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
@@ -687,12 +688,34 @@ $return_row = $wpdb->get_row( $wpdb->prepare( 'SELECT credit_amount FROM %i WHER
 $credit_row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE return_id = %d', $wpdb->prefix . 'gshoping_supplier_credits', $partial_supplier_return ) );
 gshoping_integration_assert( $return_row && abs( 0.25 * (float) $purchase_items[0]->unit_cost - (float) $return_row->credit_amount ) < 0.00001, 'Supplier return calculates credit using the original purchase unit cost' );
 gshoping_integration_assert( $credit_row && 'pending' === $credit_row->status && (int) $credit_row->supplier_id === $purchase_supplier_id, 'Supplier credit record is linked to the correct supplier and return' );
+$credit_invoice_id = Gshoping_Supplier_Finance::create_invoice(
+	array(
+		'supplier_id' => $purchase_supplier_id,
+		'invoice_number' => 'INV-CREDIT-APPLY-001',
+		'invoice_date' => '2026-12-14',
+		'amount' => '100.00',
+	)
+);
+gshoping_integration_assert( is_int( $credit_invoice_id ) && $credit_invoice_id > 0, 'Supplier credit settlement invoice is created' );
+$credit_application = Gshoping_Purchase_Returns::settle_credit( (int) $credit_row->id, $credit_invoice_id, '4.00', 'integration-credit-apply-001' );
+gshoping_integration_assert( is_int( $credit_application ) && $credit_application > 0, 'Supplier credit can be partially applied to an invoice' );
+$credit_replay = Gshoping_Purchase_Returns::settle_credit( (int) $credit_row->id, $credit_invoice_id, '4.00', 'integration-credit-apply-001' );
+gshoping_integration_assert( is_wp_error( $credit_replay ) && 'gshoping_credit_duplicate' === $credit_replay->get_error_code(), 'Duplicate supplier credit application is rejected' );
+$credit_overapply = Gshoping_Purchase_Returns::settle_credit( (int) $credit_row->id, $credit_invoice_id, '7.00', 'integration-credit-overapply-001' );
+gshoping_integration_assert( is_wp_error( $credit_overapply ) && 'gshoping_credit_overapply' === $credit_overapply->get_error_code(), 'Supplier credit cannot be applied beyond its remaining amount' );
+$credit_final_application = Gshoping_Purchase_Returns::settle_credit( (int) $credit_row->id, $credit_invoice_id, '6.00', 'integration-credit-apply-002' );
+gshoping_integration_assert( is_int( $credit_final_application ) && $credit_final_application > 0, 'Remaining supplier credit can be applied in a later transaction' );
+$settled_credit = $wpdb->get_row( $wpdb->prepare( 'SELECT status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_supplier_credits', (int) $credit_row->id ) );
+$settled_invoice = $wpdb->get_row( $wpdb->prepare( 'SELECT amount, paid_amount, credited_amount, status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_supplier_invoices', $credit_invoice_id ) );
+gshoping_integration_assert( $settled_credit && 'applied' === $settled_credit->status, 'Supplier credit status changes to applied when fully used' );
+gshoping_integration_assert( $settled_invoice && '10.00' === $settled_invoice->credited_amount && 'partial' === $settled_invoice->status, 'Invoice separately tracks credit applied and recalculates its outstanding status' );
 $return_movement = $wpdb->get_row( $wpdb->prepare( 'SELECT movement_type, quantity FROM %i WHERE reference_type = %s AND reference_id = %d', $wpdb->prefix . 'gshoping_stock_movements', 'purchase_return', $partial_supplier_return ) );
 gshoping_integration_assert( $return_movement && 'purchase_return' === $return_movement->movement_type && 0.25 === (float) $return_movement->quantity, 'Supplier return writes an immutable purchase_return stock movement' );
 ob_start();
 Gshoping_Purchase_Returns::render_page();
 $purchase_returns_html = ob_get_clean();
 gshoping_integration_assert( false !== strpos( $purchase_returns_html, 'Purchase returns and supplier credits' ) && false !== strpos( $purchase_returns_html, 'Save supplier return' ), 'Supplier return admin page renders return forms and credit records' );
+gshoping_integration_assert( false !== strpos( $purchase_returns_html, 'Apply credit' ), 'Supplier return admin page renders supplier credit application controls' );
 
 wp_set_current_user( $cashier_user_id );
 $forbidden_supplier = Gshoping_Suppliers::save_supplier( array( 'name' => 'Cashier Supplier Attempt' ) );
@@ -936,6 +959,6 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '8' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v8 after additive install' );
+gshoping_integration_assert( '9' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v9 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
