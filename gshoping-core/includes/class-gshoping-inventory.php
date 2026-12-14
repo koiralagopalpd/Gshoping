@@ -411,8 +411,16 @@ final class Gshoping_Inventory {
 				AND p.post_status IN ( %s, %s, %s )
 				AND pm.meta_key = %s AND pm.meta_value = %s
 				ORDER BY p.ID ASC LIMIT %d',
-				$wpdb->posts, $wpdb->postmeta, 'product', 'product_variation',
-				'publish', 'private', 'draft', '_manage_stock', 'yes', $limit
+				$wpdb->posts,
+				$wpdb->postmeta,
+				'product',
+				'product_variation',
+				'publish',
+				'private',
+				'draft',
+				'_manage_stock',
+				'yes',
+				$limit
 			)
 		);
 
@@ -430,7 +438,9 @@ final class Gshoping_Inventory {
 				$wpdb->prepare(
 					' SELECT COALESCE( SUM( quantity ), 0 ) FROM %i
 					WHERE product_id = %d AND variation_id = %d',
-					$balance_table, $product_id, $variation_id
+					$balance_table,
+					$product_id,
+					$variation_id
 				)
 			);
 			$woo_stock = $product->get_stock_quantity();
