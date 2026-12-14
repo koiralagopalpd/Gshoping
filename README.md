@@ -62,7 +62,8 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] Goods receiving: record partial/full receipts against ordered purchase-order lines, prevent over-receipt, use unique request keys to block duplicate submissions, and transactionally update the Main Store balance ledger and immutable purchase movements (real WordPress/WooCommerce integration and PHP 7.4/8.1/8.2/8.3/8.4 CI passed in workflow #206).
 - [x] Update inventory through auditable receiving transactions; each receipt stores its own header and line records and writes an audit event (real WordPress/WooCommerce integration CI passed in workflow #206).
 - [x] Supplier invoices, partial/full payments and outstanding balances: schema v7; duplicate invoice numbers and payment request keys are rejected, partial/full payments update outstanding balances, and overpayments are blocked (real WordPress/WooCommerce + PHP 7.4/8.1/8.2/8.3/8.4 CI passed in workflow #216).
-- [x] Purchase returns and supplier credit records: schema v8 and admin workflow link returns to received receipt lines, prevent over-return/replay, deduct stock transactionally, and create pending supplier credit records using original purchase cost. Real WordPress/WooCommerce integration plus PHP 7.4/8.1/8.2/8.3/8.4 syntax, smoke and coding-standard checks all passed in workflow #235. Supplier-credit settlement/reconciliation is not automated yet.
+- [x] Purchase returns and supplier credit records: schema v8 and admin workflow link returns to received receipt lines, prevent over-return/replay, deduct stock transactionally, and create pending supplier credit records using original purchase cost. Real WordPress/WooCommerce integration plus PHP 7.4/8.1/8.2/8.3/8.4 syntax, smoke and coding-standard checks all passed in workflow #235.
+- [x] Supplier-credit settlement: schema v9 tracks credited invoice balances and credit applications; authorized staff can apply a supplier's return credit to that same supplier's outstanding invoices. Transaction locks, duplicate request keys, over-application, invoice balance updates and admin controls passed real WordPress/WooCommerce integration and all five PHP quality checks in workflow #243.
 
 ### Phase 5 — Point of Sale (POS)
 - [ ] Fast, responsive cashier screen.
@@ -175,6 +176,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 4 — Purchasing and suppliers (supplier directory, purchase orders and goods receiving are implemented and CI-verified; supplier invoices/payments are implemented and CI-verified in workflow #216; purchase returns are implemented and CI-verified in workflow #235 (supplier-credit settlement remains pending). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
+- Current phase: Phase 4 — Purchasing and suppliers (supplier directory, purchase orders, goods receiving, supplier invoices/payments, purchase returns and supplier-credit settlement are implemented and CI-verified through workflow #243). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
