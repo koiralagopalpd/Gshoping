@@ -1222,14 +1222,24 @@ $pos_return_movement = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FR
 gshoping_integration_assert( 1 === $pos_return_movement, 'POS return writes one immutable sale-return stock movement' );
 $pos_return_duplicate = Gshoping_POS_Returns::record_return(
 	(int) $pos_order->get_id(),
-	array( array( 'order_item_id' => $pos_return_item_id, 'quantity' => '0.10' ) ),
+	array(
+		array(
+			'order_item_id' => $pos_return_item_id,
+			'quantity' => '0.10',
+		),
+	),
 	'store_credit',
 	'integration-pos-return-001'
 );
 gshoping_integration_assert( is_wp_error( $pos_return_duplicate ) && 'gshoping_pos_return_duplicate' === $pos_return_duplicate->get_error_code(), 'POS return rejects duplicate request replay' );
 $pos_return_over = Gshoping_POS_Returns::record_return(
 	(int) $pos_order->get_id(),
-	array( array( 'order_item_id' => $pos_return_item_id, 'quantity' => '0.40' ) ),
+	array(
+		array(
+			'order_item_id' => $pos_return_item_id,
+			'quantity' => '0.40',
+		),
+	),
 	'cash',
 	'integration-pos-return-002'
 );
