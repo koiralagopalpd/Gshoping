@@ -130,9 +130,6 @@ final class Gshoping_POS {
 		if ( ! is_numeric( $opening_cash ) || (float) $opening_cash < 0 ) {
 			return new WP_Error( 'gshoping_pos_invalid_opening_cash', __( 'Enter a valid opening cash amount.', 'gshoping' ) );
 		}
-		if ( self::get_active_session() ) {
-			return new WP_Error( 'gshoping_pos_session_already_open', __( 'You already have an open register session.', 'gshoping' ) );
-		}
 		$branch_id = (int) $wpdb->get_var(
 			$wpdb->prepare(
 				'SELECT id FROM %i WHERE code = %s AND is_active = 1 LIMIT 1',
@@ -142,6 +139,18 @@ final class Gshoping_POS {
 		);
 		if ( ! $branch_id ) {
 			return new WP_Error( 'gshoping_pos_no_store', __( 'No active Main Store is configured.', 'gshoping' ) );
+		}
+		$wpdb->query( 'START TRANSACTION' );
+		$wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT ID FROM %i WHERE ID = %d FOR UPDATE',
+				$wpdb->users,
+				get_current_user_id()
+			)
+		);
+		if ( self::get_active_session() ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_session_already_open', __( 'You already have an open register session.', 'gshoping' ) );
 		}
 		$inserted = $wpdb->insert(
 			$wpdb->prefix . 'gshoping_pos_register_sessions',
@@ -155,9 +164,11 @@ final class Gshoping_POS {
 			array( '%d', '%d', '%s', '%s', '%s' )
 		);
 		if ( ! $inserted ) {
+			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_pos_session_open_failed', __( 'Could not open the register session.', 'gshoping' ) );
 		}
 		$session_id = (int) $wpdb->insert_id;
+		$wpdb->query( 'COMMIT' );
 		Gshoping_Audit::record( 'pos_register_opened', 'pos_register_session', $session_id, array( 'opening_cash' => $opening_cash ) );
 		return $session_id;
 	}
@@ -281,6 +292,14 @@ final class Gshoping_POS {
 		$items = json_decode( $parked->cart_data, true );
 		if ( ! is_array( $items ) || empty( $items ) ) {
 			return new WP_Error( 'gshoping_pos_parked_corrupt', __( 'This parked sale could not be restored.', 'gshoping' ) );
+		}
+		foreach ( $items as $line ) {
+			$product_id   = isset( $line['product_id'] ) ? absint( $line['product_id'] ) : 0;
+			$variation_id = isset( $line['variation_id'] ) ? absint( $line['variation_id'] ) : 0;
+			$product      = wc_get_product( $variation_id ? $variation_id : $product_id );
+			if ( ! $product || ! $product->exists() || ! $product->is_purchasable() ) {
+				return new WP_Error( 'gshoping_pos_parked_product_missing', __( 'A product in this parked sale is no longer available.', 'gshoping' ) );
+			}
 		}
 		$updated = $wpdb->update(
 			$table,
