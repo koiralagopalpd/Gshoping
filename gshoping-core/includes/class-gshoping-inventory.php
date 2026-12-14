@@ -281,25 +281,40 @@ final class Gshoping_Inventory {
 					'quantity'     => '0',
 				);
 			}
-			$normalized[ $key ]['quantity'] = wc_format_decimal( (float) $normalized[ $key ]['quantity'] + (float) $quantity, 6 );
+			$normalized[ $key ]['quantity'] = wc_format_decimal(
+				(float) $normalized[ $key ]['quantity'] + (float) $quantity,
+				6
+			);
 		}
 		ksort( $normalized, SORT_STRING );
 
-		$branch_table  = $wpdb->prefix . 'gshoping_branches';
-		$balance_table = $wpdb->prefix . 'gshoping_stock_balances';
+		$branch_table   = $wpdb->prefix . 'gshoping_branches';
+		$balance_table  = $wpdb->prefix . 'gshoping_stock_balances';
 		$movement_table = $wpdb->prefix . 'gshoping_stock_movements';
-		$batch_table   = $wpdb->prefix . 'gshoping_stock_batches';
-		$active_branch = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE id = %d AND is_active = 1', $branch_table, $branch_id ) );
+		$batch_table    = $wpdb->prefix . 'gshoping_stock_batches';
+		$active_branch  = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE id = %d AND is_active = 1',
+				$branch_table,
+				$branch_id
+			)
+		);
 		if ( ! $active_branch ) {
 			return new WP_Error( 'gshoping_inactive_branch', __( 'The selected store is missing or inactive.', 'gshoping' ) );
 		}
 		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 			return new WP_Error( 'gshoping_transaction_failed', __( 'Could not start the sale transaction.', 'gshoping' ) );
 		}
-		$now = current_time( 'mysql', true );
+
+		$now     = current_time( 'mysql', true );
 		$claimed = $wpdb->insert(
 			$batch_table,
-			array( 'batch_key' => $idempotency_key, 'reference_type' => $reference_type, 'reference_id' => $reference_id, 'created_at' => $now ),
+			array(
+				'batch_key'     => $idempotency_key,
+				'reference_type' => $reference_type,
+				'reference_id'  => $reference_id,
+				'created_at'    => $now,
+			),
 			array( '%s', '%s', '%d', '%s' )
 		);
 		if ( false === $claimed ) {
@@ -315,7 +330,11 @@ final class Gshoping_Inventory {
 			$created = $wpdb->query(
 				$wpdb->prepare(
 					'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, updated_at) VALUES (%d, %d, %d, 0, %s)',
-					$balance_table, $branch_id, $line['product_id'], $line['variation_id'], $now
+					$balance_table,
+					$branch_id,
+					$line['product_id'],
+					$line['variation_id'],
+					$now
 				)
 			);
 			if ( false === $created ) {
@@ -325,7 +344,10 @@ final class Gshoping_Inventory {
 			$locked = $wpdb->get_var(
 				$wpdb->prepare(
 					'SELECT quantity FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE',
-					$balance_table, $branch_id, $line['product_id'], $line['variation_id']
+					$balance_table,
+					$branch_id,
+					$line['product_id'],
+					$line['variation_id']
 				)
 			);
 			if ( null === $locked ) {
@@ -335,7 +357,13 @@ final class Gshoping_Inventory {
 			$updated = $wpdb->query(
 				$wpdb->prepare(
 					'UPDATE %i SET quantity = quantity - %s, updated_at = %s WHERE branch_id = %d AND product_id = %d AND variation_id = %d AND quantity >= %s',
-					$balance_table, $line['quantity'], $now, $branch_id, $line['product_id'], $line['variation_id'], $line['quantity']
+					$balance_table,
+					$line['quantity'],
+					$now,
+					$branch_id,
+					$line['product_id'],
+					$line['variation_id'],
+					$line['quantity']
 				)
 			);
 			if ( false === $updated || 0 === $updated ) {
@@ -345,9 +373,16 @@ final class Gshoping_Inventory {
 			$inserted = $wpdb->insert(
 				$movement_table,
 				array(
-					'branch_id' => $branch_id, 'product_id' => $line['product_id'], 'variation_id' => $line['variation_id'],
-					'movement_type' => 'sale', 'quantity' => $line['quantity'], 'reference_type' => $reference_type,
-					'reference_id' => $reference_id, 'note' => '', 'created_by' => get_current_user_id(), 'created_at' => $now,
+					'branch_id'     => $branch_id,
+					'product_id'    => $line['product_id'],
+					'variation_id'  => $line['variation_id'],
+					'movement_type' => 'sale',
+					'quantity'      => $line['quantity'],
+					'reference_type' => $reference_type,
+					'reference_id'  => $reference_id,
+					'note'          => '',
+					'created_by'    => get_current_user_id(),
+					'created_at'    => $now,
 				),
 				array( '%d', '%d', '%d', '%s', '%f', '%s', '%d', '%s', '%d', '%s' )
 			);
@@ -362,7 +397,17 @@ final class Gshoping_Inventory {
 			return new WP_Error( 'gshoping_transaction_commit_failed', __( 'Could not commit the complete sale.', 'gshoping' ) );
 		}
 		foreach ( $movement_ids as $movement_id ) {
-			Gshoping_Audit::record( 'stock_movement_recorded', 'stock_movement', $movement_id, array( 'branch_id' => $branch_id, 'movement_type' => 'sale', 'reference_type' => $reference_type, 'reference_id' => $reference_id ) );
+			Gshoping_Audit::record(
+				'stock_movement_recorded',
+				'stock_movement',
+				$movement_id,
+				array(
+					'branch_id'     => $branch_id,
+					'movement_type' => 'sale',
+					'reference_type' => $reference_type,
+					'reference_id'  => $reference_id,
+				)
+			);
 		}
 		return $movement_ids;
 	}
