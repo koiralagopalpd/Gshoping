@@ -45,6 +45,8 @@ $expected_tables = array(
 	$wpdb->prefix . 'gshoping_supplier_credit_applications',
 	$wpdb->prefix . 'gshoping_pos_register_sessions',
 	$wpdb->prefix . 'gshoping_pos_parked_sales',
+	$wpdb->prefix . 'gshoping_pos_returns',
+	$wpdb->prefix . 'gshoping_pos_return_items',
 );
 foreach ( $expected_tables as $table ) {
 	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
@@ -87,7 +89,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '10' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 10' );
+gshoping_integration_assert( '11' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 11' );
 
 // Simulate a v9 site and verify the v10 POS tables are added without resetting existing data.
 $pos_sessions_table = $wpdb->prefix . 'gshoping_pos_register_sessions';
@@ -100,7 +102,21 @@ $restored_pos_sessions = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', 
 $restored_pos_parked   = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_parked_table ) ) );
 gshoping_integration_assert( $pos_sessions_table === $restored_pos_sessions, 'Schema-v9 upgrade creates the POS register sessions table' );
 gshoping_integration_assert( $pos_parked_table === $restored_pos_parked, 'Schema-v9 upgrade creates the POS parked sales table' );
-gshoping_integration_assert( '10' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 10' );
+gshoping_integration_assert( '11' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 11' );
+
+
+// Simulate a v10 site and verify POS return and credit-note tables are added safely.
+$pos_returns_table = $wpdb->prefix . 'gshoping_pos_returns';
+$pos_return_items_table = $wpdb->prefix . 'gshoping_pos_return_items';
+$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', $pos_returns_table ) );
+$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', $pos_return_items_table ) );
+update_option( 'gshoping_db_version', '10' );
+gshoping_maybe_upgrade();
+$restored_pos_returns = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_returns_table ) ) );
+$restored_pos_return_items = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_return_items_table ) ) );
+gshoping_integration_assert( $pos_returns_table === $restored_pos_returns, 'Schema-v10 upgrade creates POS return records' );
+gshoping_integration_assert( $pos_return_items_table === $restored_pos_return_items, 'Schema-v10 upgrade creates POS return line records' );
+gshoping_integration_assert( '11' === (string) get_option( 'gshoping_db_version' ), 'Schema-v10 upgrade completes at version 11' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
@@ -1183,6 +1199,42 @@ $pos_expected_cash = 100.00 + $pos_cash_tender_total;
 $closed_pos_session = Gshoping_POS::close_register_session( wc_format_decimal( $pos_expected_cash, 2 ), 'Integration close' );
 gshoping_integration_assert( is_array( $closed_pos_session ) && '0.00' === $closed_pos_session['cash_difference'], 'Register close reconciles expected and counted cash exactly' );
 gshoping_integration_assert( ! Gshoping_POS::get_active_session(), 'Closed register is no longer active for the cashier' );
+
+$pos_return_item_ids = array_keys( $pos_order->get_items( 'line_item' ) );
+$pos_return_item_id = (int) reset( $pos_return_item_ids );
+$pos_stock_before_return = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
+$pos_return = Gshoping_POS_Returns::record_return(
+	(int) $pos_order->get_id(),
+	array(
+		array(
+			'order_item_id' => $pos_return_item_id,
+			'quantity' => '0.20',
+		),
+	),
+	'store_credit',
+	'integration-pos-return-001'
+);
+gshoping_integration_assert( is_array( $pos_return ) && 'PCN-00000001' !== $pos_return['credit_note_number'], 'POS partial return creates a numbered credit note' );
+gshoping_integration_assert( abs( ( $pos_stock_before_return + 0.20 ) - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ) < 0.00001, 'POS return restores the exact returned quantity to the shared stock ledger' );
+$pos_return_row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_pos_returns', $pos_return['return_id'] ) );
+gshoping_integration_assert( $pos_return_row && 'store_credit' === $pos_return_row->refund_method && (float) $pos_return_row->amount > 0, 'POS return persists store-credit amount and method' );
+$pos_return_movement = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s', $wpdb->prefix . 'gshoping_stock_movements', 'pos_return', $pos_order->get_id(), 'sale_return' ) );
+gshoping_integration_assert( 1 === $pos_return_movement, 'POS return writes one immutable sale-return stock movement' );
+$pos_return_duplicate = Gshoping_POS_Returns::record_return(
+	(int) $pos_order->get_id(),
+	array( array( 'order_item_id' => $pos_return_item_id, 'quantity' => '0.10' ) ),
+	'store_credit',
+	'integration-pos-return-001'
+);
+gshoping_integration_assert( is_wp_error( $pos_return_duplicate ) && 'gshoping_pos_return_duplicate' === $pos_return_duplicate->get_error_code(), 'POS return rejects duplicate request replay' );
+$pos_return_over = Gshoping_POS_Returns::record_return(
+	(int) $pos_order->get_id(),
+	array( array( 'order_item_id' => $pos_return_item_id, 'quantity' => '0.40' ) ),
+	'cash',
+	'integration-pos-return-002'
+);
+gshoping_integration_assert( is_wp_error( $pos_return_over ) && 'gshoping_pos_return_exceeds_sold' === $pos_return_over->get_error_code(), 'POS return rejects quantities above the remaining sold amount' );
+
 $pos_order->delete( true );
 
 wp_delete_post( $second_batch_product_id, true );
