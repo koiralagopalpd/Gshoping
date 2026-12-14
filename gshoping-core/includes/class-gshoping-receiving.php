@@ -268,7 +268,10 @@ final class Gshoping_Receiving {
 		$new_status = $remaining_items > 0 ? 'partially_received' : 'received';
 		$status_updated = $wpdb->update(
 			$order_table,
-			array( 'status' => $new_status, 'updated_at' => $now ),
+			array(
+				'status' => $new_status,
+				'updated_at' => $now,
+			),
 			array( 'id' => $order_id ),
 			array( '%s', '%s' ),
 			array( '%d' )
@@ -305,10 +308,13 @@ final class Gshoping_Receiving {
 		$order_id = isset( $_POST['purchase_order_id'] ) ? absint( wp_unslash( $_POST['purchase_order_id'] ) ) : 0;
 		$request_key = isset( $_POST['request_key'] ) ? sanitize_text_field( wp_unslash( $_POST['request_key'] ) ) : '';
 		$items = array();
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validate array shape, then sanitize each scalar value below.
 		if ( isset( $_POST['received'] ) && is_array( $_POST['received'] ) ) {
 			$raw_items = wp_unslash( $_POST['received'] );
 			foreach ( $raw_items as $item_id => $quantity ) {
-				$items[ absint( $item_id ) ] = sanitize_text_field( $quantity );
+				if ( is_scalar( $quantity ) ) {
+					$items[ absint( $item_id ) ] = sanitize_text_field( (string) $quantity );
+				}
 			}
 		}
 		$notes = isset( $_POST['notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notes'] ) ) : '';
