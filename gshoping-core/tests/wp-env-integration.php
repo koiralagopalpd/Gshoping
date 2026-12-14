@@ -534,7 +534,7 @@ $over_receipt = Gshoping_Receiving::receive_items(
 	'integration-receipt-over-001'
 );
 gshoping_integration_assert( is_wp_error( $over_receipt ) && 'gshoping_receiving_over_quantity' === $over_receipt->get_error_code(), 'Goods receiving rejects over-receipt' );
-gshoping_integration_assert( $stock_before_receipt === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Rejected over-receipt rolls back every stock change' );
+gshoping_integration_assert( 0.0 === abs( $stock_before_receipt - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'Rejected over-receipt rolls back every stock change' );
 
 $partial_receipt = Gshoping_Receiving::receive_items(
 	$purchase_order_id,
@@ -545,7 +545,7 @@ $partial_receipt = Gshoping_Receiving::receive_items(
 	'First partial delivery'
 );
 gshoping_integration_assert( is_int( $partial_receipt ) && $partial_receipt > 0, 'Goods receipt records a partial delivery' );
-gshoping_integration_assert( $stock_before_receipt + 2.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Partial receiving increases the shared stock ledger by the received quantity' );
+gshoping_integration_assert( 0.0 === abs( $stock_before_receipt + 2.0 - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'Partial receiving increases the shared stock ledger by the received quantity' );
 $purchase_order = $wpdb->get_row( $wpdb->prepare( 'SELECT status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_purchase_orders', $purchase_order_id ) );
 gshoping_integration_assert( $purchase_order && 'partially_received' === $purchase_order->status, 'Purchase order is marked partially received while quantities remain outstanding' );
 $receipt_replay = Gshoping_Receiving::receive_items(
@@ -573,7 +573,7 @@ $final_receipt = Gshoping_Receiving::receive_items(
 gshoping_integration_assert( is_int( $final_receipt ) && $final_receipt > 0, 'Goods receiving accepts remaining quantities in a later receipt' );
 $purchase_order = $wpdb->get_row( $wpdb->prepare( 'SELECT status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_purchase_orders', $purchase_order_id ) );
 gshoping_integration_assert( $purchase_order && 'received' === $purchase_order->status, 'Purchase order becomes fully received when every line is complete' );
-gshoping_integration_assert( $stock_before_receipt + 3.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'All partial receipts add the exact ordered quantity to stock' );
+gshoping_integration_assert( 0.0 === abs( $stock_before_receipt + 3.5 - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'All partial receipts add the exact ordered quantity to stock' );
 $receipt_count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE purchase_order_id = %d', $wpdb->prefix . 'gshoping_purchase_receipts', $purchase_order_id ) );
 gshoping_integration_assert( 2 === $receipt_count, 'Each successful partial delivery has its own receipt record' );
 
