@@ -206,6 +206,7 @@ final class Gshoping_POS {
 			'card'          => __( 'Card', 'gshoping' ),
 			'bank_transfer' => __( 'Bank transfer', 'gshoping' ),
 			'other'         => __( 'Other', 'gshoping' ),
+			'split'         => __( 'Split payment', 'gshoping' ),
 		);
 		if ( 'split' === $payment_method ) {
 			if ( ! is_array( $split_payments ) || count( $split_payments ) < 2 || count( $split_payments ) > 4 ) {
@@ -415,7 +416,7 @@ final class Gshoping_POS {
 			.gshoping-pos-cart input{width:72px}
 			.gshoping-pos-total{text-align:right;font-size:20px;margin-top:18px}
 			.gshoping-pos-payment{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px;align-items:end}
-			.gshoping-pos-payment select,.gshoping-pos-payment input{min-height:40px;width:100%}
+			.gshoping-pos-payment select,.gshoping-pos-payment input{min-height:40px;width:100%}.gshoping-pos-payment>div{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 			.gshoping-pos-payment button,#gshoping-pos-receipt{grid-column:1/-1}
 			#gshoping-pos-receipt{font-weight:600;margin-top:10px}
 			#gshoping-pos-message{margin-top:10px}
@@ -435,6 +436,7 @@ final class Gshoping_POS {
 			const splitTwo=document.getElementById('gshoping-pos-split-two');
 			const splitMethodOne=document.getElementById('gshoping-pos-split-method-one');
 			const splitMethodTwo=document.getElementById('gshoping-pos-split-method-two');
+			splitOne.disabled=true;splitTwo.disabled=true;
 			const receipt=document.getElementById('gshoping-pos-receipt');
 			const resultBox=document.getElementById('gshoping-pos-result');
 			const message=document.getElementById('gshoping-pos-message');
