@@ -24,6 +24,7 @@ define( 'GSHOPING_DB_VERSION', '11' );
 require_once GSHOPING_DIR . 'includes/class-gshoping-installer.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-audit.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-admin.php';
+require_once GSHOPING_DIR . 'includes/class-gshoping-readiness.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-woocommerce.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-catalogue.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-inventory.php';
@@ -71,6 +72,7 @@ add_action( 'plugins_loaded', 'gshoping_maybe_upgrade' );
 function gshoping_init_admin() {
 	if ( is_admin() ) {
 		Gshoping_Admin::init();
+		Gshoping_Readiness::init();
 		Gshoping_Suppliers::init();
 		Gshoping_Purchases::init();
 		Gshoping_Receiving::init();
