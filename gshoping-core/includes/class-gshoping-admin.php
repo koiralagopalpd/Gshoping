@@ -115,6 +115,7 @@ final class Gshoping_Admin {
 		$selected_branch  = isset( $_GET['branch_id'] ) ? absint( $_GET['branch_id'] ) : 0;
 		$selected_product = isset( $_GET['product_id'] ) ? absint( $_GET['product_id'] ) : 0;
 		$recent_movements = Gshoping_Inventory::get_recent_movements( 50 );
+		$low_stock_items  = Gshoping_Inventory::get_low_stock_items( 500 );
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Inventory', 'gshoping' ); ?></h1>
@@ -205,6 +206,33 @@ final class Gshoping_Admin {
 			<?php if ( $selected_branch && $selected_product ) : ?>
 				<p><strong><?php echo esc_html( Gshoping_Inventory::get_stock_balance( $selected_branch, $selected_product ) ); ?></strong> <?php echo esc_html__( 'units available in the selected store.', 'gshoping' ); ?></p>
 			<?php endif; ?>
+
+			<h2><?php echo esc_html__( 'Low stock alerts', 'gshoping' ); ?></h2>
+			<p><?php echo esc_html__( 'Items at or below their WooCommerce low-stock threshold are listed here. Set a product-specific low-stock amount in the WooCommerce product inventory settings, or use the store-wide WooCommerce threshold.', 'gshoping' ); ?></p>
+			<table class="widefat striped">
+				<thead><tr>
+					<th><?php echo esc_html__( 'Store ID', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Product', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Current stock', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Low-stock threshold', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Unit', 'gshoping' ); ?></th>
+				</tr></thead>
+				<tbody>
+					<?php if ( empty( $low_stock_items ) ) : ?>
+						<tr><td colspan="5"><?php echo esc_html__( 'No low-stock items were found in the inspected ledger balances.', 'gshoping' ); ?></td></tr>
+					<?php else : ?>
+						<?php foreach ( $low_stock_items as $low_stock_item ) : ?>
+							<tr>
+								<td><?php echo esc_html( $low_stock_item->branch_id ); ?></td>
+								<td><?php echo esc_html( $low_stock_item->product_name ); ?></td>
+								<td><?php echo esc_html( $low_stock_item->quantity ); ?></td>
+								<td><?php echo esc_html( $low_stock_item->threshold ); ?></td>
+								<td><?php echo esc_html( $low_stock_item->unit ? $low_stock_item->unit : '—' ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</tbody>
+			</table>
 
 			<h2><?php echo esc_html__( 'Recent stock movements', 'gshoping' ); ?></h2>
 			<table class="widefat striped">
