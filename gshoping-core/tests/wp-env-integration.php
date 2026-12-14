@@ -715,7 +715,7 @@ ob_start();
 Gshoping_Purchase_Returns::render_page();
 $purchase_returns_html = ob_get_clean();
 gshoping_integration_assert( false !== strpos( $purchase_returns_html, 'Purchase returns and supplier credits' ) && false !== strpos( $purchase_returns_html, 'Save supplier return' ), 'Supplier return admin page renders return forms and credit records' );
-gshoping_integration_assert( false !== strpos( $purchase_returns_html, 'Apply credit' ), 'Supplier return admin page renders supplier credit application controls' );
+gshoping_integration_assert( false !== strpos( $purchase_returns_html, 'Apply to invoice' ), 'Supplier return admin page renders supplier credit application column' );
 
 wp_set_current_user( $cashier_user_id );
 $forbidden_supplier = Gshoping_Suppliers::save_supplier( array( 'name' => 'Cashier Supplier Attempt' ) );
