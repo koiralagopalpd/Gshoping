@@ -20,6 +20,7 @@ final class Gshoping_Storefront {
 		}
 
 		add_shortcode( 'gshoping_storefront', array( __CLASS__, 'render' ) );
+		add_filter( 'the_content', array( __CLASS__, 'filter_product_content' ), 20 );
 	}
 
 	/**
@@ -51,9 +52,86 @@ final class Gshoping_Storefront {
 			'.gshoping-storefront__name a{text-decoration:none;color:inherit}' .
 			'.gshoping-storefront__price{display:block;margin-bottom:12px;font-weight:600}' .
 			'.gshoping-storefront__empty{padding:24px;border:1px dashed #c9cdd2;border-radius:10px}' .
+			'.gshoping-product-detail{max-width:1100px;margin:0 auto;padding:24px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;color:#202124}' .
+			'.gshoping-product-detail__gallery img{max-width:100%;height:auto;border-radius:10px}' .
+			'.gshoping-product-detail__thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}' .
+			'.gshoping-product-detail__thumbs img{width:72px;height:72px;object-fit:cover;border:1px solid #ddd}' .
+			'.gshoping-product-detail__title{font-size:clamp(1.5rem,4vw,2.2rem);margin:0 0 12px}' .
+			'.gshoping-product-detail__price{font-size:1.4rem;font-weight:700;margin:14px 0}' .
+			'.gshoping-product-detail__stock{font-weight:600;margin:12px 0}' .
+			'.gshoping-product-detail__description{line-height:1.7;margin:20px 0}' .
+			'@media(max-width:650px){.gshoping-product-detail{grid-template-columns:1fr;gap:18px;padding:16px 10px}}' .
 			'@media(max-width:900px){.gshoping-storefront__grid{grid-template-columns:repeat(3,minmax(0,1fr))}}' .
 			'@media(max-width:600px){.gshoping-storefront{padding:16px 10px}.gshoping-storefront__grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.gshoping-storefront__card{padding:8px}.gshoping-storefront__search{width:100%}}'
 		);
+	}
+
+
+	/**
+	 * Replace the standard single-product content with the Gshoping detail layout.
+	 *
+	 * @param string $content Original post content.
+	 * @return string
+	 */
+	public static function filter_product_content( $content ) {
+		if ( ! is_singular( 'product' ) || ! in_the_loop() || ! is_main_query() ) {
+			return $content;
+		}
+
+		$product_id = get_the_ID();
+		$detail     = self::render_product_detail( $product_id );
+		return '' !== $detail ? $detail : $content;
+	}
+
+	/**
+	 * Render a WooCommerce product detail page.
+	 *
+	 * @param int $product_id Product ID.
+	 * @return string
+	 */
+	public static function render_product_detail( $product_id ) {
+		$product = wc_get_product( absint( $product_id ) );
+		if ( ! $product || 'publish' !== get_post_status( $product->get_id() ) || ! $product->is_visible() ) {
+			return '';
+		}
+
+		self::enqueue_styles();
+		$image_ids = array_filter( array_merge( array( $product->get_image_id() ), $product->get_gallery_image_ids() ) );
+		ob_start();
+		?>
+		<article class="gshoping-product-detail">
+			<div class="gshoping-product-detail__gallery">
+				<?php echo wp_kses_post( $product->get_image( 'woocommerce_single', array( 'loading' => 'eager' ) ) ); ?>
+				<?php if ( count( $image_ids ) > 1 ) : ?>
+					<div class="gshoping-product-detail__thumbs" aria-label="<?php echo esc_attr__( 'Product gallery', 'gshoping' ); ?>">
+						<?php foreach ( array_slice( $image_ids, 1 ) as $image_id ) : ?>
+							<?php echo wp_kses_post( wp_get_attachment_image( $image_id, 'woocommerce_thumbnail', false, array( 'loading' => 'lazy' ) ) ); ?>
+						<?php endforeach; ?>
+					</div>
+				<?php endif; ?>
+			</div>
+			<div class="gshoping-product-detail__info">
+				<h1 class="gshoping-product-detail__title"><?php echo esc_html( $product->get_name() ); ?></h1>
+				<div class="gshoping-product-detail__price"><?php echo wp_kses_post( $product->get_price_html() ); ?></div>
+				<p class="gshoping-product-detail__stock"><?php echo esc_html( $product->is_in_stock() ? __( 'In stock', 'gshoping' ) : __( 'Out of stock', 'gshoping' ) ); ?></p>
+				<?php if ( $product->get_short_description() ) : ?>
+					<div class="gshoping-product-detail__description"><?php echo wp_kses_post( wpautop( $product->get_short_description() ) ); ?></div>
+				<?php endif; ?>
+				<?php
+				ob_start();
+				woocommerce_template_single_add_to_cart();
+				echo wp_kses_post( ob_get_clean() );
+				?>
+			</div>
+			<?php if ( $product->get_description() ) : ?>
+				<section class="gshoping-product-detail__full-description">
+					<h2><?php echo esc_html__( 'Product description', 'gshoping' ); ?></h2>
+					<?php echo wp_kses_post( apply_filters( 'the_content', $product->get_description() ) ); ?>
+				</section>
+			<?php endif; ?>
+		</article>
+		<?php
+		return ob_get_clean();
 	}
 
 	/**
