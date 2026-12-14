@@ -168,6 +168,19 @@ gshoping_integration_assert(
 	'Storefront homepage includes product search and category navigation'
 );
 
+gshoping_integration_assert( shortcode_exists( 'gshoping_cart' ), 'Customer shopping cart shortcode is registered' );
+$cart_page_html = do_shortcode( '[gshoping_cart]' );
+gshoping_integration_assert(
+	false !== strpos( $cart_page_html, 'gshoping-commerce-page--cart' ) && false !== strpos( $cart_page_html, 'woocommerce' ),
+	'Customer cart page delegates cart operations and totals to WooCommerce'
+);
+gshoping_integration_assert( shortcode_exists( 'gshoping_checkout' ), 'Customer checkout shortcode is registered' );
+$checkout_page_html = do_shortcode( '[gshoping_checkout]' );
+gshoping_integration_assert(
+	false !== strpos( $checkout_page_html, 'gshoping-commerce-page--checkout' ) && false !== strpos( $checkout_page_html, 'woocommerce' ),
+	'Customer checkout page uses the native WooCommerce checkout flow'
+);
+
 $storefront_brand = wp_insert_term( 'Storefront Test Brand', 'product_brand' );
 gshoping_integration_assert( ! is_wp_error( $storefront_brand ), 'Storefront brand fixture can be created' );
 wp_set_object_terms( $product_id, array( (int) $storefront_brand['term_id'] ), 'product_brand' );
