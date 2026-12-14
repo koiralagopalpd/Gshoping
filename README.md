@@ -67,7 +67,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 
 ### Phase 5 — Point of Sale (POS)
 - [x] Responsive cashier screen, exact barcode/SKU lookup and editable cart preview (workflow #248 passed).
-- [~] POS checkout creates WooCommerce orders, recalculates WooCommerce tax totals, records cash/card/bank/other payment method and cash change, and atomically deducts stock from the shared ledger with a unique sale key (integration verification pending).
+- [x] POS checkout creates WooCommerce orders, recalculates WooCommerce tax totals, records cash/card/bank/other payment method and cash change, and atomically deducts stock from the shared ledger with a unique sale key; insufficient cash and overselling are rejected (real WordPress/WooCommerce integration and PHP 7.4/8.1/8.2/8.3/8.4 checks passed in workflow #252).
 - [ ] Discounts, split payments and payment gateway integration.
 - [ ] Receipt layout and print support.
 - [ ] Park/resume sale and cashier register sessions.
@@ -174,6 +174,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 5 — Point of Sale (cashier screen and barcode/SKU lookup verified in workflow #248; checkout implementation under CI verification). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
+- Current phase: Phase 5 — Point of Sale (cashier screen, barcode/SKU lookup and checkout verified in workflows #248 and #252). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
