@@ -18,6 +18,7 @@ final class Gshoping_POS {
 		add_menu_page( __( 'Point of Sale', 'gshoping' ), __( 'Point of Sale', 'gshoping' ), 'gshoping_use_pos', 'gshoping-pos', array( __CLASS__, 'render_page' ), 'dashicons-cart', 58 );
 		add_action( 'wp_ajax_gshoping_pos_lookup', array( __CLASS__, 'ajax_lookup' ) );
 		add_action( 'wp_ajax_gshoping_pos_checkout', array( __CLASS__, 'ajax_checkout' ) );
+		add_action( 'admin_post_gshoping_pos_print_receipt', array( __CLASS__, 'render_receipt' ) );
 	}
 
 	/**
@@ -324,7 +325,140 @@ final class Gshoping_POS {
 			'payment_method' => $payment_method,
 			'discount'       => wc_format_decimal( $discount_amount, 2 ),
 			'tenders'        => $normalized_tenders,
+			'receipt_url'    => wp_nonce_url(
+				add_query_arg(
+					array(
+						'action'   => 'gshoping_pos_print_receipt',
+						'order_id' => $order->get_id(),
+					),
+					admin_url( 'admin-post.php' )
+				),
+				'gshoping_pos_receipt_' . $order->get_id()
+			),
 		);
+	}
+
+	/**
+	 * Build a printable, non-tax-invoice receipt for a POS order.
+	 *
+	 * @param WC_Order $order Completed POS order.
+	 * @return string
+	 */
+	public static function get_receipt_html( $order ) {
+		if ( ! $order instanceof WC_Order ) {
+			return '';
+		}
+
+		$store_name = get_bloginfo( 'name' );
+		$address_parts = array_filter(
+			array(
+				get_option( 'woocommerce_store_address', '' ),
+				get_option( 'woocommerce_store_address_2', '' ),
+				get_option( 'woocommerce_store_city', '' ),
+				get_option( 'woocommerce_store_postcode', '' ),
+			)
+		);
+		$store_address = implode( ', ', $address_parts );
+		$currency      = $order->get_currency();
+		$tenders       = $order->get_meta( '_gshoping_pos_tenders', true );
+		$method_labels = array(
+			'cash'          => __( 'Cash', 'gshoping' ),
+			'card'          => __( 'Card', 'gshoping' ),
+			'bank_transfer' => __( 'Bank transfer', 'gshoping' ),
+			'other'         => __( 'Other', 'gshoping' ),
+		);
+
+		ob_start();
+		?>
+		<!doctype html>
+		<html lang="<?php echo esc_attr( determine_locale() ); ?>">
+		<head>
+			<meta charset="<?php echo esc_attr( get_bloginfo( 'charset' ) ); ?>">
+			<meta name="viewport" content="width=device-width, initial-scale=1">
+			<title><?php echo esc_html( sprintf( __( 'Receipt %s', 'gshoping' ), $order->get_order_number() ) ); ?></title>
+			<style>
+				*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#111;margin:0;padding:16px;font-size:13px}.receipt{width:100%;max-width:320px;margin:0 auto}.center{text-align:center}.muted{color:#555}.rule{border:0;border-top:1px dashed #777;margin:10px 0}table{width:100%;border-collapse:collapse}th,td{padding:4px 0;text-align:left;vertical-align:top}th:last-child,td:last-child{text-align:right}.totals td{padding:3px 0}.grand{font-size:17px;font-weight:bold}.actions{text-align:center;margin:18px auto}.actions button{padding:9px 18px;font-size:15px}@media print{body{padding:0}.receipt{max-width:none;width:80mm}.actions{display:none}}@page{margin:4mm}
+			</style>
+		</head>
+		<body>
+			<main class="receipt">
+				<header class="center">
+					<h2><?php echo esc_html( $store_name ); ?></h2>
+					<?php if ( $store_address ) : ?>
+						<p><?php echo esc_html( $store_address ); ?></p>
+					<?php endif; ?>
+					<p><strong><?php echo esc_html__( 'SALES RECEIPT', 'gshoping' ); ?></strong></p>
+					<p class="muted"><?php echo esc_html__( 'Not an IRD/CBMS tax invoice', 'gshoping' ); ?></p>
+				</header>
+				<hr class="rule">
+				<p><?php echo esc_html__( 'Receipt', 'gshoping' ); ?>: #<?php echo esc_html( $order->get_order_number() ); ?><br>
+				<?php echo esc_html__( 'Date', 'gshoping' ); ?>: <?php echo esc_html( $order->get_date_created() ? wc_format_datetime( $order->get_date_created() ) : '' ); ?></p>
+				<hr class="rule">
+				<table>
+					<thead><tr><th><?php echo esc_html__( 'Item', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Qty', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Total', 'gshoping' ); ?></th></tr></thead>
+					<tbody>
+					<?php foreach ( $order->get_items( 'line_item' ) as $item ) : ?>
+						<tr>
+							<td><?php echo esc_html( $item->get_name() ); ?></td>
+							<td><?php echo esc_html( wc_format_decimal( $item->get_quantity(), 6 ) ); ?></td>
+							<td><?php echo wp_kses_post( wc_price( (float) $item->get_total() + (float) $item->get_total_tax(), array( 'currency' => $currency ) ) ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+					</tbody>
+				</table>
+				<hr class="rule">
+				<table class="totals">
+					<tr><td><?php echo esc_html__( 'Subtotal', 'gshoping' ); ?></td><td><?php echo wp_kses_post( wc_price( $order->get_subtotal(), array( 'currency' => $currency ) ) ); ?></td></tr>
+					<?php if ( (float) $order->get_discount_total() > 0 ) : ?>
+						<tr><td><?php echo esc_html__( 'Discount', 'gshoping' ); ?></td><td>-<?php echo wp_kses_post( wc_price( $order->get_discount_total(), array( 'currency' => $currency ) ) ); ?></td></tr>
+					<?php endif; ?>
+					<tr><td><?php echo esc_html__( 'Tax', 'gshoping' ); ?></td><td><?php echo wp_kses_post( wc_price( $order->get_total_tax(), array( 'currency' => $currency ) ) ); ?></td></tr>
+					<tr class="grand"><td><?php echo esc_html__( 'TOTAL', 'gshoping' ); ?></td><td><?php echo wp_kses_post( wc_price( $order->get_total(), array( 'currency' => $currency ) ) ); ?></td></tr>
+				</table>
+				<hr class="rule">
+				<p><strong><?php echo esc_html__( 'Payment', 'gshoping' ); ?></strong></p>
+				<?php if ( is_array( $tenders ) && ! empty( $tenders ) ) : ?>
+					<table>
+					<?php foreach ( $tenders as $tender ) : ?>
+						<?php $tender_method = isset( $tender['method'] ) ? $tender['method'] : 'other'; ?>
+						<tr><td><?php echo esc_html( isset( $method_labels[ $tender_method ] ) ? $method_labels[ $tender_method ] : $method_labels['other'] ); ?></td><td><?php echo wp_kses_post( wc_price( isset( $tender['amount'] ) ? (float) $tender['amount'] : 0, array( 'currency' => $currency ) ) ); ?></td></tr>
+					<?php endforeach; ?>
+					</table>
+				<?php endif; ?>
+				<?php if ( (float) $order->get_meta( '_gshoping_pos_cash_received', true ) > 0 ) : ?>
+					<p><?php echo esc_html__( 'Cash received', 'gshoping' ); ?>: <?php echo wp_kses_post( wc_price( (float) $order->get_meta( '_gshoping_pos_cash_received', true ), array( 'currency' => $currency ) ) ); ?><br>
+					<?php echo esc_html__( 'Change', 'gshoping' ); ?>: <?php echo wp_kses_post( wc_price( (float) $order->get_meta( '_gshoping_pos_change', true ), array( 'currency' => $currency ) ) ); ?></p>
+				<?php endif; ?>
+				<hr class="rule">
+				<p class="center"><?php echo esc_html__( 'Thank you for shopping with us!', 'gshoping' ); ?></p>
+			</main>
+			<div class="actions"><button type="button" onclick="window.print()"><?php echo esc_html__( 'Print receipt', 'gshoping' ); ?></button></div>
+		</body>
+		</html>
+		<?php
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Render a protected receipt page for a POS sale.
+	 */
+	public static function render_receipt() {
+		$order_id = isset( $_GET['order_id'] ) ? absint( $_GET['order_id'] ) : 0;
+		check_admin_referer( 'gshoping_pos_receipt_' . $order_id );
+
+		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
+			wp_die( esc_html__( 'You are not allowed to view POS receipts.', 'gshoping' ) );
+		}
+
+		$order = wc_get_order( $order_id );
+		if ( ! $order || 'gshoping_pos' !== $order->get_created_via() || 'yes' !== $order->get_meta( '_gshoping_pos_stock_recorded', true ) ) {
+			wp_die( esc_html__( 'The requested POS receipt could not be found.', 'gshoping' ) );
+		}
+
+		nocache_headers();
+		header( 'Content-Type: text/html; charset=' . get_bloginfo( 'charset' ) );
+		echo self::get_receipt_html( $order ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Receipt HTML is escaped field by field.
+		exit;
 	}
 
 	/**
@@ -509,7 +643,8 @@ final class Gshoping_POS {
 				const items=Array.from(cart.values()).map(item=>({product_id:item.product_id,variation_id:item.variation_id,quantity:item.qty}));
 				const splitPayments=paymentMethod.value==='split'?[{method:splitMethodOne.value,amount:splitOne.value},{method:splitMethodTwo.value,amount:splitTwo.value}]:[];
 				const body=new URLSearchParams({action:'gshoping_pos_checkout',nonce:nonce,items:JSON.stringify(items),payment_method:paymentMethod.value,cash_received:cashReceived.value,discount_type:discountType.value,discount_value:discountValue.value,split_payments:JSON.stringify(splitPayments)});
-				try{const response=await fetch(ajaxUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Checkout failed.');const sale=payload.data;cart.clear();renderCart();resultBox.hidden=true;cashReceived.value='';receipt.textContent='Sale #'+sale.order_number+' · Total: '+sale.total+' '+sale.currency+' · Tax: '+sale.tax+' · Change: '+sale.change+' · Discount: '+sale.discount+' · Payment: '+sale.payment_method;showMessage('Sale completed successfully. Stock ledger updated.',false);input.focus()}catch(error){showMessage(error.message,true)}finally{checkoutButton.disabled=false}
+				try{const response=await fetch(ajaxUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Checkout failed.');const sale=payload.data;cart.clear();renderCart();resultBox.hidden=true;cashReceived.value='';receipt.textContent='Sale #'+sale.order_number+' · Total: '+sale.total+' '+sale.currency+' · Tax: '+sale.tax+' · Change: '+sale.change+' · Discount: '+sale.discount+' · Payment: '+sale.payment_method+' ';
+					const printLink=document.createElement('a');printLink.href=sale.receipt_url;printLink.target='_blank';printLink.rel='noopener';printLink.className='button button-secondary';printLink.textContent='Print receipt';receipt.append(printLink);showMessage('Sale completed successfully. Stock ledger updated.',false);input.focus()}catch(error){showMessage(error.message,true)}finally{checkoutButton.disabled=false}
 			});
 			input.focus();
 		})();
