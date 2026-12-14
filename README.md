@@ -58,7 +58,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 
 ### Phase 4 — Purchasing and suppliers
 - [x] Supplier records and contact details: add/edit supplier name, contact person, phone, email, PAN/VAT reference, address, notes and active/archive status; purchase-manager permission and audit events are enforced and covered by real WordPress integration tests.
-- [~] Purchase orders and purchase order items: create numbered draft orders for active suppliers, validate WooCommerce products/variations and quantities/costs, calculate line totals and subtotal, atomically save header/items, audit creation and mark drafts as ordered. Purchase orders do not change stock; goods receiving is a separate pending workflow.
+- [x] Purchase orders and purchase order items: create numbered draft orders for active suppliers, validate WooCommerce products/variations and quantities/costs, calculate line totals and subtotal, atomically save header/items, audit creation and mark drafts as ordered. Real WordPress/WooCommerce integration tests verify order creation, item totals, invalid quantity rejection, archived-supplier rejection, draft-to-ordered transition, repeat-transition rejection and that creating/ordering a PO does not change stock. Goods receiving remains a separate pending workflow.
 - [ ] Goods receiving with partial/full receipt support.
 - [ ] Update inventory through auditable receiving transactions.
 - [ ] Supplier invoices, payments and outstanding balances.
