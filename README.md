@@ -70,7 +70,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] POS checkout creates WooCommerce orders, recalculates WooCommerce tax totals, records cash/card/bank/other payment method and cash change, and atomically deducts stock from the shared ledger with a unique sale key; insufficient cash and overselling are rejected (real WordPress/WooCommerce integration and PHP 7.4/8.1/8.2/8.3/8.4 checks passed in workflow #252).
 - [x] POS fixed/percentage discounts and split tender recording are implemented with manager-only discount permission, proportional pre-tax allocation, exact tender-total reconciliation, and cash-change handling (WordPress/WooCommerce integration and PHP 7.4/8.1/8.2/8.3/8.4 checks passed in workflow #261). External payment gateway processing remains pending.
 - [x] POS receipt page renders order items, discount, tax, totals, payment tenders, cash/change and store details, with a nonce-protected link and 80mm thermal-print CSS (real WordPress/WooCommerce integration and PHP 7.4/8.1/8.2/8.3/8.4 checks passed in workflow #270). This is a sales receipt, not an IRD/CBMS tax invoice.
-- [ ] Park/resume sale and cashier register sessions.
+- [~] Schema v10 adds cashier register sessions (opening float, expected/count cash, variance and open/close audit) and session-scoped parked carts with one-time resume; cashier UI and integration tests are implemented, CI verification pending.
 - [ ] Returns, exchanges, refunds and credit notes.
 - [ ] Cash drawer opening/closing and shift reconciliation.
 
@@ -174,6 +174,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 5 — Point of Sale (cashier screen, barcode/SKU lookup and checkout verified in workflows #248 and #252). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
+- Current phase: Phase 5 — Point of Sale (cashier screen, checkout, discounts/split tender and printable sales receipt verified in workflows #248, #252, #261 and #270; register/parked-sale verification in progress). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
