@@ -35,6 +35,7 @@ require_once GSHOPING_DIR . 'includes/class-gshoping-supplier-finance.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-purchase-returns.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-pos.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-pos-returns.php';
+require_once GSHOPING_DIR . 'includes/class-gshoping-storefront.php';
 
 /**
  * Activation: install schema and capabilities.
@@ -89,5 +90,6 @@ function gshoping_init_woocommerce() {
 	Gshoping_WooCommerce::init();
 	Gshoping_Order_Returns::init();
 	Gshoping_Catalogue::init();
+	Gshoping_Storefront::init();
 }
 add_action( 'plugins_loaded', 'gshoping_init_woocommerce', 20 );
