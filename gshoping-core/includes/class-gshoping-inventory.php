@@ -290,6 +290,60 @@ final class Gshoping_Inventory {
 	}
 
 	/**
+	 * Calculate inventory valuation from ledger quantities and private cost prices.
+	 *
+	 * @param int $limit Maximum rows to inspect, capped at 1000.
+	 * @return array Items and total valuation. Rows without a cost price are excluded.
+	 */
+	public static function get_stock_valuation( $limit = 500 ) {
+		global $wpdb;
+
+		$table = $wpdb->prefix . 'gshoping_stock_balances';
+		$limit = min( 1000, max( 1, absint( $limit ) ) );
+		$rows  = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT branch_id, product_id, variation_id, quantity
+				FROM %i
+				ORDER BY product_id ASC, variation_id ASC
+				LIMIT %d',
+				$table,
+				$limit
+			)
+		);
+
+		$items = array();
+		$total = 0.0;
+		foreach ( $rows as $row ) {
+			$stock_product_id = $row->variation_id ? (int) $row->variation_id : (int) $row->product_id;
+			$product          = wc_get_product( $stock_product_id );
+			if ( ! $product ) {
+				continue;
+			}
+
+			$cost_price = $product->get_meta( '_gshoping_cost_price', true );
+			if ( '' === $cost_price && $row->variation_id ) {
+				$parent     = wc_get_product( (int) $row->product_id );
+				$cost_price = $parent ? $parent->get_meta( '_gshoping_cost_price', true ) : '';
+			}
+			if ( '' === $cost_price || ! is_numeric( $cost_price ) || (float) $cost_price < 0 ) {
+				continue;
+			}
+
+			$row->product_name = $product->get_name();
+			$row->unit         = $product->get_meta( '_gshoping_unit', true );
+			$row->cost_price   = (float) $cost_price;
+			$row->stock_value  = (float) $row->quantity * (float) $cost_price;
+			$items[]           = $row;
+			$total            += $row->stock_value;
+		}
+
+		return array(
+			'items' => $items,
+			'total' => $total,
+		);
+	}
+
+	/**
 	 * Get products whose ledger balance is at or below their WooCommerce low-stock threshold.
 	 *
 	 * @param int $limit Maximum rows to inspect, capped at 1000.
