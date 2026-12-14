@@ -25,7 +25,7 @@ Core WordPress plugin for the Gshoping Nepal Retail Management System.
 - Product inventory barcode field with duplicate-code lookup.
 - Append-only inventory movement ledger with per-branch/product/variation balances.
 - Transactional stock movement API with InnoDB row locking, rollback on insufficient stock, movement history and audit records.
-- Inventory admin page for authorized staff to record opening stock, receipts, returns, adjustments, damage, expiry and transfers, review recent ledger movements, and see low-stock items using WooCommerce product/global thresholds.
+- Inventory admin page for authorized staff to record opening stock, receipts, returns, adjustments, damage, expiry and transfers, review recent ledger movements, see low-stock items using WooCommerce product/global thresholds, and view cost-based stock valuation restricted to accounting/manager capabilities.
 - Opening/adjustment reason validation and cashier POS permission for sale movements.
 
 ## Inventory API (internal integration)
@@ -34,6 +34,6 @@ Use `Gshoping_Inventory::record_movement()` for stock changes; do not write dire
 The API returns a movement ID on success or `WP_Error` on failure. Use `Gshoping_Inventory::get_stock_balance()` and `Gshoping_Inventory::get_movement_history()` to read the ledger state. The API does not yet synchronize WooCommerce `_stock` or automatically process online orders; those integrations are still pending.
 
 ## Not implemented yet
-POS screens and transaction orchestration, WooCommerce stock synchronization, online-order reservations, purchasing workflows, accounting postings, tax invoices, payment processing, multi-branch transfer workflows and production deployment. Automatic low-stock notifications, stock valuation, concurrent load testing, browser-based inventory administration acceptance, branch management and POS/online-order stock integration are still pending.
+POS screens and transaction orchestration, WooCommerce stock synchronization, online-order reservations, purchasing workflows, accounting postings, tax invoices, payment processing, multi-branch transfer workflows and production deployment. Automatic low-stock notifications, concurrent load testing, browser-based inventory administration acceptance, branch management and POS/online-order stock integration are still pending.
 
 **Do not use this development build for real business transactions.**
