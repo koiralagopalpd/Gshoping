@@ -18,7 +18,7 @@ final class Gshoping_Order_Returns {
 		if ( ! class_exists( 'WooCommerce' ) ) {
 			return;
 		}
-		add_action( 'woocommerce_order_refunded', array( __CLASS__, 'handle_refund' ), 20, 3 );
+		add_action( 'woocommerce_order_refunded', array( __CLASS__, 'handle_refund' ), 20, 2 );
 		add_action( 'woocommerce_order_status_cancelled', array( __CLASS__, 'handle_cancel' ), 20, 1 );
 	}
 
@@ -27,10 +27,8 @@ final class Gshoping_Order_Returns {
 	 *
 	 * @param int   $order_id Parent order.
 	 * @param int   $refund_id Refund record.
-	 * @param float $amount Refund amount.
-	 */
-	public static function handle_refund( $order_id, $refund_id, $amount ) {
-		unset( $amount );
+		 */
+	public static function handle_refund( $order_id, $refund_id ) {
 		$order  = wc_get_order( absint( $order_id ) );
 		$refund = wc_get_order( absint( $refund_id ) );
 		if ( ! $order instanceof WC_Order || ! $refund instanceof WC_Order_Refund || (int) $refund->get_parent_id() !== $order->get_id() ) {
