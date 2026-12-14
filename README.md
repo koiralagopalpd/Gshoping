@@ -71,7 +71,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] POS fixed/percentage discounts and split tender recording are implemented with manager-only discount permission, proportional pre-tax allocation, exact tender-total reconciliation, and cash-change handling (WordPress/WooCommerce integration and PHP 7.4/8.1/8.2/8.3/8.4 checks passed in workflow #261). External payment gateway processing remains pending.
 - [x] POS receipt page renders order items, discount, tax, totals, payment tenders, cash/change and store details, with a nonce-protected link and 80mm thermal-print CSS (real WordPress/WooCommerce integration and PHP 7.4/8.1/8.2/8.3/8.4 checks passed in workflow #270). This is a sales receipt, not an IRD/CBMS tax invoice.
 - [x] Schema v10 adds cashier register sessions (opening float, expected/count cash, variance and open/close audit) and session-scoped parked carts with one-time resume. Checkout requires an open register; unresolved parked carts block register close. Real WordPress/WooCommerce integration (including v9→v10 additive migration, park/resume replay protection, cash reconciliation) and PHP 7.4/8.1/8.2/8.3/8.4 checks all passed in workflow #290.
-- [ ] Returns, exchanges, refunds and credit notes.
+- [~] POS customer returns and numbered credit notes are implemented with order-line quantity limits, replay protection and transactional stock restoration; integration verification is pending. Cash payout is a manual cashier action, store credit is a record only, and no card/bank gateway refund is performed.
 - [ ] Cash drawer opening/closing and shift reconciliation.
 
 ### Phase 6 — Online shopping storefront
@@ -174,6 +174,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 5 — Point of Sale (cashier screen, checkout, discounts/split tender, printable sales receipt, register sessions and parked-sale recovery verified in workflows #248, #252, #261, #270 and #290). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
+- Current phase: Phase 5 — Point of Sale (cashier screen, checkout, discounts/split tender, printable sales receipt, register sessions and parked-sale recovery verified in workflows #248, #252, #261, #270 and #290; POS returns/credit notes are awaiting CI verification). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
