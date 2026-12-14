@@ -15,7 +15,7 @@ final class Gshoping_POS {
 	 * Register POS administration and AJAX endpoints.
 	 */
 	public static function init() {
-		add_submenu_page( 'gshoping', __( 'Point of Sale', 'gshoping' ), __( 'Point of Sale', 'gshoping' ), 'gshoping_use_pos', 'gshoping-pos', array( __CLASS__, 'render_page' ) );
+		add_menu_page( __( 'Point of Sale', 'gshoping' ), __( 'Point of Sale', 'gshoping' ), 'gshoping_use_pos', 'gshoping-pos', array( __CLASS__, 'render_page' ), 'dashicons-cart', 58 );
 		add_action( 'wp_ajax_gshoping_pos_lookup', array( __CLASS__, 'ajax_lookup' ) );
 	}
 
@@ -95,7 +95,7 @@ final class Gshoping_POS {
 			wp_send_json_error( array( 'message' => __( 'You are not allowed to use the POS.', 'gshoping' ) ), 403 );
 		}
 
-		$code = isset( $_POST['code'] ) ? wp_unslash( $_POST['code'] ) : '';
+		$code = isset( $_POST['code'] ) ? sanitize_text_field( wp_unslash( $_POST['code'] ) ) : '';
 		$result = self::find_product( $code );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ), 404 );
