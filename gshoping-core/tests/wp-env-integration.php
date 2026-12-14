@@ -986,6 +986,13 @@ gshoping_integration_assert( $pos_order && 'cash' === $pos_order->get_meta( '_gs
 gshoping_integration_assert( $pos_order && 'yes' === $pos_order->get_meta( '_gshoping_pos_stock_recorded', true ), 'POS order prevents duplicate stock-ledger deduction' );
 gshoping_integration_assert( abs( ( $pos_stock_before_checkout - 0.50 ) - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ) < 0.00001, 'POS checkout deducts shared stock exactly once' );
 gshoping_integration_assert( abs( (float) $pos_checkout['change'] - ( 1000.00 - (float) $pos_checkout['total'] ) ) < 0.00001, 'POS cash checkout calculates change from the final total' );
+gshoping_integration_assert( false !== strpos( $pos_checkout['receipt_url'], 'gshoping_pos_print_receipt' ), 'POS checkout returns a nonce-protected printable receipt URL' );
+$pos_receipt_html = Gshoping_POS::get_receipt_html( $pos_order );
+gshoping_integration_assert( false !== strpos( $pos_receipt_html, 'SALES RECEIPT' ), 'POS receipt contains a clear sales receipt heading' );
+gshoping_integration_assert( false !== strpos( $pos_receipt_html, esc_html( $product->get_name() ) ), 'POS receipt lists the purchased product' );
+gshoping_integration_assert( false !== strpos( $pos_receipt_html, 'Not an IRD/CBMS tax invoice' ), 'POS receipt does not falsely claim IRD tax-invoice status' );
+gshoping_integration_assert( false !== strpos( $pos_receipt_html, 'window.print()' ) && false !== strpos( $pos_receipt_html, '80mm' ), 'POS receipt supports browser printing on 80mm thermal paper' );
+gshoping_integration_assert( false !== strpos( $pos_receipt_html, 'Cash received' ) && false !== strpos( $pos_receipt_html, 'Change' ), 'POS cash receipt includes received cash and change' );
 // Verify manager-authorized fixed discounts are stored as a non-taxable order fee.
 $pos_discount_sale = Gshoping_POS::checkout(
 	array(
