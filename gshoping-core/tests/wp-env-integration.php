@@ -318,6 +318,7 @@ gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $mai
 Gshoping_WooCommerce::order_status_changed( $online_order->get_id(), 'processing', 'completed', $online_order );
 gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $order_product_id ), 'Processing-to-completed transition does not deduct online order stock twice' );
 // Refunds restore only quantities sold and are idempotent per refund.
+wp_set_current_user( 1 );
 $return_product = new WC_Product_Simple();
 $return_product->set_name( 'Gshoping Refund Return Sample' );
 $return_product->set_regular_price( '10' );
