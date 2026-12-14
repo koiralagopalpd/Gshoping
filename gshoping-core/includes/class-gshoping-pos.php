@@ -92,17 +92,20 @@ final class Gshoping_POS {
 	 *
 	 * @param array  $items Cart lines.
 	 * @param string $payment_method Payment type.
-	 * @param string $cash_received Cash received for cash sales.
+	 * @param string $cash_received Cash physically received for cash tender.
+	 * @param string $discount_type none, fixed or percent.
+	 * @param string $discount_value Discount amount or percentage.
+	 * @param array  $split_payments Optional tender rows with method and amount.
 	 * @return array|WP_Error
 	 */
-	public static function checkout( $items, $payment_method, $cash_received = '' ) {
+	public static function checkout( $items, $payment_method, $cash_received = '', $discount_type = 'none', $discount_value = '', $split_payments = array() ) {
 		global $wpdb;
 
 		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
 			return new WP_Error( 'gshoping_pos_forbidden', __( 'You are not allowed to complete POS sales.', 'gshoping' ) );
 		}
 		$payment_method = sanitize_key( $payment_method );
-		if ( ! in_array( $payment_method, array( 'cash', 'card', 'bank_transfer', 'other' ), true ) ) {
+		if ( ! in_array( $payment_method, array( 'cash', 'card', 'bank_transfer', 'other', 'split' ), true ) ) {
 			return new WP_Error( 'gshoping_pos_invalid_payment', __( 'Select a valid payment method.', 'gshoping' ) );
 		}
 		if ( ! is_array( $items ) || empty( $items ) || count( $items ) > 100 ) {
@@ -162,6 +165,34 @@ final class Gshoping_POS {
 
 		$order->calculate_taxes();
 		$order->calculate_totals( false );
+
+		$discount_type  = sanitize_key( $discount_type );
+		$discount_value = '' === $discount_value ? 0 : wc_format_decimal( $discount_value, 2 );
+		if ( ! in_array( $discount_type, array( 'none', 'fixed', 'percent' ), true ) || ! is_numeric( $discount_value ) || (float) $discount_value < 0 || ( 'percent' === $discount_type && (float) $discount_value > 100 ) ) {
+			$order->delete( true );
+			return new WP_Error( 'gshoping_pos_invalid_discount', __( 'Enter a valid discount type and value.', 'gshoping' ) );
+		}
+		$discount_amount = 0.0;
+		if ( 'none' !== $discount_type && (float) $discount_value > 0 ) {
+			if ( ! current_user_can( 'manage_woocommerce' ) ) {
+				$order->delete( true );
+				return new WP_Error( 'gshoping_pos_discount_forbidden', __( 'Only a shop manager can apply a manual discount.', 'gshoping' ) );
+			}
+			$discount_base   = (float) $order->get_subtotal();
+			$discount_amount = 'percent' === $discount_type ? $discount_base * (float) $discount_value / 100 : (float) $discount_value;
+			if ( $discount_amount <= 0 || $discount_amount > $discount_base ) {
+				$order->delete( true );
+				return new WP_Error( 'gshoping_pos_discount_too_large', __( 'Discount cannot exceed the items subtotal.', 'gshoping' ) );
+			}
+			$discount_fee = new WC_Order_Item_Fee();
+			$discount_fee->set_name( __( 'POS discount', 'gshoping' ) );
+			$discount_fee->set_amount( -$discount_amount );
+			$discount_fee->set_total( -$discount_amount );
+			$discount_fee->set_tax_status( 'none' );
+			$order->add_item( $discount_fee );
+			$order->calculate_taxes();
+			$order->calculate_totals( false );
+		}
 		$total         = (float) $order->get_total();
 		$cash_received = '' === $cash_received ? 0 : wc_format_decimal( $cash_received, 2 );
 		if ( ! is_numeric( $cash_received ) || (float) $cash_received < 0 ) {
@@ -170,26 +201,61 @@ final class Gshoping_POS {
 		}
 		$cash_received = (float) $cash_received;
 		$change        = 0.0;
-		if ( 'cash' === $payment_method ) {
-			if ( $cash_received + 0.00001 < $total ) {
-				$order->delete( true );
-				return new WP_Error( 'gshoping_pos_cash_short', __( 'Cash received is less than the sale total.', 'gshoping' ) );
-			}
-			$change = $cash_received - $total;
-		} elseif ( $cash_received > 0 ) {
-			$order->delete( true );
-			return new WP_Error( 'gshoping_pos_cash_not_allowed', __( 'Cash received is only used for cash payments.', 'gshoping' ) );
-		}
-
 		$method_titles = array(
 			'cash'          => __( 'Cash', 'gshoping' ),
 			'card'          => __( 'Card', 'gshoping' ),
 			'bank_transfer' => __( 'Bank transfer', 'gshoping' ),
 			'other'         => __( 'Other', 'gshoping' ),
 		);
+		if ( 'split' === $payment_method ) {
+			if ( ! is_array( $split_payments ) || count( $split_payments ) < 2 || count( $split_payments ) > 4 ) {
+				$order->delete( true );
+				return new WP_Error( 'gshoping_pos_invalid_split', __( 'Split payment needs between two and four tender lines.', 'gshoping' ) );
+			}
+			$normalized_tenders = array();
+			$tender_total       = 0.0;
+			$cash_due           = 0.0;
+			foreach ( $split_payments as $tender ) {
+				$method = isset( $tender['method'] ) ? sanitize_key( $tender['method'] ) : '';
+				$amount = isset( $tender['amount'] ) ? wc_format_decimal( $tender['amount'], 2 ) : '';
+				if ( ! isset( $method_titles[ $method ] ) || ! is_numeric( $amount ) || (float) $amount <= 0 ) {
+					$order->delete( true );
+					return new WP_Error( 'gshoping_pos_invalid_split_line', __( 'Each split payment needs a valid method and positive amount.', 'gshoping' ) );
+				}
+				$tender_total += (float) $amount;
+				if ( 'cash' === $method ) {
+					$cash_due += (float) $amount;
+				}
+				$normalized_tenders[] = array( 'method' => $method, 'amount' => wc_format_decimal( $amount, 2 ) );
+			}
+			if ( abs( $tender_total - $total ) > 0.009 ) {
+				$order->delete( true );
+				return new WP_Error( 'gshoping_pos_split_mismatch', __( 'Split payment amounts must equal the final sale total.', 'gshoping' ) );
+			}
+			if ( $cash_received + 0.00001 < $cash_due || ( $cash_due <= 0 && $cash_received > 0 ) ) {
+				$order->delete( true );
+				return new WP_Error( 'gshoping_pos_split_cash', __( 'Cash received must cover the cash portion only.', 'gshoping' ) );
+			}
+			$change = $cash_received - $cash_due;
+		} else {
+			$normalized_tenders = array( array( 'method' => $payment_method, 'amount' => wc_format_decimal( $total, 2 ) ) );
+			if ( 'cash' === $payment_method ) {
+				if ( $cash_received + 0.00001 < $total ) {
+					$order->delete( true );
+					return new WP_Error( 'gshoping_pos_cash_short', __( 'Cash received is less than the sale total.', 'gshoping' ) );
+				}
+				$change = $cash_received - $total;
+			} elseif ( $cash_received > 0 ) {
+				$order->delete( true );
+				return new WP_Error( 'gshoping_pos_cash_not_allowed', __( 'Cash received is only used for cash payments.', 'gshoping' ) );
+			}
+		}
 		$order->set_payment_method( 'gshoping_pos' );
-		$order->set_payment_method_title( 'POS - ' . $method_titles[ $payment_method ] );
+		$order->set_payment_method_title( 'POS - ' . ( 'split' === $payment_method ? __( 'Split payment', 'gshoping' ) : $method_titles[ $payment_method ] ) );
 		$order->update_meta_data( '_gshoping_pos_payment_method', $payment_method );
+		$order->update_meta_data( '_gshoping_pos_tenders', $normalized_tenders );
+		$order->update_meta_data( '_gshoping_pos_discount_type', $discount_type );
+		$order->update_meta_data( '_gshoping_pos_discount_amount', wc_format_decimal( $discount_amount, 2 ) );
 		$order->update_meta_data( '_gshoping_pos_cash_received', wc_format_decimal( $cash_received, 2 ) );
 		$order->update_meta_data( '_gshoping_pos_change', wc_format_decimal( $change, 2 ) );
 		$order->update_meta_data( '_gshoping_pos_stock_recorded', 'yes' );
@@ -241,6 +307,8 @@ final class Gshoping_POS {
 			'change'         => wc_format_decimal( $change, 2 ),
 			'currency'       => get_woocommerce_currency(),
 			'payment_method' => $payment_method,
+			'discount'       => wc_format_decimal( $discount_amount, 2 ),
+			'tenders'        => $normalized_tenders,
 		);
 	}
 
@@ -256,7 +324,11 @@ final class Gshoping_POS {
 		$items          = json_decode( $raw_items, true );
 		$payment_method = isset( $_POST['payment_method'] ) ? sanitize_key( wp_unslash( $_POST['payment_method'] ) ) : '';
 		$cash_received  = isset( $_POST['cash_received'] ) ? wc_format_decimal( sanitize_text_field( wp_unslash( $_POST['cash_received'] ) ), 2 ) : '';
-		$result         = self::checkout( $items, $payment_method, $cash_received );
+		$discount_type  = isset( $_POST['discount_type'] ) ? sanitize_key( wp_unslash( $_POST['discount_type'] ) ) : 'none';
+		$discount_value = isset( $_POST['discount_value'] ) ? wc_format_decimal( sanitize_text_field( wp_unslash( $_POST['discount_value'] ) ), 2 ) : '';
+		$split_raw      = isset( $_POST['split_payments'] ) ? sanitize_text_field( wp_unslash( $_POST['split_payments'] ) ) : '[]';
+		$split_payments = json_decode( $split_raw, true );
+		$result         = self::checkout( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
 		}
@@ -313,7 +385,13 @@ final class Gshoping_POS {
 					<p class="gshoping-pos-total"><strong><?php echo esc_html__( 'Subtotal', 'gshoping' ); ?>:</strong> <span id="gshoping-pos-subtotal">0.00</span></p>
 					<div class="gshoping-pos-payment">
 						<label for="gshoping-pos-payment-method"><?php echo esc_html__( 'Payment method', 'gshoping' ); ?></label>
-						<select id="gshoping-pos-payment-method"><option value="cash"><?php echo esc_html__( 'Cash', 'gshoping' ); ?></option><option value="card"><?php echo esc_html__( 'Card', 'gshoping' ); ?></option><option value="bank_transfer"><?php echo esc_html__( 'Bank transfer', 'gshoping' ); ?></option><option value="other"><?php echo esc_html__( 'Other', 'gshoping' ); ?></option></select>
+						<select id="gshoping-pos-payment-method"><option value="cash"><?php echo esc_html__( 'Cash', 'gshoping' ); ?></option><option value="card"><?php echo esc_html__( 'Card', 'gshoping' ); ?></option><option value="bank_transfer"><?php echo esc_html__( 'Bank transfer', 'gshoping' ); ?></option><option value="other"><?php echo esc_html__( 'Other', 'gshoping' ); ?></option><option value="split"><?php echo esc_html__( 'Split payment', 'gshoping' ); ?></option></select>
+						<label for="gshoping-pos-discount-type"><?php echo esc_html__( 'Discount', 'gshoping' ); ?></label>
+						<div><select id="gshoping-pos-discount-type"><option value="none"><?php echo esc_html__( 'No discount', 'gshoping' ); ?></option><option value="fixed"><?php echo esc_html__( 'Fixed amount', 'gshoping' ); ?></option><option value="percent"><?php echo esc_html__( 'Percentage', 'gshoping' ); ?></option></select><input id="gshoping-pos-discount-value" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></div>
+						<label for="gshoping-pos-split-one"><?php echo esc_html__( 'Split tender 1', 'gshoping' ); ?></label>
+						<div><select id="gshoping-pos-split-method-one"><option value="cash">Cash</option><option value="card">Card</option><option value="bank_transfer">Bank transfer</option><option value="other">Other</option></select><input id="gshoping-pos-split-one" type="number" min="0" step="0.01" placeholder="Amount"></div>
+						<label for="gshoping-pos-split-two"><?php echo esc_html__( 'Split tender 2', 'gshoping' ); ?></label>
+						<div><select id="gshoping-pos-split-method-two"><option value="card">Card</option><option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option><option value="other">Other</option></select><input id="gshoping-pos-split-two" type="number" min="0" step="0.01" placeholder="Amount"></div>
 						<label for="gshoping-pos-cash-received"><?php echo esc_html__( 'Cash received (cash only)', 'gshoping' ); ?></label>
 						<input id="gshoping-pos-cash-received" type="number" min="0" step="0.01" inputmode="decimal">
 						<button type="button" class="button button-primary button-hero" id="gshoping-pos-checkout"><?php echo esc_html__( 'Complete sale', 'gshoping' ); ?></button>
@@ -351,6 +429,12 @@ final class Gshoping_POS {
 			const checkoutButton=document.getElementById('gshoping-pos-checkout');
 			const paymentMethod=document.getElementById('gshoping-pos-payment-method');
 			const cashReceived=document.getElementById('gshoping-pos-cash-received');
+			const discountType=document.getElementById('gshoping-pos-discount-type');
+			const discountValue=document.getElementById('gshoping-pos-discount-value');
+			const splitOne=document.getElementById('gshoping-pos-split-one');
+			const splitTwo=document.getElementById('gshoping-pos-split-two');
+			const splitMethodOne=document.getElementById('gshoping-pos-split-method-one');
+			const splitMethodTwo=document.getElementById('gshoping-pos-split-method-two');
 			const receipt=document.getElementById('gshoping-pos-receipt');
 			const resultBox=document.getElementById('gshoping-pos-result');
 			const message=document.getElementById('gshoping-pos-message');
@@ -402,13 +486,14 @@ final class Gshoping_POS {
 			}
 			findButton.addEventListener('click',lookup);
 			input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();lookup()}});
-			paymentMethod.addEventListener('change',()=>{cashReceived.disabled=paymentMethod.value!=='cash';if(paymentMethod.value!=='cash')cashReceived.value=''});
+			paymentMethod.addEventListener('change',()=>{cashReceived.disabled=paymentMethod.value!=='cash'&&paymentMethod.value!=='split';if(paymentMethod.value!=='cash'&&paymentMethod.value!=='split')cashReceived.value='';splitOne.disabled=paymentMethod.value!=='split';splitTwo.disabled=paymentMethod.value!=='split'});
 			checkoutButton.addEventListener('click',async()=>{
 				if(!cart.size){showMessage('Add at least one product before checkout.',true);return}
 				checkoutButton.disabled=true;showMessage('Completing sale…',false);receipt.textContent='';
 				const items=Array.from(cart.values()).map(item=>({product_id:item.product_id,variation_id:item.variation_id,quantity:item.qty}));
-				const body=new URLSearchParams({action:'gshoping_pos_checkout',nonce:nonce,items:JSON.stringify(items),payment_method:paymentMethod.value,cash_received:cashReceived.value});
-				try{const response=await fetch(ajaxUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Checkout failed.');const sale=payload.data;cart.clear();renderCart();resultBox.hidden=true;cashReceived.value='';receipt.textContent='Sale #'+sale.order_number+' · Total: '+sale.total+' '+sale.currency+' · Tax: '+sale.tax+' · Change: '+sale.change+' · Payment: '+sale.payment_method;showMessage('Sale completed successfully. Stock ledger updated.',false);input.focus()}catch(error){showMessage(error.message,true)}finally{checkoutButton.disabled=false}
+				const splitPayments=paymentMethod.value==='split'?[{method:splitMethodOne.value,amount:splitOne.value},{method:splitMethodTwo.value,amount:splitTwo.value}]:[];
+				const body=new URLSearchParams({action:'gshoping_pos_checkout',nonce:nonce,items:JSON.stringify(items),payment_method:paymentMethod.value,cash_received:cashReceived.value,discount_type:discountType.value,discount_value:discountValue.value,split_payments:JSON.stringify(splitPayments)});
+				try{const response=await fetch(ajaxUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Checkout failed.');const sale=payload.data;cart.clear();renderCart();resultBox.hidden=true;cashReceived.value='';receipt.textContent='Sale #'+sale.order_number+' · Total: '+sale.total+' '+sale.currency+' · Tax: '+sale.tax+' · Change: '+sale.change+' · Discount: '+sale.discount+' · Payment: '+sale.payment_method;showMessage('Sale completed successfully. Stock ledger updated.',false);input.focus()}catch(error){showMessage(error.message,true)}finally{checkoutButton.disabled=false}
 			});
 			input.focus();
 		})();
