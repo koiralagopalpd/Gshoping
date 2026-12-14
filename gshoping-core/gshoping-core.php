@@ -27,6 +27,7 @@ require_once GSHOPING_DIR . 'includes/class-gshoping-admin.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-woocommerce.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-catalogue.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-inventory.php';
+require_once GSHOPING_DIR . 'includes/class-gshoping-order-returns.php';
 
 /**
  * Activation: install schema and capabilities.
@@ -71,6 +72,7 @@ add_action( 'plugins_loaded', 'gshoping_init_admin' );
  */
 function gshoping_init_woocommerce() {
 	Gshoping_WooCommerce::init();
+	Gshoping_Order_Returns::init();
 	Gshoping_Catalogue::init();
 }
 add_action( 'plugins_loaded', 'gshoping_init_woocommerce', 20 );
