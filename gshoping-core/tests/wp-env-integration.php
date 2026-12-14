@@ -133,6 +133,17 @@ $product->set_regular_price( '125.00' );
 $product_id = $product->save();
 gshoping_integration_assert( $product_id > 0, 'WooCommerce product can be created' );
 
+gshoping_integration_assert( shortcode_exists( 'gshoping_storefront' ), 'Public WooCommerce storefront shortcode is registered' );
+$storefront_html = do_shortcode( '[gshoping_storefront products="4"]' );
+gshoping_integration_assert(
+	false !== strpos( $storefront_html, 'Gshoping Integration Sample' ) && false !== strpos( $storefront_html, 'gshoping-storefront__grid' ),
+	'Storefront homepage renders published WooCommerce products in a product grid'
+);
+gshoping_integration_assert(
+	false !== strpos( $storefront_html, 'gshoping-storefront-search' ) && false !== strpos( $storefront_html, 'Product categories' ),
+	'Storefront homepage includes product search and category navigation'
+);
+
 $_POST = array(
 	'_gshoping_barcode'      => 'INT-TEST-1001',
 	'_gshoping_unit'         => 'kg',
