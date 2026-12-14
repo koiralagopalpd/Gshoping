@@ -251,7 +251,14 @@ final class Gshoping_Inventory {
 		if ( ! $branch_id || ! is_array( $items ) || empty( $items ) || '' === $idempotency_key || strlen( $idempotency_key ) > 191 ) {
 			return new WP_Error( 'gshoping_invalid_sale_batch', __( 'A store, sale items and a valid unique sale key are required.', 'gshoping' ) );
 		}
-		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
+		$woocommerce_order = false;
+		$trusted_order_sale = false;
+		if ( 'wc_order' === $reference_type && $reference_id > 0 ) {
+			$woocommerce_order = wc_get_order( $reference_id );
+			$trusted_order_sale = $woocommerce_order instanceof WC_Order
+				&& in_array( $woocommerce_order->get_status(), array( 'processing', 'completed' ), true );
+		}
+		if ( ! current_user_can( 'gshoping_use_pos' ) && ! $trusted_order_sale ) {
 			return new WP_Error( 'gshoping_forbidden_movement', __( 'You are not allowed to record this sale.', 'gshoping' ) );
 		}
 
@@ -287,6 +294,34 @@ final class Gshoping_Inventory {
 			);
 		}
 		ksort( $normalized, SORT_STRING );
+
+		if ( $trusted_order_sale ) {
+			$order_lines = array();
+			foreach ( $woocommerce_order->get_items( 'line_item' ) as $order_item ) {
+				$order_product_id   = (int) $order_item->get_product_id();
+				$order_variation_id = (int) $order_item->get_variation_id();
+				$order_quantity     = wc_format_decimal( $order_item->get_quantity(), 6 );
+				$order_line_key     = $order_product_id . ':' . $order_variation_id;
+				if ( ! $order_product_id || ! is_numeric( $order_quantity ) || (float) $order_quantity <= 0 ) {
+					return new WP_Error( 'gshoping_invalid_order_items', __( 'The WooCommerce order contains an invalid stock line.', 'gshoping' ) );
+				}
+				if ( ! isset( $order_lines[ $order_line_key ] ) ) {
+					$order_lines[ $order_line_key ] = array(
+						'product_id'   => $order_product_id,
+						'variation_id' => $order_variation_id,
+						'quantity'     => '0',
+					);
+				}
+				$order_lines[ $order_line_key ]['quantity'] = wc_format_decimal(
+					(float) $order_lines[ $order_line_key ]['quantity'] + (float) $order_quantity,
+					6
+				);
+			}
+			ksort( $order_lines, SORT_STRING );
+			if ( empty( $order_lines ) || $normalized !== $order_lines || 'wc-order-' . $reference_id !== $idempotency_key ) {
+				return new WP_Error( 'gshoping_order_sale_mismatch', __( 'The sale lines or idempotency key do not match the WooCommerce order.', 'gshoping' ) );
+			}
+		}
 
 		$branch_table   = $wpdb->prefix . 'gshoping_branches';
 		$balance_table  = $wpdb->prefix . 'gshoping_stock_balances';
