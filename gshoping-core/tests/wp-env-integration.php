@@ -135,6 +135,10 @@ gshoping_integration_assert( is_int( $sale_movement_id ) && $sale_movement_id > 
 gshoping_integration_assert( 6.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Sale movement atomically reduces the stock balance' );
 
 // Atomic multi-line sale: every line commits together, and a stable key prevents replay.
+$second_batch_product = new WC_Product_Simple();
+$second_batch_product->set_name( 'Gshoping Atomic Rollback Sample' );
+$second_batch_product->set_status( 'publish' );
+$second_batch_product_id = $second_batch_product->save();
 $batch_result = Gshoping_Inventory::record_sale_batch(
 	$main_branch_id,
 	array(
@@ -155,7 +159,7 @@ $batch_insufficient = Gshoping_Inventory::record_sale_batch(
 	$main_branch_id,
 	array(
 		array( 'product_id' => $product_id, 'quantity' => '1' ),
-		array( 'product_id' => $variable_product_id, 'quantity' => '999' ),
+		array( 'product_id' => $second_batch_product_id, 'quantity' => '999' ),
 	),
 	'integration-pos-batch-002',
 	'pos_sale',
@@ -510,6 +514,7 @@ update_option( 'WPLANG', 'ne_NP' );
 $nepali = Gshoping_Catalogue::translate_nepali_catalogue_labels( 'बारकोड', 'Barcode', 'gshoping' );
 gshoping_integration_assert( 'बारकोड' === $nepali, 'Nepali catalogue translation function returns Nepali label' );
 
+wp_delete_post( $second_batch_product_id, true );
 wp_delete_post( $product_id, true );
 wp_delete_post( $duplicate_id, true );
 wp_delete_post( $imported->get_id(), true );
