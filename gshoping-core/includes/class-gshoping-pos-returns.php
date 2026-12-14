@@ -217,8 +217,18 @@ final class Gshoping_POS_Returns {
 			return new WP_Error( 'gshoping_pos_return_commit_failed', __( 'Could not commit the return.', 'gshoping' ) );
 		}
 		$order->add_order_note( sprintf( 'Gshoping POS return %s recorded for %s. %s refund amount: %s. Money must be paid manually if cash was selected; store credit is a credit note, not a cash payment.', $credit_note, $order->get_order_number(), $refund_method, wc_format_decimal( $total, 2 ) ) );
-		Gshoping_Audit::record( 'pos_return_recorded', 'pos_return', $return_id, array( 'order_id' => $order->get_id(), 'amount' => wc_format_decimal( $total, 2 ), 'method' => $refund_method, 'movement_ids' => $movement_ids ) );
-		return array( 'return_id' => $return_id, 'credit_note_number' => $credit_note, 'amount' => wc_format_decimal( $total, 2 ), 'refund_method' => $refund_method );
+		Gshoping_Audit::record( 'pos_return_recorded', 'pos_return', $return_id, array(
+				'order_id' => $order->get_id(),
+				'amount' => wc_format_decimal( $total, 2 ),
+				'method' => $refund_method,
+				'movement_ids' => $movement_ids,
+			) );
+		return array(
+			'return_id' => $return_id,
+			'credit_note_number' => $credit_note,
+			'amount' => wc_format_decimal( $total, 2 ),
+			'refund_method' => $refund_method,
+		);
 	}
 
 	/**
@@ -233,7 +243,13 @@ final class Gshoping_POS_Returns {
 		$key = isset( $_POST['request_key'] ) ? sanitize_text_field( wp_unslash( $_POST['request_key'] ) ) : '';
 		$result = self::record_return( $order_id, $items, $method, $key );
 		if ( is_wp_error( $result ) ) {
-			wp_send_json_error( array( 'message' => $result->get_error_message(), 'code' => $result->get_error_code() ), 400 );
+			wp_send_json_error(
+				array(
+					'message' => $result->get_error_message(),
+					'code' => $result->get_error_code(),
+				),
+				400
+			);
 		}
 		wp_send_json_success( $result );
 	}
