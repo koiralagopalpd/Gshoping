@@ -117,7 +117,10 @@ final class Gshoping_Admin {
 		$recent_movements = Gshoping_Inventory::get_recent_movements( 50 );
 		$low_stock_items  = Gshoping_Inventory::get_low_stock_items( 500 );
 		$can_view_valuation = current_user_can( 'gshoping_manage_accounting' ) || current_user_can( 'manage_woocommerce' );
-		$stock_valuation   = $can_view_valuation ? Gshoping_Inventory::get_stock_valuation( 500 ) : array( 'items' => array(), 'total' => 0 );
+		$stock_valuation   = $can_view_valuation ? Gshoping_Inventory::get_stock_valuation( 500 ) : array(
+			'items' => array(),
+			'total' => 0,
+		);
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Inventory', 'gshoping' ); ?></h1>
