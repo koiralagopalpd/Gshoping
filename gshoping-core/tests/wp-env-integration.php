@@ -140,7 +140,7 @@ $product->set_stock_quantity( 8 );
 $product->save();
 $product_detail_html = Gshoping_Storefront::render_product_detail( $product_id );
 gshoping_integration_assert(
-	false !== strpos( $product_detail_html, 'Gshoping Integration Sample' ) && false !== strpos( $product_detail_html, 'woocommerce-product-gallery' ),
+	false !== strpos( $product_detail_html, 'Gshoping Integration Sample' ) && false !== strpos( $product_detail_html, 'gshoping-product-detail__gallery' ) && false !== strpos( $product_detail_html, '<img' ),
 	'Product detail page renders the product name and main image gallery'
 );
 gshoping_integration_assert(
