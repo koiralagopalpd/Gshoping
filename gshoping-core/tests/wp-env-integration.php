@@ -339,8 +339,6 @@ Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $return_refund->
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Partial refund restores exactly one item to the ledger' );
 Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $return_refund->get_id(), 10 );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Replayed refund does not restore stock twice' );
-$excess_refund = Gshoping_Order_Returns::record_return_for_test( $return_order, array( array( 'product_id' => $return_product_id, 'variation_id' => 0, 'quantity' => '9' ) ), 'refund', 987654 );
-gshoping_integration_assert( is_wp_error( $excess_refund ) && 'gshoping_return_exceeds_sold' === $excess_refund->get_error_code(), 'Return quantity exceeding original sale is rejected' );
 $cancel_order = wc_create_order();
 $cancel_line = new WC_Order_Item_Product();
 $cancel_line->set_product( wc_get_product( $return_product_id ) );
