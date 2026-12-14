@@ -132,6 +132,26 @@ $opening_movement_id = Gshoping_Inventory::record_movement(
 gshoping_integration_assert( is_int( $opening_movement_id ) && $opening_movement_id > 0, 'Opening stock movement is recorded in the ledger' );
 gshoping_integration_assert( 10.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Opening stock creates the expected branch balance' );
 
+// POS exact barcode and SKU lookup uses the shared WooCommerce catalogue and Main Store ledger.
+gshoping_integration_assert( class_exists( 'Gshoping_POS' ), 'POS cashier and lookup service is loaded' );
+$pos_barcode_result = Gshoping_POS::find_product( 'INT-TEST-1001' );
+gshoping_integration_assert(
+	is_array( $pos_barcode_result ) && (int) $product_id === $pos_barcode_result['product_id'] && 10.0 === $pos_barcode_result['stock'],
+	'POS barcode lookup returns the matching product and current ledger stock'
+);
+$product->set_sku( 'POS-SKU-TEST-1001' );
+$product->save();
+$pos_sku_result = Gshoping_POS::find_product( 'POS-SKU-TEST-1001' );
+gshoping_integration_assert(
+	is_array( $pos_sku_result ) && (int) $product_id === $pos_sku_result['product_id'] && '125.00' === $pos_sku_result['price'],
+	'POS SKU lookup returns product identity and WooCommerce selling price'
+);
+$pos_missing_result = Gshoping_POS::find_product( 'POS-NOT-FOUND-1001' );
+gshoping_integration_assert(
+	is_wp_error( $pos_missing_result ) && 'gshoping_pos_product_missing' === $pos_missing_result->get_error_code(),
+	'POS lookup returns a controlled error for unknown codes'
+);
+
 $sale_movement_id = Gshoping_Inventory::record_movement(
 	array(
 		'branch_id'     => $main_branch_id,
