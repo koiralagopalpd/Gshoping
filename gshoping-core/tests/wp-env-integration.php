@@ -290,6 +290,35 @@ gshoping_integration_assert( ( $ledger_quantity_for_valuation - 8.0 ) === $recon
 $movement_history = Gshoping_Inventory::get_movement_history( $main_branch_id, $product_id );
 gshoping_integration_assert( 5 === count( $movement_history ) && 'sale' === $movement_history[0]->movement_type, 'Stock movement history returns newest ledger entries first' );
 
+// Online order sales must sync to the same ledger without a logged-in cashier.
+$order_product = new WC_Product_Simple();
+$order_product->set_name( 'Gshoping Online Order Sample' );
+$order_product->set_status( 'publish' );
+$order_product_id = $order_product->save();
+$order_opening = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $order_product_id,
+		'movement_type' => 'opening',
+		'quantity'      => '5',
+		'note'          => 'Online order integration opening stock',
+	)
+);
+gshoping_integration_assert( is_int( $order_opening ), 'Online order test product receives opening ledger stock' );
+$online_order = wc_create_order();
+$order_line   = new WC_Order_Item_Product();
+$order_line->set_product( wc_get_product( $order_product_id ) );
+$order_line->set_quantity( 2 );
+$online_order->add_item( $order_line );
+$online_order->set_status( 'processing' );
+$online_order->save();
+wp_set_current_user( 0 );
+Gshoping_WooCommerce::order_status_changed( $online_order->get_id(), 'pending', 'processing', $online_order );
+gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $order_product_id ), 'Paid WooCommerce order deducts stock from the shared ledger' );
+Gshoping_WooCommerce::order_status_changed( $online_order->get_id(), 'processing', 'completed', $online_order );
+gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $order_product_id ), 'Processing-to-completed transition does not deduct online order stock twice' );
+wp_set_current_user( 1 );
+
 
 
 $cashier_user_id = wp_insert_user(
