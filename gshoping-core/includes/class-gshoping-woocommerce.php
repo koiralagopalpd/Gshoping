@@ -79,15 +79,79 @@ final class Gshoping_WooCommerce {
 	 */
 	public static function order_status_changed( $order_id, $old_status, $new_status, $order ) {
 		unset( $order );
+		$order_id = absint( $order_id );
 		Gshoping_Audit::record(
 			'woocommerce_order_status_changed',
 			'order',
-			absint( $order_id ),
+			$order_id,
 			array(
 				'from' => sanitize_key( $old_status ),
 				'to'   => sanitize_key( $new_status ),
 			)
 		);
+
+		if ( ! in_array( sanitize_key( $new_status ), array( 'processing', 'completed' ), true ) ) {
+			return;
+		}
+
+		$wc_order = wc_get_order( $order_id );
+		if ( ! $wc_order instanceof WC_Order ) {
+			return;
+		}
+
+		global $wpdb;
+		$branch_table = $wpdb->prefix . 'gshoping_branches';
+		$branch_id    = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE code = %s AND is_active = 1 LIMIT 1',
+				$branch_table,
+				'MAIN'
+			)
+		);
+		if ( ! $branch_id ) {
+			$wc_order->add_order_note( __( 'Gshoping stock sync was not completed: no active Main Store is configured.', 'gshoping' ) );
+			return;
+		}
+
+		$items = array();
+		foreach ( $wc_order->get_items( 'line_item' ) as $order_item ) {
+			$items[] = array(
+				'product_id'   => (int) $order_item->get_product_id(),
+				'variation_id' => (int) $order_item->get_variation_id(),
+				'quantity'     => $order_item->get_quantity(),
+			);
+		}
+		if ( empty( $items ) ) {
+			return;
+		}
+
+		$result = Gshoping_Inventory::record_sale_batch(
+			$branch_id,
+			$items,
+			'wc-order-' . $order_id,
+			'wc_order',
+			$order_id
+		);
+		if ( is_wp_error( $result ) ) {
+			if ( 'gshoping_duplicate_sale_batch' !== $result->get_error_code() ) {
+				$wc_order->add_order_note(
+					sprintf(
+						/* translators: %s: stock synchronization error. */
+						__( 'Gshoping stock sync failed. Do not fulfil this order until the stock difference is reviewed. Error: %s', 'gshoping' ),
+						$result->get_error_message()
+					)
+				);
+				Gshoping_Audit::record(
+					'woocommerce_order_stock_sync_failed',
+					'order',
+					$order_id,
+					array( 'error_code' => sanitize_key( $result->get_error_code() ) )
+				);
+			}
+			return;
+		}
+
+		$wc_order->add_order_note( __( 'Gshoping stock ledger updated for this WooCommerce order.', 'gshoping' ) );
 	}
 
 	/**
