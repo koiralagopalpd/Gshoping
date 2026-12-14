@@ -310,6 +310,7 @@ final class Gshoping_Receiving {
 		$items = array();
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validate array shape, then sanitize each scalar value below.
 		if ( isset( $_POST['received'] ) && is_array( $_POST['received'] ) ) {
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each scalar value is sanitized in the loop below.
 			$raw_items = wp_unslash( $_POST['received'] );
 			foreach ( $raw_items as $item_id => $quantity ) {
 				if ( is_scalar( $quantity ) ) {
