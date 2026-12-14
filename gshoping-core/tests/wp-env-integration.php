@@ -986,6 +986,86 @@ gshoping_integration_assert( $pos_order && 'cash' === $pos_order->get_meta( '_gs
 gshoping_integration_assert( $pos_order && 'yes' === $pos_order->get_meta( '_gshoping_pos_stock_recorded', true ), 'POS order prevents duplicate stock-ledger deduction' );
 gshoping_integration_assert( abs( ( $pos_stock_before_checkout - 0.50 ) - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ) < 0.00001, 'POS checkout deducts shared stock exactly once' );
 gshoping_integration_assert( abs( (float) $pos_checkout['change'] - ( 1000.00 - (float) $pos_checkout['total'] ) ) < 0.00001, 'POS cash checkout calculates change from the final total' );
+// Verify manager-authorized fixed discounts are stored as a non-taxable order fee.
+$pos_discount_sale = Gshoping_POS::checkout(
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '0.10',
+		),
+	),
+	'cash',
+	'1000.00',
+	'fixed',
+	'5.00'
+);
+gshoping_integration_assert( is_array( $pos_discount_sale ) && '5.00' === $pos_discount_sale['discount'], 'POS applies and reports a fixed manager discount' );
+$pos_discount_order = wc_get_order( (int) $pos_discount_sale['order_id'] );
+gshoping_integration_assert( $pos_discount_order && '5.00' === $pos_discount_order->get_meta( '_gshoping_pos_discount_amount', true ), 'POS persists discount amount on the WooCommerce order' );
+$pos_discount_order->delete( true );
+
+$pos_discount_too_large = Gshoping_POS::checkout(
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '0.10',
+		),
+	),
+	'cash',
+	'1000.00',
+	'fixed',
+	'999999.00'
+);
+gshoping_integration_assert( is_wp_error( $pos_discount_too_large ) && 'gshoping_pos_discount_too_large' === $pos_discount_too_large->get_error_code(), 'POS rejects discounts above the items subtotal' );
+
+// Calculate the expected total with WooCommerce itself, then verify split tenders reconcile exactly.
+$pos_preview_order = wc_create_order();
+$pos_preview_order->add_product( wc_get_product( $product_id ), 0.50 );
+$pos_preview_order->calculate_taxes();
+$pos_preview_order->calculate_totals( false );
+$pos_split_total = (float) $pos_preview_order->get_total();
+$pos_preview_order->delete( true );
+$pos_split_sale = Gshoping_POS::checkout(
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '0.50',
+		),
+	),
+	'split',
+	'20.00',
+	'none',
+	'',
+	array(
+		array( 'method' => 'cash', 'amount' => wc_format_decimal( $pos_split_total / 2, 2 ) ),
+		array( 'method' => 'card', 'amount' => wc_format_decimal( $pos_split_total - round( $pos_split_total / 2, 2 ), 2 ) ),
+	)
+);
+gshoping_integration_assert( is_array( $pos_split_sale ) && 'split' === $pos_split_sale['payment_method'], 'POS accepts a valid split payment' );
+$pos_split_order = wc_get_order( (int) $pos_split_sale['order_id'] );
+$pos_saved_tenders = $pos_split_order ? $pos_split_order->get_meta( '_gshoping_pos_tenders', true ) : array();
+gshoping_integration_assert( is_array( $pos_saved_tenders ) && 2 === count( $pos_saved_tenders ), 'POS persists both split tender records on the WooCommerce order' );
+gshoping_integration_assert( abs( (float) $pos_split_sale['change'] - ( 20.00 - (float) $pos_saved_tenders[0]['amount'] ) ) < 0.00001, 'POS calculates change only from the cash split portion' );
+$pos_split_order->delete( true );
+
+$pos_split_mismatch = Gshoping_POS::checkout(
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '0.10',
+		),
+	),
+	'split',
+	'',
+	'none',
+	'',
+	array(
+		array( 'method' => 'cash', 'amount' => '1.00' ),
+		array( 'method' => 'card', 'amount' => '1.00' ),
+	)
+);
+gshoping_integration_assert( is_wp_error( $pos_split_mismatch ) && 'gshoping_pos_split_mismatch' === $pos_split_mismatch->get_error_code(), 'POS rejects split tenders that do not equal the sale total' );
+
 $pos_cash_short = Gshoping_POS::checkout(
 	array(
 		array(
