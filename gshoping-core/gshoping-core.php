@@ -19,7 +19,7 @@ define( 'GSHOPING_VERSION', '0.1.0' );
 define( 'GSHOPING_FILE', __FILE__ );
 define( 'GSHOPING_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GSHOPING_URL', plugin_dir_url( __FILE__ ) );
-define( 'GSHOPING_DB_VERSION', '5' );
+define( 'GSHOPING_DB_VERSION', '6' );
 
 require_once GSHOPING_DIR . 'includes/class-gshoping-installer.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-audit.php';
@@ -30,6 +30,7 @@ require_once GSHOPING_DIR . 'includes/class-gshoping-inventory.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-order-returns.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-suppliers.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-purchases.php';
+require_once GSHOPING_DIR . 'includes/class-gshoping-receiving.php';
 
 /**
  * Activation: install schema and capabilities.
@@ -67,6 +68,7 @@ function gshoping_init_admin() {
 		Gshoping_Admin::init();
 		Gshoping_Suppliers::init();
 		Gshoping_Purchases::init();
+		Gshoping_Receiving::init();
 	}
 }
 add_action( 'plugins_loaded', 'gshoping_init_admin' );
