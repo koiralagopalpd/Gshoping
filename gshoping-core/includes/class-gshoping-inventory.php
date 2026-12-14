@@ -306,7 +306,20 @@ final class Gshoping_Inventory {
 			return new WP_Error( 'gshoping_transaction_failed', __( 'Could not start the sale transaction.', 'gshoping' ) );
 		}
 
+		$existing_batch = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT batch_key FROM %i WHERE batch_key = %s LIMIT 1',
+				$batch_table,
+				$idempotency_key
+			)
+		);
+		if ( null !== $existing_batch ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_duplicate_sale_batch', __( 'This sale has already been recorded; no stock was changed.', 'gshoping' ) );
+		}
+
 		$now     = current_time( 'mysql', true );
+		$suppress_db_errors = $wpdb->suppress_errors( true );
 		$claimed = $wpdb->insert(
 			$batch_table,
 			array(
@@ -317,6 +330,7 @@ final class Gshoping_Inventory {
 			),
 			array( '%s', '%s', '%d', '%s' )
 		);
+		$wpdb->suppress_errors( $suppress_db_errors );
 		if ( false === $claimed ) {
 			$wpdb->query( 'ROLLBACK' );
 			if ( '23000' === substr( (string) $wpdb->last_error, 0, 5 ) || false !== stripos( (string) $wpdb->last_error, 'Duplicate' ) ) {
