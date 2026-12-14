@@ -37,6 +37,7 @@ final class Gshoping_Readiness {
 		$checks['currency'] = self::check(
 			'NPR' === $currency ? 'good' : 'warning',
 			__( 'Store currency', 'gshoping' ),
+			/* translators: %s: ISO currency code currently configured in WooCommerce. */
 			$currency ? sprintf( __( 'Current currency: %s. Nepal shops commonly use NPR; verify this with the store owner.', 'gshoping' ), $currency ) : __( 'Currency cannot be read until WooCommerce is active.', 'gshoping' ),
 			admin_url( 'admin.php?page=wc-settings#general' )
 		);
@@ -44,6 +45,7 @@ final class Gshoping_Readiness {
 		$checks['country'] = self::check(
 			'NP' === $country ? 'good' : 'warning',
 			__( 'Store base country', 'gshoping' ),
+			/* translators: %s: ISO country code configured as the store base. */
 			$country ? sprintf( __( 'Current base country: %s. Confirm the legal business address and tax jurisdiction.', 'gshoping' ), $country ) : __( 'Set the store address in WooCommerce settings.', 'gshoping' ),
 			admin_url( 'admin.php?page=wc-settings#general' )
 		);
@@ -51,6 +53,7 @@ final class Gshoping_Readiness {
 		$checks['timezone'] = self::check(
 			'Asia/Kathmandu' === $timezone ? 'good' : 'warning',
 			__( 'WordPress timezone', 'gshoping' ),
+			/* translators: %s: Current WordPress timezone identifier. */
 			sprintf( __( 'Current timezone: %s. Nepal operations should normally use Asia/Kathmandu.', 'gshoping' ), $timezone ? $timezone : 'UTC' ),
 			admin_url( 'options-general.php' )
 		);
@@ -67,6 +70,7 @@ final class Gshoping_Readiness {
 			$checks[ $key . '_page' ] = self::check(
 				$valid ? 'good' : 'critical',
 				$page_data[1],
+				/* translators: %s: Title of the assigned WooCommerce page. */
 				$valid ? sprintf( __( 'Assigned page: %s.', 'gshoping' ), $page->post_title ) : __( 'Assign a published WooCommerce page before accepting customer orders.', 'gshoping' ),
 				admin_url( 'admin.php?page=wc-settings&tab=advanced' )
 			);
@@ -78,6 +82,7 @@ final class Gshoping_Readiness {
 		$checks['terms_page'] = self::check(
 			$terms_valid ? 'good' : 'warning',
 			__( 'Terms and conditions page', 'gshoping' ),
+			/* translators: %s: Title of the assigned terms and conditions page. */
 			$terms_valid ? sprintf( __( 'Assigned page: %s.', 'gshoping' ), $terms_page->post_title ) : __( 'Assign and review a terms page before launch; legal text must be approved for the business.', 'gshoping' ),
 			admin_url( 'admin.php?page=wc-settings&tab=advanced' )
 		);
@@ -93,6 +98,7 @@ final class Gshoping_Readiness {
 		$checks['payments'] = self::check(
 			! empty( $enabled_gateways ) ? 'good' : 'warning',
 			__( 'Online payment methods', 'gshoping' ),
+			/* translators: %s: Comma-separated names of enabled payment gateways. */
 			! empty( $enabled_gateways ) ? sprintf( __( 'Enabled methods: %s. Verify live credentials and complete a provider-approved test transaction.', 'gshoping' ), implode( ', ', $enabled_gateways ) ) : __( 'No online payment gateway is enabled. Configure a provider only after verifying availability and fees in Nepal.', 'gshoping' ),
 			admin_url( 'admin.php?page=wc-settings&tab=checkout' )
 		);
@@ -114,6 +120,7 @@ final class Gshoping_Readiness {
 		$checks['shipping'] = self::check(
 			! empty( $shipping_methods ) ? 'good' : 'warning',
 			__( 'Shipping zones and methods', 'gshoping' ),
+			/* translators: %s: Comma-separated names of enabled shipping methods. */
 			! empty( $shipping_methods ) ? sprintf( __( 'Enabled methods found: %s. Test destination coverage and actual delivery charges.', 'gshoping' ), implode( ', ', $shipping_methods ) ) : __( 'No enabled shipping method was found. Configure zones and rates for the areas the shop can serve.', 'gshoping' ),
 			admin_url( 'admin.php?page=wc-settings&tab=shipping' )
 		);
@@ -191,7 +198,11 @@ final class Gshoping_Readiness {
 			wp_die( esc_html__( 'You do not have permission to view store readiness.', 'gshoping' ) );
 		}
 		$checks = self::get_checks();
-		$counts = array( 'good' => 0, 'warning' => 0, 'critical' => 0 );
+		$counts = array(
+			'good'     => 0,
+			'warning'  => 0,
+			'critical' => 0,
+		);
 		foreach ( $checks as $check ) {
 			++$counts[ $check['status'] ];
 		}
@@ -200,6 +211,7 @@ final class Gshoping_Readiness {
 			<h1><?php echo esc_html__( 'Store readiness', 'gshoping' ); ?></h1>
 			<p><?php echo esc_html__( 'A read-only review of the WooCommerce settings that should be checked before online sales. This page never changes settings or activates payment providers.', 'gshoping' ); ?></p>
 			<div class="notice notice-info inline"><p><?php echo esc_html__( 'A green result means a setting was detected, not that legal compliance, payment settlement or delivery coverage has been approved.', 'gshoping' ); ?></p></div>
+			<?php /* translators: 1: Ready checks, 2: Checks to review, 3: Critical checks. */ ?>
 			<p><strong><?php echo esc_html( sprintf( __( '%1$d ready · %2$d review · %3$d critical', 'gshoping' ), $counts['good'], $counts['warning'], $counts['critical'] ) ); ?></strong></p>
 			<table class="widefat striped">
 				<thead><tr><th><?php echo esc_html__( 'Check', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Status', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Details', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Settings', 'gshoping' ); ?></th></tr></thead>
