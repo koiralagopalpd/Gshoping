@@ -33,6 +33,7 @@ require_once GSHOPING_DIR . 'includes/class-gshoping-purchases.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-receiving.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-supplier-finance.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-purchase-returns.php';
+require_once GSHOPING_DIR . 'includes/class-gshoping-pos.php';
 
 /**
  * Activation: install schema and capabilities.
@@ -73,6 +74,7 @@ function gshoping_init_admin() {
 		Gshoping_Receiving::init();
 		Gshoping_Supplier_Finance::init();
 		Gshoping_Purchase_Returns::init();
+		Gshoping_POS::init();
 	}
 }
 add_action( 'plugins_loaded', 'gshoping_init_admin' );
