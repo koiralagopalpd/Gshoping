@@ -181,6 +181,13 @@ gshoping_integration_assert(
 	'Customer checkout page uses the native WooCommerce checkout flow'
 );
 
+gshoping_integration_assert( shortcode_exists( 'gshoping_account' ), 'Customer account and order-history shortcode is registered' );
+$account_page_html = do_shortcode( '[gshoping_account]' );
+gshoping_integration_assert(
+	false !== strpos( $account_page_html, 'gshoping-commerce-page--account' ) && false !== strpos( $account_page_html, 'woocommerce-MyAccount' ),
+	'Customer account page delegates login, account navigation and order history to WooCommerce'
+);
+
 $storefront_brand = wp_insert_term( 'Storefront Test Brand', 'product_brand' );
 gshoping_integration_assert( ! is_wp_error( $storefront_brand ), 'Storefront brand fixture can be created' );
 wp_set_object_terms( $product_id, array( (int) $storefront_brand['term_id'] ), 'product_brand' );
