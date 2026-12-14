@@ -18,6 +18,11 @@ final class Gshoping_POS {
 		add_menu_page( __( 'Point of Sale', 'gshoping' ), __( 'Point of Sale', 'gshoping' ), 'gshoping_use_pos', 'gshoping-pos', array( __CLASS__, 'render_page' ), 'dashicons-cart', 58 );
 		add_action( 'wp_ajax_gshoping_pos_lookup', array( __CLASS__, 'ajax_lookup' ) );
 		add_action( 'wp_ajax_gshoping_pos_checkout', array( __CLASS__, 'ajax_checkout' ) );
+		add_action( 'wp_ajax_gshoping_pos_open_session', array( __CLASS__, 'ajax_open_session' ) );
+		add_action( 'wp_ajax_gshoping_pos_close_session', array( __CLASS__, 'ajax_close_session' ) );
+		add_action( 'wp_ajax_gshoping_pos_park_sale', array( __CLASS__, 'ajax_park_sale' ) );
+		add_action( 'wp_ajax_gshoping_pos_list_parked', array( __CLASS__, 'ajax_list_parked' ) );
+		add_action( 'wp_ajax_gshoping_pos_resume_sale', array( __CLASS__, 'ajax_resume_sale' ) );
 		add_action( 'admin_post_gshoping_pos_print_receipt', array( __CLASS__, 'render_receipt' ) );
 	}
 
@@ -767,6 +772,95 @@ final class Gshoping_POS {
 		header( 'Content-Type: text/html; charset=' . get_bloginfo( 'charset' ) );
 		echo self::get_receipt_html( $order ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Receipt HTML is escaped field by field.
 		exit;
+	}
+
+	/**
+	 * Open the current cashier's register through AJAX.
+	 */
+	public static function ajax_open_session() {
+		check_ajax_referer( 'gshoping_pos_lookup', 'nonce' );
+		$opening_cash = isset( $_POST['opening_cash'] ) ? wc_format_decimal( sanitize_text_field( wp_unslash( $_POST['opening_cash'] ) ), 2 ) : '';
+		$result       = self::open_register_session( $opening_cash );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
+		}
+		wp_send_json_success( array( 'session_id' => $result ) );
+	}
+
+	/**
+	 * Close the current cashier's register through AJAX.
+	 */
+	public static function ajax_close_session() {
+		check_ajax_referer( 'gshoping_pos_lookup', 'nonce' );
+		$counted_cash = isset( $_POST['counted_cash'] ) ? wc_format_decimal( sanitize_text_field( wp_unslash( $_POST['counted_cash'] ) ), 2 ) : '';
+		$note         = isset( $_POST['note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['note'] ) ) : '';
+		$result       = self::close_register_session( $counted_cash, $note );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
+		}
+		wp_send_json_success( $result );
+	}
+
+	/**
+	 * Save the current POS cart as a parked sale.
+	 */
+	public static function ajax_park_sale() {
+		check_ajax_referer( 'gshoping_pos_lookup', 'nonce' );
+		$items          = isset( $_POST['items'] ) ? json_decode( sanitize_text_field( wp_unslash( $_POST['items'] ) ), true ) : array();
+		$discount_type  = isset( $_POST['discount_type'] ) ? sanitize_key( wp_unslash( $_POST['discount_type'] ) ) : 'none';
+		$discount_value = isset( $_POST['discount_value'] ) ? wc_format_decimal( sanitize_text_field( wp_unslash( $_POST['discount_value'] ) ), 2 ) : '';
+		$label          = isset( $_POST['label'] ) ? sanitize_text_field( wp_unslash( $_POST['label'] ) ) : '';
+		$result         = self::park_sale( $items, $discount_type, $discount_value, $label );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
+		}
+		wp_send_json_success( array( 'parked_id' => $result ) );
+	}
+
+	/**
+	 * Return the current cashier's parked sales.
+	 */
+	public static function ajax_list_parked() {
+		check_ajax_referer( 'gshoping_pos_lookup', 'nonce' );
+		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You are not allowed to use the POS.', 'gshoping' ) ), 403 );
+		}
+		wp_send_json_success( self::get_parked_sales() );
+	}
+
+	/**
+	 * Resume a parked sale and hydrate its current product details.
+	 */
+	public static function ajax_resume_sale() {
+		check_ajax_referer( 'gshoping_pos_lookup', 'nonce' );
+		$parked_id = isset( $_POST['parked_id'] ) ? absint( $_POST['parked_id'] ) : 0;
+		$result    = self::resume_parked_sale( $parked_id );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
+		}
+		$hydrated_items = array();
+		foreach ( $result['items'] as $line ) {
+			$product_id   = isset( $line['product_id'] ) ? absint( $line['product_id'] ) : 0;
+			$variation_id = isset( $line['variation_id'] ) ? absint( $line['variation_id'] ) : 0;
+			$product = wc_get_product( $variation_id ? $variation_id : $product_id );
+			if ( ! $product || ! $product->exists() || ! $product->is_purchasable() ) {
+				wp_send_json_error( array( 'message' => __( 'A product in this parked sale is no longer available.', 'gshoping' ) ), 409 );
+			}
+			$hydrated_items[] = array(
+				'product_id'   => $product_id,
+				'variation_id' => $variation_id,
+				'name'         => $product->get_name(),
+				'sku'          => (string) $product->get_sku(),
+				'barcode'      => (string) $product->get_meta( '_gshoping_barcode', true ),
+				'price'        => (string) $product->get_price(),
+				'price_html'   => wp_strip_all_tags( wc_price( (float) $product->get_price() ) ),
+				'stock'        => 0,
+				'unit'         => (string) $product->get_meta( '_gshoping_unit', true ),
+				'quantity'     => (float) $line['quantity'],
+			);
+		}
+		$result['items'] = $hydrated_items;
+		wp_send_json_success( $result );
 	}
 
 	/**
