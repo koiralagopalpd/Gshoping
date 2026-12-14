@@ -322,12 +322,23 @@ $return_product = new WC_Product_Simple();
 $return_product->set_name( 'Gshoping Refund Return Sample' );
 $return_product->set_status( 'publish' );
 $return_product_id = $return_product->save();
-Gshoping_Inventory::record_movement( array( 'branch_id' => $main_branch_id, 'product_id' => $return_product_id, 'movement_type' => 'opening', 'quantity' => '8', 'note' => 'Refund test opening stock' ) );
+Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $return_product_id,
+		'movement_type' => 'opening',
+		'quantity'      => '8',
+		'note'          => 'Refund test opening stock',
+	)
+);
 $return_order = wc_create_order();
 $return_line = new WC_Order_Item_Product();
 $return_line->set_product( wc_get_product( $return_product_id ) );
 $return_line->set_quantity( 3 );
+$return_line->set_subtotal( '375' );
+$return_line->set_total( '375' );
 $return_order->add_item( $return_line );
+$return_order->calculate_totals();
 $return_order->set_status( 'processing' );
 $return_order->save();
 wp_set_current_user( 0 );
@@ -344,6 +355,7 @@ $cancel_line = new WC_Order_Item_Product();
 $cancel_line->set_product( wc_get_product( $return_product_id ) );
 $cancel_line->set_quantity( 2 );
 $cancel_order->add_item( $cancel_line );
+$cancel_order->calculate_totals();
 $cancel_order->set_status( 'processing' );
 $cancel_order->save();
 Gshoping_WooCommerce::order_status_changed( $cancel_order->get_id(), 'pending', 'processing', $cancel_order );

@@ -4,6 +4,7 @@
  *
  * @package Gshoping
  */
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -137,7 +138,11 @@ final class Gshoping_Order_Returns {
 			}
 			$key = $product_id . ':' . $variation_id;
 			if ( ! isset( $normalized[ $key ] ) ) {
-				$normalized[ $key ] = array( 'product_id' => $product_id, 'variation_id' => $variation_id, 'quantity' => 0.0 );
+				$normalized[ $key ] = array(
+					'product_id'   => $product_id,
+					'variation_id' => $variation_id,
+					'quantity'     => 0.0,
+				);
 			}
 			$normalized[ $key ]['quantity'] += (float) $quantity;
 		}
@@ -180,7 +185,16 @@ final class Gshoping_Order_Returns {
 			}
 		}
 		$suppress = $wpdb->suppress_errors( true );
-		$claimed = $wpdb->insert( $batch_table, array( 'batch_key' => $event_key, 'reference_type' => 'wc_return', 'reference_id' => $order_id, 'created_at' => current_time( 'mysql', true ) ), array( '%s', '%s', '%d', '%s' ) );
+		$claimed = $wpdb->insert(
+			$batch_table,
+			array(
+				'batch_key'      => $event_key,
+				'reference_type' => 'wc_return',
+				'reference_id'  => $order_id,
+				'created_at'    => current_time( 'mysql', true ),
+			),
+			array( '%s', '%s', '%d', '%s' )
+		);
 		$wpdb->suppress_errors( $suppress );
 		if ( false === $claimed ) {
 			$wpdb->query( 'ROLLBACK' );
@@ -189,23 +203,65 @@ final class Gshoping_Order_Returns {
 		$now = current_time( 'mysql', true );
 		$movement_ids = array();
 		foreach ( $normalized as $line ) {
-			$created = $wpdb->query( $wpdb->prepare( 'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, updated_at) VALUES (%d, %d, %d, 0, %s)', $balance_table, $branch_id, $line['product_id'], $line['variation_id'], $now ) );
+			$created = $wpdb->query(
+				$wpdb->prepare(
+					'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, updated_at) VALUES (%d, %d, %d, 0, %s)',
+					$balance_table,
+					$branch_id,
+					$line['product_id'],
+					$line['variation_id'],
+					$now
+				)
+			);
 			if ( false === $created ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_return_balance_failed', __( 'Could not initialize returned stock balance.', 'gshoping' ) );
 			}
-			$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT quantity FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE', $balance_table, $branch_id, $line['product_id'], $line['variation_id'] ) );
+			$locked = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT quantity FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE',
+					$balance_table,
+					$branch_id,
+					$line['product_id'],
+					$line['variation_id']
+				)
+			);
 			if ( null === $locked ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_return_lock_failed', __( 'Could not lock returned stock balance.', 'gshoping' ) );
 			}
 			$quantity = wc_format_decimal( $line['quantity'], 6 );
-			$updated = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET quantity = quantity + %s, updated_at = %s WHERE branch_id = %d AND product_id = %d AND variation_id = %d', $balance_table, $quantity, $now, $branch_id, $line['product_id'], $line['variation_id'] ) );
+			$updated = $wpdb->query(
+				$wpdb->prepare(
+					'UPDATE %i SET quantity = quantity + %s, updated_at = %s WHERE branch_id = %d AND product_id = %d AND variation_id = %d',
+					$balance_table,
+					$quantity,
+					$now,
+					$branch_id,
+					$line['product_id'],
+					$line['variation_id']
+				)
+			);
 			if ( false === $updated ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_return_update_failed', __( 'Could not update returned stock balance.', 'gshoping' ) );
 			}
-			$inserted = $wpdb->insert( $movement_table, array( 'branch_id' => $branch_id, 'product_id' => $line['product_id'], 'variation_id' => $line['variation_id'], 'movement_type' => 'sale_return', 'quantity' => $quantity, 'reference_type' => 'wc_return', 'reference_id' => $order_id, 'note' => ucfirst( $kind ) . ' #' . absint( $event_id ), 'created_by' => 0, 'created_at' => $now ), array( '%d', '%d', '%d', '%s', '%f', '%s', '%d', '%s', '%d', '%s' ) );
+			$inserted = $wpdb->insert(
+				$movement_table,
+				array(
+					'branch_id'      => $branch_id,
+					'product_id'     => $line['product_id'],
+					'variation_id'   => $line['variation_id'],
+					'movement_type'  => 'sale_return',
+					'quantity'       => $quantity,
+					'reference_type' => 'wc_return',
+					'reference_id'   => $order_id,
+					'note'           => ucfirst( $kind ) . ' #' . absint( $event_id ),
+					'created_by'     => 0,
+					'created_at'     => $now,
+				),
+				array( '%d', '%d', '%d', '%s', '%f', '%s', '%d', '%s', '%d', '%s' )
+			);
 			if ( false === $inserted || ! $wpdb->insert_id ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_return_movement_failed', __( 'Could not save all returned stock movements.', 'gshoping' ) );
@@ -234,10 +290,12 @@ final class Gshoping_Order_Returns {
 			if ( 'gshoping_duplicate_return' === $result->get_error_code() ) {
 				return;
 			}
+			/* translators: 1: return event type; 2: error message. */
 			$order->add_order_note( sprintf( __( 'Gshoping %1$s stock return failed; review inventory before fulfilment. Error: %2$s', 'gshoping' ), $kind, $result->get_error_message() ) );
 			Gshoping_Audit::record( 'woocommerce_stock_return_failed', 'order', $order->get_id(), array( 'kind' => sanitize_key( $kind ), 'error_code' => sanitize_key( $result->get_error_code() ) ) );
 			return;
 		}
+		/* translators: %s: return event type. */
 		$order->add_order_note( sprintf( __( 'Gshoping stock ledger updated for this %s.', 'gshoping' ), $kind ) );
 	}
 }
