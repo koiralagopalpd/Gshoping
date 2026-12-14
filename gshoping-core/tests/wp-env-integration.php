@@ -241,7 +241,7 @@ $precision_out = Gshoping_Inventory::record_movement(
 	)
 );
 gshoping_integration_assert( is_int( $precision_in ) && is_int( $precision_out ), 'Stock ledger accepts exact six-decimal quantities' );
-gshoping_integration_assert( $precision_before === number_format( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 6, '.', '' ), 'Six-decimal inbound and outbound movements preserve the exact starting balance' );
+gshoping_integration_assert( number_format( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 6, '.', '' ) === $precision_before, 'Six-decimal inbound and outbound movements preserve the exact starting balance' );
 
 $product->set_manage_stock( true );
 $product->set_low_stock_amount( '7' );
@@ -254,7 +254,7 @@ $low_stock_ids   = array_map(
 	$low_stock_items
 );
 gshoping_integration_assert( in_array( $product_id, $low_stock_ids, true ), 'Ledger low-stock report respects a product-specific WooCommerce threshold' );
-$product->set_low_stock_amount( '5' );
+$product->set_low_stock_amount( '4' );
 $product->save();
 $low_stock_items = Gshoping_Inventory::get_low_stock_items( 100 );
 $low_stock_ids   = array_map(
