@@ -50,14 +50,14 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] Branch and store-location schema foundation (one active Main Store initially; branch management UI remains future work).
 - [x] Append-only stock movement ledger, current per-branch/product/variation balances and movement-history query API.
 - [x] Opening stock and controlled adjustment form with required reasons; the inventory admin page records movements and shows recent ledger history.
-- [~] Transactional single-line stock movement API remains available. Schema v3 adds an idempotent sale-batch claim table and an atomic multi-line sale API. WooCommerce orders entering processing/completed now sync their exact order lines to the Main Store ledger, including unauthenticated checkout/webhook execution; repeated status transitions cannot deduct twice. Insufficient stock or mismatched order lines are logged on the order for review. Idempotent partial/full refund and cancellation stock returns now restore only quantities from recorded sales; refund replay and over-return checks are covered by real WordPress/WooCommerce integration tests. Multi-branch routing, POS screen/payment flow and concurrency stress testing remain pending.
+- [~] Transactional single-line stock movement API remains available. Schema v4 adds the supplier directory table; schema v3 adds an idempotent sale-batch claim table and an atomic multi-line sale API. WooCommerce orders entering processing/completed now sync their exact order lines to the Main Store ledger, including unauthenticated checkout/webhook execution; repeated status transitions cannot deduct twice. Insufficient stock or mismatched order lines are logged on the order for review. Idempotent partial/full refund and cancellation stock returns now restore only quantities from recorded sales; refund replay and over-return checks are covered by real WordPress/WooCommerce integration tests. Multi-branch routing, POS screen/payment flow and concurrency stress testing remain pending.
 - [~] Reject insufficient stock atomically; simultaneous multi-request stress testing remains pending.
 - [~] Manual purchase-return, damaged, expired and transfer movements are available in the inventory form; linked return/reversal workflows and POS sale returns remain pending.
 - [~] Ledger-based low-stock report respects product-specific or store-wide WooCommerce thresholds, and stock valuation multiplies ledger quantities by private product/variation cost prices with accounting/manager-only visibility; automatic email/push notifications remain pending.
 - [x] Read-only reconciliation report compares WooCommerce-managed stock with the combined ledger quantity, includes managed items with no ledger row, and flags differences without changing either stock source (real WordPress/WooCommerce CI verifies mismatch reporting).
 
 ### Phase 4 — Purchasing and suppliers
-- [ ] Supplier records and contact details.
+- [x] Supplier records and contact details: add/edit supplier name, contact person, phone, email, PAN/VAT reference, address, notes and active/archive status; purchase-manager permission and audit events are enforced and covered by real WordPress integration tests.
 - [ ] Purchase orders and purchase order items.
 - [ ] Goods receiving with partial/full receipt support.
 - [ ] Update inventory through auditable receiving transactions.
@@ -175,6 +175,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 3 — Unified inventory (branch/store schema, InnoDB stock balances, append-only movement ledger, atomic single-line and multi-line sale APIs implemented; schema v3 adds unique idempotency keys. WooCommerce processing/completed orders now sync exact order lines into the Main Store ledger idempotently, with real WordPress/WooCommerce CI coverage. Refund/cancellation stock reversals are implemented with real WordPress/WooCommerce integration coverage; configurable branch routing, POS screen/payment flow, concurrent stress tests, branch management UI and browser acceptance remain pending)
+- Current phase: Phase 4 — Purchasing and suppliers (supplier directory with audited create/edit/archive operations is implemented; purchase orders, receiving, supplier invoices/payments and purchase returns remain pending. Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
