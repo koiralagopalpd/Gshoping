@@ -25,9 +25,9 @@ final class Gshoping_Order_Returns {
 	/**
 	 * Restore the product quantities on a WooCommerce refund.
 	 *
-	 * @param int   $order_id Parent order.
-	 * @param int   $refund_id Refund record.
-		 */
+	 * @param int $order_id  Parent order.
+	 * @param int $refund_id Refund record.
+	 */
 	public static function handle_refund( $order_id, $refund_id ) {
 		$order  = wc_get_order( absint( $order_id ) );
 		$refund = wc_get_order( absint( $refund_id ) );
