@@ -133,6 +133,30 @@ $product->set_regular_price( '125.00' );
 $product_id = $product->save();
 gshoping_integration_assert( $product_id > 0, 'WooCommerce product can be created' );
 
+$product->set_short_description( 'Short product detail test.' );
+$product->set_description( 'Full product description test.' );
+$product->set_manage_stock( true );
+$product->set_stock_quantity( 8 );
+$product->save();
+$product_detail_html = Gshoping_Storefront::render_product_detail( $product_id );
+gshoping_integration_assert(
+	false !== strpos( $product_detail_html, 'Gshoping Integration Sample' ) && false !== strpos( $product_detail_html, 'woocommerce-product-gallery' ),
+	'Product detail page renders the product name and main image gallery'
+);
+gshoping_integration_assert(
+	false !== strpos( $product_detail_html, '125.00' ) && false !== strpos( $product_detail_html, 'In stock' ),
+	'Product detail page displays selling price and live stock availability'
+);
+gshoping_integration_assert(
+	false !== strpos( $product_detail_html, 'Short product detail test.' ) && false !== strpos( $product_detail_html, 'Full product description test.' ),
+	'Product detail page displays short and full product descriptions'
+);
+gshoping_integration_assert(
+	false !== strpos( $product_detail_html, 'single_add_to_cart_button' ),
+	'Product detail page renders WooCommerce native add-to-cart controls'
+);
+
+
 gshoping_integration_assert( shortcode_exists( 'gshoping_storefront' ), 'Public WooCommerce storefront shortcode is registered' );
 $storefront_html = do_shortcode( '[gshoping_storefront products="4"]' );
 gshoping_integration_assert(
