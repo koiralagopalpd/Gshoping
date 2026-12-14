@@ -85,6 +85,7 @@ add_action( 'plugins_loaded', 'gshoping_init_admin' );
  * Initialize WooCommerce event integration after WooCommerce loads.
  */
 function gshoping_init_woocommerce() {
+	Gshoping_POS::enable_decimal_quantities();
 	Gshoping_WooCommerce::init();
 	Gshoping_Order_Returns::init();
 	Gshoping_Catalogue::init();
