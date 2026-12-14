@@ -1043,6 +1043,7 @@ $pos_order = wc_get_order( (int) $pos_checkout['order_id'] );
 gshoping_integration_assert( $pos_order instanceof WC_Order && 'processing' === $pos_order->get_status(), 'POS checkout finalizes the order as processing' );
 gshoping_integration_assert( $pos_order && 'cash' === $pos_order->get_meta( '_gshoping_pos_payment_method', true ), 'POS checkout records the payment method' );
 gshoping_integration_assert( $pos_order && 'yes' === $pos_order->get_meta( '_gshoping_pos_stock_recorded', true ), 'POS order prevents duplicate stock-ledger deduction' );
+gshoping_integration_assert( $pos_order && (int) $pos_session_id === (int) $pos_order->get_meta( '_gshoping_pos_register_session_id', true ), 'POS sale is linked to the active cashier register session' );
 gshoping_integration_assert( abs( ( $pos_stock_before_checkout - 0.50 ) - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ) < 0.00001, 'POS checkout deducts shared stock exactly once' );
 gshoping_integration_assert( abs( (float) $pos_checkout['change'] - ( 1000.00 - (float) $pos_checkout['total'] ) ) < 0.00001, 'POS cash checkout calculates change from the final total' );
 gshoping_integration_assert( false !== strpos( $pos_checkout['receipt_url'], 'gshoping_pos_print_receipt' ), 'POS checkout returns a nonce-protected printable receipt URL' );
@@ -1170,7 +1171,7 @@ $pos_oversell = Gshoping_POS::checkout(
 	''
 );
 gshoping_integration_assert( is_wp_error( $pos_oversell ) && 'gshoping_insufficient_stock' === $pos_oversell->get_error_code(), 'POS checkout rejects overselling' );
-// Close the register and reconcile the opening float plus cash sales less change.
+// Close the register and reconcile the opening float plus net cash tender amounts.
 $pos_cash_tenders = $pos_order->get_meta( '_gshoping_pos_tenders', true );
 $pos_cash_tender_total = 0.0;
 foreach ( $pos_cash_tenders as $pos_tender ) {
@@ -1196,6 +1197,6 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '9' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v9 after additive install' );
+gshoping_integration_assert( '10' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v10 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
