@@ -209,6 +209,10 @@ gshoping_integration_assert( ! in_array( $product_id, $low_stock_ids, true ), 'L
 $product->set_low_stock_amount( '7' );
 $product->save();
 
+$valuation = Gshoping_Inventory::get_stock_valuation( 100 );
+gshoping_integration_assert( 1 === count( $valuation['items'] ), 'Stock valuation includes products with private cost prices' );
+gshoping_integration_assert( 490.75 === round( $valuation['total'], 2 ), 'Stock valuation multiplies ledger quantity by internal cost price' );
+
 $movement_history = Gshoping_Inventory::get_movement_history( $main_branch_id, $product_id );
 gshoping_integration_assert( 4 === count( $movement_history ) && 'sale' === $movement_history[0]->movement_type, 'Stock movement history returns newest ledger entries first' );
 
@@ -254,6 +258,7 @@ $inventory_page_html = ob_get_clean();
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'gshoping_record_stock_movement' ), 'Inventory admin page renders the protected stock movement form' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Recent stock movements' ) && false !== strpos( $inventory_page_html, 'Gshoping Integration Sample' ), 'Inventory admin page renders recent product movement history' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Low stock alerts' ), 'Inventory admin page renders the low-stock report' );
+gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Stock valuation (cost price)' ), 'Inventory admin page renders stock valuation for authorized managers' );
 
 $duplicate = new WC_Product_Simple();
 $duplicate->set_name( 'Gshoping Duplicate Barcode Sample' );
