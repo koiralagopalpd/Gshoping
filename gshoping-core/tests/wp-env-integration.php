@@ -853,6 +853,6 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '6' === get_option( 'gshoping_db_version' ), 'Schema version advances to v6 after additive install' );
+gshoping_integration_assert( '7' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v7 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
