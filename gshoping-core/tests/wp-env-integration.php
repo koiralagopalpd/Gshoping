@@ -144,6 +144,33 @@ gshoping_integration_assert(
 	'Storefront homepage includes product search and category navigation'
 );
 
+$storefront_brand = wp_insert_term( 'Storefront Test Brand', 'product_brand' );
+gshoping_integration_assert( ! is_wp_error( $storefront_brand ), 'Storefront brand fixture can be created' );
+wp_set_object_terms( $product_id, array( (int) $storefront_brand['term_id'] ), 'product_brand' );
+$storefront_other = new WC_Product_Simple();
+$storefront_other->set_name( 'Storefront Other Brand Product' );
+$storefront_other->set_status( 'publish' );
+$storefront_other->set_regular_price( '99.00' );
+$storefront_other_id = $storefront_other->save();
+$storefront_other_brand = wp_insert_term( 'Storefront Other Brand', 'product_brand' );
+gshoping_integration_assert( ! is_wp_error( $storefront_other_brand ), 'Second storefront brand fixture can be created' );
+wp_set_object_terms( $storefront_other_id, array( (int) $storefront_other_brand['term_id'] ), 'product_brand' );
+$_GET['gshoping_brand'] = (string) $storefront_brand['term_id'];
+$_GET['gshoping_sort'] = 'price_low';
+$storefront_filtered_html = do_shortcode( '[gshoping_storefront products="4"]' );
+gshoping_integration_assert(
+	false !== strpos( $storefront_filtered_html, 'Gshoping Integration Sample' ) && false === strpos( $storefront_filtered_html, 'Storefront Other Brand Product' ),
+	'Storefront brand filter returns only products assigned to the selected brand'
+);
+gshoping_integration_assert(
+	false !== strpos( $storefront_filtered_html, 'gshoping-storefront-sort' ) && false !== strpos( $storefront_filtered_html, 'Price: low to high' ),
+	'Storefront exposes safe product sorting choices'
+);
+unset( $_GET['gshoping_brand'], $_GET['gshoping_sort'] );
+wp_delete_post( $storefront_other_id, true );
+wp_delete_term( (int) $storefront_brand['term_id'], 'product_brand' );
+wp_delete_term( (int) $storefront_other_brand['term_id'], 'product_brand' );
+
 $_POST = array(
 	'_gshoping_barcode'      => 'INT-TEST-1001',
 	'_gshoping_unit'         => 'kg',
