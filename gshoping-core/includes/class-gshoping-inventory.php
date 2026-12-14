@@ -290,6 +290,53 @@ final class Gshoping_Inventory {
 	}
 
 	/**
+	 * Get products whose ledger balance is at or below their WooCommerce low-stock threshold.
+	 *
+	 * @param int $limit Maximum rows to inspect, capped at 1000.
+	 * @return array
+	 */
+	public static function get_low_stock_items( $limit = 500 ) {
+		global $wpdb;
+
+		$table = $wpdb->prefix . 'gshoping_stock_balances';
+		$limit = min( 1000, max( 1, absint( $limit ) ) );
+		$rows  = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT branch_id, product_id, variation_id, quantity
+				FROM %i
+				ORDER BY quantity ASC, product_id ASC
+				LIMIT %d',
+				$table,
+				$limit
+			)
+		);
+
+		$items = array();
+		foreach ( $rows as $row ) {
+			$stock_product_id = $row->variation_id ? (int) $row->variation_id : (int) $row->product_id;
+			$product          = wc_get_product( $stock_product_id );
+			if ( ! $product ) {
+				continue;
+			}
+
+			$threshold = $product->get_low_stock_amount();
+			if ( '' === $threshold || null === $threshold || false === $threshold ) {
+				$threshold = get_option( 'woocommerce_notify_low_stock_amount', 2 );
+			}
+			$threshold = max( 0, (float) $threshold );
+
+			if ( $threshold > 0 && (float) $row->quantity <= $threshold ) {
+				$row->product_name = $product->get_name();
+				$row->unit         = $product->get_meta( '_gshoping_unit', true );
+				$row->threshold    = $threshold;
+				$items[]           = $row;
+			}
+		}
+
+		return $items;
+	}
+
+	/**
 	 * Get the latest stock movements across all branches.
 	 *
 	 * @param int $limit Maximum rows, capped at 100.
