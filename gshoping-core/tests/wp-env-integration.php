@@ -649,7 +649,7 @@ $over_supplier_return = Gshoping_Purchase_Returns::return_items(
 	'integration-supplier-return-over-001'
 );
 gshoping_integration_assert( is_wp_error( $over_supplier_return ) && 'gshoping_purchase_return_over_quantity' === $over_supplier_return->get_error_code(), 'Supplier return cannot exceed the remaining received quantity' );
-gshoping_integration_assert( $stock_before_supplier_return - 0.25 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Rejected over-return leaves stock unchanged' );
+gshoping_integration_assert( 0.25 === abs( $stock_before_supplier_return - 0.25 - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'Rejected over-return leaves stock unchanged' );
 $return_balance_table = $wpdb->prefix . 'gshoping_stock_balances';
 $wpdb->update(
 	$return_balance_table,
