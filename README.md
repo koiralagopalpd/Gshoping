@@ -66,11 +66,9 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] Supplier-credit settlement: schema v9 tracks credited invoice balances and credit applications; authorized staff can apply a supplier's return credit to that same supplier's outstanding invoices. Transaction locks, duplicate request keys, over-application, invoice balance updates and admin controls passed real WordPress/WooCommerce integration and all five PHP quality checks in workflow #243.
 
 ### Phase 5 — Point of Sale (POS)
-- [ ] Fast, responsive cashier screen.
-- [ ] Barcode scanner input and product lookup.
-- [ ] Cart, quantity, discount and tax calculation.
-- [ ] Cash, card and split-payment recording (payment gateway integration separately).
-- [ ] Complete sale using the shared inventory ledger.
+- [x] Responsive cashier screen, exact barcode/SKU lookup and editable cart preview (workflow #248 passed).
+- [~] POS checkout creates WooCommerce orders, recalculates WooCommerce tax totals, records cash/card/bank/other payment method and cash change, and atomically deducts stock from the shared ledger with a unique sale key (integration verification pending).
+- [ ] Discounts, split payments and payment gateway integration.
 - [ ] Receipt layout and print support.
 - [ ] Park/resume sale and cashier register sessions.
 - [ ] Returns, exchanges, refunds and credit notes.
@@ -176,6 +174,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 4 — Purchasing and suppliers (supplier directory, purchase orders, goods receiving, supplier invoices/payments, purchase returns and supplier-credit settlement are implemented and CI-verified through workflow #243). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
+- Current phase: Phase 5 — Point of Sale (cashier screen and barcode/SKU lookup verified in workflow #248; checkout implementation under CI verification). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**

@@ -90,6 +90,11 @@ final class Gshoping_WooCommerce {
 			)
 		);
 
+		$pos_order = wc_get_order( $order_id );
+		if ( $pos_order instanceof WC_Order && 'yes' === $pos_order->get_meta( '_gshoping_pos_stock_recorded', true ) ) {
+			return;
+		}
+
 		if ( ! in_array( sanitize_key( $new_status ), array( 'processing', 'completed' ), true ) ) {
 			return;
 		}

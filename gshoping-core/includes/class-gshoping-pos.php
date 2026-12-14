@@ -17,6 +17,7 @@ final class Gshoping_POS {
 	public static function init() {
 		add_menu_page( __( 'Point of Sale', 'gshoping' ), __( 'Point of Sale', 'gshoping' ), 'gshoping_use_pos', 'gshoping-pos', array( __CLASS__, 'render_page' ), 'dashicons-cart', 58 );
 		add_action( 'wp_ajax_gshoping_pos_lookup', array( __CLASS__, 'ajax_lookup' ) );
+		add_action( 'wp_ajax_gshoping_pos_checkout', array( __CLASS__, 'ajax_checkout' ) );
 	}
 
 	/**
@@ -87,6 +88,176 @@ final class Gshoping_POS {
 	}
 
 	/**
+	 * Complete a POS sale through WooCommerce and the shared stock ledger.
+	 *
+	 * @param array  $items Cart lines.
+	 * @param string $payment_method Payment type.
+	 * @param string $cash_received Cash received for cash sales.
+	 * @return array|WP_Error
+	 */
+	public static function checkout( $items, $payment_method, $cash_received = '' ) {
+		global $wpdb;
+
+		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
+			return new WP_Error( 'gshoping_pos_forbidden', __( 'You are not allowed to complete POS sales.', 'gshoping' ) );
+		}
+		$payment_method = sanitize_key( $payment_method );
+		if ( ! in_array( $payment_method, array( 'cash', 'card', 'bank_transfer', 'other' ), true ) ) {
+			return new WP_Error( 'gshoping_pos_invalid_payment', __( 'Select a valid payment method.', 'gshoping' ) );
+		}
+		if ( ! is_array( $items ) || empty( $items ) || count( $items ) > 100 ) {
+			return new WP_Error( 'gshoping_pos_invalid_cart', __( 'The cart must contain between 1 and 100 items.', 'gshoping' ) );
+		}
+
+		$branch_id = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE code = %s AND is_active = 1 LIMIT 1',
+				$wpdb->prefix . 'gshoping_branches',
+				'MAIN'
+			)
+		);
+		if ( ! $branch_id ) {
+			return new WP_Error( 'gshoping_pos_no_store', __( 'No active Main Store is configured.', 'gshoping' ) );
+		}
+
+		$order = wc_create_order( array( 'status' => 'pending', 'created_via' => 'gshoping_pos' ) );
+		if ( is_wp_error( $order ) || ! $order instanceof WC_Order ) {
+			return new WP_Error( 'gshoping_pos_order_failed', __( 'Could not create the sale order.', 'gshoping' ) );
+		}
+
+		$sale_items = array();
+		foreach ( $items as $line ) {
+			$product_id   = isset( $line['product_id'] ) ? absint( $line['product_id'] ) : 0;
+			$variation_id = isset( $line['variation_id'] ) ? absint( $line['variation_id'] ) : 0;
+			$quantity     = isset( $line['quantity'] ) ? wc_format_decimal( $line['quantity'], 6 ) : '';
+			$product      = $variation_id ? wc_get_product( $variation_id ) : wc_get_product( $product_id );
+
+			if ( ! $product || ! $product->exists() || ! $product->is_purchasable() || ! is_numeric( $quantity ) || (float) $quantity <= 0 || (float) $quantity > 100000 ) {
+				$order->delete( true );
+				return new WP_Error( 'gshoping_pos_invalid_line', __( 'A cart item is invalid or no longer available.', 'gshoping' ) );
+			}
+			if ( $variation_id && ( $product->get_parent_id() !== $product_id || ! $product->is_type( 'variation' ) ) ) {
+				$order->delete( true );
+				return new WP_Error( 'gshoping_pos_invalid_variation', __( 'A selected product variation is invalid.', 'gshoping' ) );
+			}
+			if ( ! $variation_id && $product->is_type( 'variation' ) ) {
+				$order->delete( true );
+				return new WP_Error( 'gshoping_pos_invalid_product', __( 'Select a valid product.', 'gshoping' ) );
+			}
+			if ( ! $order->add_product( $product, (float) $quantity ) ) {
+				$order->delete( true );
+				return new WP_Error( 'gshoping_pos_add_item_failed', __( 'Could not add a cart item to the sale.', 'gshoping' ) );
+			}
+			$sale_items[] = array(
+				'product_id'   => $variation_id ? $product->get_parent_id() : $product->get_id(),
+				'variation_id' => $variation_id,
+				'quantity'     => $quantity,
+			);
+		}
+
+		$order->calculate_taxes();
+		$order->calculate_totals( false );
+		$total         = (float) $order->get_total();
+		$cash_received = '' === $cash_received ? 0 : wc_format_decimal( $cash_received, 2 );
+		if ( ! is_numeric( $cash_received ) || (float) $cash_received < 0 ) {
+			$order->delete( true );
+			return new WP_Error( 'gshoping_pos_invalid_cash', __( 'Enter a valid cash received amount.', 'gshoping' ) );
+		}
+		$cash_received = (float) $cash_received;
+		$change        = 0.0;
+		if ( 'cash' === $payment_method ) {
+			if ( $cash_received + 0.00001 < $total ) {
+				$order->delete( true );
+				return new WP_Error( 'gshoping_pos_cash_short', __( 'Cash received is less than the sale total.', 'gshoping' ) );
+			}
+			$change = $cash_received - $total;
+		} elseif ( $cash_received > 0 ) {
+			$order->delete( true );
+			return new WP_Error( 'gshoping_pos_cash_not_allowed', __( 'Cash received is only used for cash payments.', 'gshoping' ) );
+		}
+
+		$method_titles = array(
+			'cash'          => __( 'Cash', 'gshoping' ),
+			'card'          => __( 'Card', 'gshoping' ),
+			'bank_transfer' => __( 'Bank transfer', 'gshoping' ),
+			'other'         => __( 'Other', 'gshoping' ),
+		);
+		$order->set_payment_method( 'gshoping_pos' );
+		$order->set_payment_method_title( 'POS - ' . $method_titles[ $payment_method ] );
+		$order->update_meta_data( '_gshoping_pos_payment_method', $payment_method );
+		$order->update_meta_data( '_gshoping_pos_cash_received', wc_format_decimal( $cash_received, 2 ) );
+		$order->update_meta_data( '_gshoping_pos_change', wc_format_decimal( $change, 2 ) );
+		$order->update_meta_data( '_gshoping_pos_stock_recorded', 'yes' );
+		$order->save();
+
+		$stock_result = Gshoping_Inventory::record_sale_batch( $branch_id, $sale_items, 'pos-order-' . $order->get_id(), 'pos_order', $order->get_id() );
+		if ( is_wp_error( $stock_result ) ) {
+			$order->delete( true );
+			return $stock_result;
+		}
+
+		$order->update_status( 'processing', sprintf( __( 'POS sale completed. Payment: %s. Stock ledger updated.', 'gshoping' ), $method_titles[ $payment_method ] ), true );
+		$order = wc_get_order( $order->get_id() );
+		if ( ! $order || 'processing' !== $order->get_status() ) {
+			foreach ( $sale_items as $sale_item ) {
+				Gshoping_Inventory::record_movement(
+					array(
+						'branch_id'      => $branch_id,
+						'product_id'     => $sale_item['product_id'],
+						'variation_id'   => $sale_item['variation_id'],
+						'movement_type'  => 'sale_return',
+						'quantity'       => $sale_item['quantity'],
+						'reference_type' => 'pos_recovery',
+						'reference_id'   => $order ? $order->get_id() : 0,
+						'note'           => __( 'Automatic stock recovery after POS order status failure.', 'gshoping' ),
+					)
+				);
+			}
+			return new WP_Error( 'gshoping_pos_finalize_failed', __( 'The sale could not be finalized. Review the order and stock movements.', 'gshoping' ) );
+		}
+
+		Gshoping_Audit::record(
+			'pos_sale_completed',
+			'order',
+			$order->get_id(),
+			array(
+				'branch_id'      => $branch_id,
+				'payment_method' => $payment_method,
+				'total'          => wc_format_decimal( $total, 2 ),
+			)
+		);
+		return array(
+			'order_id'       => $order->get_id(),
+			'order_number'   => $order->get_order_number(),
+			'subtotal'       => wc_format_decimal( $order->get_subtotal(), 2 ),
+			'tax'            => wc_format_decimal( $order->get_total_tax(), 2 ),
+			'total'          => wc_format_decimal( $order->get_total(), 2 ),
+			'change'         => wc_format_decimal( $change, 2 ),
+			'currency'       => get_woocommerce_currency(),
+			'payment_method' => $payment_method,
+		);
+	}
+
+	/**
+	 * Handle a protected POS checkout request.
+	 */
+	public static function ajax_checkout() {
+		check_ajax_referer( 'gshoping_pos_lookup', 'nonce' );
+		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You are not allowed to complete POS sales.', 'gshoping' ) ), 403 );
+		}
+		$raw_items      = isset( $_POST['items'] ) ? sanitize_text_field( wp_unslash( $_POST['items'] ) ) : '';
+		$items          = json_decode( $raw_items, true );
+		$payment_method = isset( $_POST['payment_method'] ) ? sanitize_key( wp_unslash( $_POST['payment_method'] ) ) : '';
+		$cash_received  = isset( $_POST['cash_received'] ) ? wc_format_decimal( wp_unslash( $_POST['cash_received'] ), 2 ) : '';
+		$result         = self::checkout( $items, $payment_method, $cash_received );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
+		}
+		wp_send_json_success( $result );
+	}
+
+	/**
 	 * Handle authenticated barcode/SKU lookup.
 	 */
 	public static function ajax_lookup() {
@@ -134,7 +305,14 @@ final class Gshoping_POS {
 						</table>
 					</div>
 					<p class="gshoping-pos-total"><strong><?php echo esc_html__( 'Subtotal', 'gshoping' ); ?>:</strong> <span id="gshoping-pos-subtotal">0.00</span></p>
-					<p class="description"><?php echo esc_html__( 'Cart is a temporary browser preview. Checkout, tax/discount rules and payment recording are not enabled yet.', 'gshoping' ); ?></p>
+					<div class="gshoping-pos-payment">
+						<label for="gshoping-pos-payment-method"><?php echo esc_html__( 'Payment method', 'gshoping' ); ?></label>
+						<select id="gshoping-pos-payment-method"><option value="cash"><?php echo esc_html__( 'Cash', 'gshoping' ); ?></option><option value="card"><?php echo esc_html__( 'Card', 'gshoping' ); ?></option><option value="bank_transfer"><?php echo esc_html__( 'Bank transfer', 'gshoping' ); ?></option><option value="other"><?php echo esc_html__( 'Other', 'gshoping' ); ?></option></select>
+						<label for="gshoping-pos-cash-received"><?php echo esc_html__( 'Cash received (cash only)', 'gshoping' ); ?></label>
+						<input id="gshoping-pos-cash-received" type="number" min="0" step="0.01" inputmode="decimal">
+						<button type="button" class="button button-primary button-hero" id="gshoping-pos-checkout"><?php echo esc_html__( 'Complete sale', 'gshoping' ); ?></button>
+						<div id="gshoping-pos-receipt" role="status" aria-live="polite"></div>
+					</div>
 				</section>
 			</div>
 		</div>
@@ -152,6 +330,10 @@ final class Gshoping_POS {
 			.gshoping-pos-cart table{min-width:480px}
 			.gshoping-pos-cart input{width:72px}
 			.gshoping-pos-total{text-align:right;font-size:20px;margin-top:18px}
+			.gshoping-pos-payment{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px;align-items:end}
+			.gshoping-pos-payment select,.gshoping-pos-payment input{min-height:40px;width:100%}
+			.gshoping-pos-payment button,#gshoping-pos-receipt{grid-column:1/-1}
+			#gshoping-pos-receipt{font-weight:600;margin-top:10px}
 			#gshoping-pos-message{margin-top:10px}
 			#gshoping-pos-message.is-error{color:#b32d2e}
 			@media(max-width:900px){.gshoping-pos-layout{grid-template-columns:1fr}.gshoping-pos-cart{order:2}.gshoping-pos-search{flex-wrap:wrap}.gshoping-pos-search input{flex-basis:100%}}
@@ -160,6 +342,10 @@ final class Gshoping_POS {
 		(function(){
 			const input=document.getElementById('gshoping-pos-code');
 			const findButton=document.getElementById('gshoping-pos-find');
+			const checkoutButton=document.getElementById('gshoping-pos-checkout');
+			const paymentMethod=document.getElementById('gshoping-pos-payment-method');
+			const cashReceived=document.getElementById('gshoping-pos-cash-received');
+			const receipt=document.getElementById('gshoping-pos-receipt');
 			const resultBox=document.getElementById('gshoping-pos-result');
 			const message=document.getElementById('gshoping-pos-message');
 			const lines=document.getElementById('gshoping-pos-cart-lines');
@@ -210,6 +396,14 @@ final class Gshoping_POS {
 			}
 			findButton.addEventListener('click',lookup);
 			input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();lookup()}});
+			paymentMethod.addEventListener('change',()=>{cashReceived.disabled=paymentMethod.value!=='cash';if(paymentMethod.value!=='cash')cashReceived.value=''});
+			checkoutButton.addEventListener('click',async()=>{
+				if(!cart.size){showMessage('Add at least one product before checkout.',true);return}
+				checkoutButton.disabled=true;showMessage('Completing sale…',false);receipt.textContent='';
+				const items=Array.from(cart.values()).map(item=>({product_id:item.product_id,variation_id:item.variation_id,quantity:item.qty}));
+				const body=new URLSearchParams({action:'gshoping_pos_checkout',nonce:nonce,items:JSON.stringify(items),payment_method:paymentMethod.value,cash_received:cashReceived.value});
+				try{const response=await fetch(ajaxUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Checkout failed.');const sale=payload.data;cart.clear();renderCart();resultBox.hidden=true;cashReceived.value='';receipt.textContent='Sale #'+sale.order_number+' · Total: '+sale.total+' '+sale.currency+' · Tax: '+sale.tax+' · Change: '+sale.change+' · Payment: '+sale.payment_method;showMessage('Sale completed successfully. Stock ledger updated.',false);input.focus()}catch(error){showMessage(error.message,true)}finally{checkoutButton.disabled=false}
+			});
 			input.focus();
 		})();
 		</script>
