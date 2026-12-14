@@ -433,7 +433,12 @@ $supplier_id = Gshoping_Suppliers::save_supplier(
 gshoping_integration_assert( is_int( $supplier_id ) && $supplier_id > 0, 'Purchase manager can create a supplier record' );
 $supplier_row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_suppliers', $supplier_id ) );
 gshoping_integration_assert( $supplier_row && 'Gshoping Test Supplier' === $supplier_row->name && 'supplier@example.test' === $supplier_row->email, 'Supplier details are sanitized and persisted' );
-$invalid_supplier = Gshoping_Suppliers::save_supplier( array( 'name' => 'Invalid Email Supplier', 'email' => 'not-an-email' ) );
+$invalid_supplier = Gshoping_Suppliers::save_supplier(
+	array(
+		'name'  => 'Invalid Email Supplier',
+		'email' => 'not-an-email',
+	)
+);
 gshoping_integration_assert( is_wp_error( $invalid_supplier ) && 'gshoping_supplier_email_invalid' === $invalid_supplier->get_error_code(), 'Invalid supplier email is rejected' );
 $updated_supplier = Gshoping_Suppliers::save_supplier(
 	array(
