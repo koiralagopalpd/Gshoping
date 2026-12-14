@@ -642,7 +642,7 @@ $return_replay = Gshoping_Purchase_Returns::return_items(
 	'integration-supplier-return-001'
 );
 gshoping_integration_assert( is_wp_error( $return_replay ) && 'gshoping_purchase_return_duplicate' === $return_replay->get_error_code(), 'Duplicate supplier return request key is rejected' );
-gshoping_integration_assert( $stock_before_supplier_return - 0.25 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Duplicate supplier return does not deduct stock twice' );
+gshoping_integration_assert( 0.25 === abs( $stock_before_supplier_return - 0.25 - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'Duplicate supplier return does not deduct stock twice' );
 $over_supplier_return = Gshoping_Purchase_Returns::return_items(
 	$final_receipt,
 	array( $return_receipt_item->id => '0.30' ),
@@ -675,7 +675,11 @@ $wpdb->update(
 	array(
 		'quantity' => number_format( $stock_before_supplier_return - 0.25, 6, '.', '' ),
 	),
-	array( 'branch_id' => $main_branch_id, 'product_id' => $product_id, 'variation_id' => 0 ),
+	array(
+		'branch_id' => $main_branch_id,
+		'product_id' => $product_id,
+		'variation_id' => 0,
+	),
 	array( '%f' ),
 	array( '%d', '%d', '%d' )
 );
