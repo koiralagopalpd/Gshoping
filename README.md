@@ -50,7 +50,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] Branch and store-location schema foundation (one active Main Store initially; branch management UI remains future work).
 - [x] Append-only stock movement ledger, current per-branch/product/variation balances and movement-history query API.
 - [x] Opening stock and controlled adjustment form with required reasons; the inventory admin page records movements and shows recent ledger history.
-- [~] Transactional stock deduction API for POS sales, using InnoDB row locks and rollback on failure; cashier POS permission is verified, but sale checkout and WooCommerce online-order integration remain pending.
+- [~] Transactional single-line stock movement API remains available. New schema v3 adds an idempotent sale-batch claim table and an atomic multi-line POS/order sale API: duplicate product lines are consolidated, stock rows are locked in deterministic order, any insufficient line rolls back the entire batch, and replayed batch keys are rejected. Real WordPress/WooCommerce CI coverage added; POS screen/payment flow, WooCommerce order lifecycle hookup and cross-channel stock reconciliation remain pending.
 - [~] Reject insufficient stock atomically; simultaneous multi-request stress testing remains pending.
 - [~] Manual purchase-return, damaged, expired and transfer movements are available in the inventory form; linked return/reversal workflows and POS sale returns remain pending.
 - [~] Ledger-based low-stock report respects product-specific or store-wide WooCommerce thresholds, and stock valuation multiplies ledger quantities by private product/variation cost prices with accounting/manager-only visibility; automatic email/push notifications remain pending.
@@ -175,6 +175,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 3 — Unified inventory (branch/store schema, InnoDB stock balances, append-only movement ledger and atomic stock movement API implemented; real WordPress/WooCommerce CI verifies opening stock, sale deduction, oversell rejection, movement history, cashier POS permissions and required adjustment reasons. Inventory admin form and recent movement list now pass real WordPress rendering tests; concurrent stress tests, online-order integration, branch management UI and browser acceptance remain pending)
+- Current phase: Phase 3 — Unified inventory (branch/store schema, InnoDB stock balances, append-only movement ledger, atomic single-line and multi-line sale APIs implemented; schema v3 adds unique idempotency keys for sale batches. Real WordPress/WooCommerce CI verifies opening stock, sale deduction, oversell rejection, batch rollback/replay protection, movement history, cashier POS permissions and required adjustment reasons. Inventory admin form and recent movement list now pass real WordPress rendering tests; concurrent stress tests, online-order integration, branch management UI and browser acceptance remain pending)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
