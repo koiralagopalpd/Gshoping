@@ -492,10 +492,9 @@ final class Gshoping_POS {
 			// WooCommerce adds an "intval" stock-amount filter at priority 10 by default.
 			// Remove it only while creating this line item; otherwise 0.50 becomes 0
 			// before a later decimal filter can preserve it.
-			$integer_quantity_filter_priority = has_filter( 'woocommerce_stock_amount', 'intval' );
-			if ( false !== $integer_quantity_filter_priority ) {
-				remove_filter( 'woocommerce_stock_amount', 'intval', $integer_quantity_filter_priority );
-			}
+			// WooCommerce registers this core callback at the default priority (10).
+			// Remove it explicitly because it converts every fractional quantity to zero.
+			remove_filter( 'woocommerce_stock_amount', 'intval', 10 );
 			$decimal_quantity_filter = static function ( $amount ) {
 				return wc_format_decimal( $amount, 6 );
 			};
@@ -504,9 +503,7 @@ final class Gshoping_POS {
 				$added_product = $order->add_product( $product, (float) $quantity );
 			} finally {
 				remove_filter( 'woocommerce_stock_amount', $decimal_quantity_filter, PHP_INT_MAX );
-				if ( false !== $integer_quantity_filter_priority ) {
-					add_filter( 'woocommerce_stock_amount', 'intval', $integer_quantity_filter_priority );
-				}
+				add_filter( 'woocommerce_stock_amount', 'intval', 10 );
 			}
 			if ( ! $added_product ) {
 				$order->delete( true );
