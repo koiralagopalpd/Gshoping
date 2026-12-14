@@ -452,7 +452,12 @@ $supplier_row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d'
 gshoping_integration_assert( $updated_supplier === $supplier_id && 'Gshoping Test Supplier Updated' === $supplier_row->name && 0 === (int) $supplier_row->is_active, 'Supplier can be updated and archived without deletion' );
 // Purchase orders must save the header and every validated item as one transaction.
 wp_set_current_user( 1 );
-$purchase_supplier_id = Gshoping_Suppliers::save_supplier( array( 'name' => 'Gshoping Purchase Supplier', 'is_active' => '1' ) );
+$purchase_supplier_id = Gshoping_Suppliers::save_supplier(
+	array(
+		'name' => 'Gshoping Purchase Supplier',
+		'is_active' => '1',
+	)
+);
 gshoping_integration_assert( is_int( $purchase_supplier_id ) && $purchase_supplier_id > 0, 'Active supplier is available for purchase order tests' );
 $stock_before_purchase = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
 $purchase_order_id = Gshoping_Purchases::create_order(
@@ -462,8 +467,16 @@ $purchase_order_id = Gshoping_Purchases::create_order(
 		'expected_date' => '2026-12-20',
 		'notes' => 'Integration purchase order',
 		'items' => array(
-			array( 'product_id' => $product_id, 'quantity' => '2.5', 'unit_cost' => '40.00' ),
-			array( 'product_id' => $product_id, 'quantity' => '1', 'unit_cost' => '15.00' ),
+			array(
+				'product_id' => $product_id,
+				'quantity' => '2.5',
+				'unit_cost' => '40.00',
+			),
+			array(
+				'product_id' => $product_id,
+				'quantity' => '1',
+				'unit_cost' => '15.00',
+			),
 		),
 	)
 );
@@ -472,18 +485,30 @@ $purchase_order = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %
 $purchase_items = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE purchase_order_id = %d ORDER BY id ASC', $wpdb->prefix . 'gshoping_purchase_order_items', $purchase_order_id ) );
 gshoping_integration_assert( $purchase_order && 'PO-' . str_pad( (string) $purchase_order_id, 8, '0', STR_PAD_LEFT ) === $purchase_order->order_number && 'draft' === $purchase_order->status, 'Purchase order number and draft status are stored' );
 gshoping_integration_assert( 2 === count( $purchase_items ) && '115.00' === wc_format_decimal( $purchase_order->subtotal, 2 ), 'Purchase order items and calculated subtotal persist correctly' );
-gshoping_integration_assert( $stock_before_purchase === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Purchase order creation does not change stock before goods receipt' );
+gshoping_integration_assert( 0.0 === abs( $stock_before_purchase - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'Purchase order creation does not change stock before goods receipt' );
 $invalid_purchase = Gshoping_Purchases::create_order(
 	array(
 		'supplier_id' => $purchase_supplier_id,
-		'items' => array( array( 'product_id' => $product_id, 'quantity' => '-1', 'unit_cost' => '20' ) ),
+		'items' => array(
+				array(
+					'product_id' => $product_id,
+					'quantity' => '-1',
+					'unit_cost' => '20',
+				),
+			),
 	)
 );
 gshoping_integration_assert( is_wp_error( $invalid_purchase ) && 'gshoping_purchase_item_invalid' === $invalid_purchase->get_error_code(), 'Invalid purchase quantity is rejected' );
 $inactive_purchase = Gshoping_Purchases::create_order(
 	array(
 		'supplier_id' => $updated_supplier,
-		'items' => array( array( 'product_id' => $product_id, 'quantity' => '1', 'unit_cost' => '20' ) ),
+		'items' => array(
+				array(
+					'product_id' => $product_id,
+					'quantity' => '1',
+					'unit_cost' => '20',
+				),
+			),
 	)
 );
 gshoping_integration_assert( is_wp_error( $inactive_purchase ) && 'gshoping_purchase_supplier_invalid' === $inactive_purchase->get_error_code(), 'Archived suppliers cannot receive new purchase orders' );
