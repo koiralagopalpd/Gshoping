@@ -26,7 +26,7 @@ final class Gshoping_WooCommerce {
 		add_action( 'woocommerce_after_product_object_save', array( __CLASS__, 'product_saved' ), 10, 2 );
 		add_action( 'woocommerce_created_customer', array( __CLASS__, 'customer_created' ), 10, 3 );
 		add_action( 'woocommerce_order_status_changed', array( __CLASS__, 'order_status_changed' ), 10, 4 );
-		add_action( 'woocommerce_order_refunded', array( __CLASS__, 'order_refunded' ), 10, 3 );
+		add_action( 'woocommerce_order_refunded', array( __CLASS__, 'order_refunded' ), 10, 2 );
 	}
 
 	/**
@@ -159,9 +159,10 @@ final class Gshoping_WooCommerce {
 	 *
 	 * @param int   $order_id Order ID.
 	 * @param int   $refund_id Refund ID.
-	 * @param float $amount Refund amount.
-	 */
-	public static function order_refunded( $order_id, $refund_id, $amount ) {
+		 */
+	public static function order_refunded( $order_id, $refund_id ) {
+		$refund = wc_get_order( absint( $refund_id ) );
+		$amount = $refund instanceof WC_Order_Refund ? $refund->get_amount() : 0;
 		Gshoping_Audit::record(
 			'woocommerce_order_refunded',
 			'refund',
