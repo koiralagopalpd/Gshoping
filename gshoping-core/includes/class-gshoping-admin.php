@@ -116,6 +116,8 @@ final class Gshoping_Admin {
 		$selected_product = isset( $_GET['product_id'] ) ? absint( $_GET['product_id'] ) : 0;
 		$recent_movements = Gshoping_Inventory::get_recent_movements( 50 );
 		$low_stock_items  = Gshoping_Inventory::get_low_stock_items( 500 );
+		$can_view_valuation = current_user_can( 'gshoping_manage_accounting' ) || current_user_can( 'manage_woocommerce' );
+		$stock_valuation   = $can_view_valuation ? Gshoping_Inventory::get_stock_valuation( 500 ) : array( 'items' => array(), 'total' => 0 );
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Inventory', 'gshoping' ); ?></h1>
@@ -233,6 +235,36 @@ final class Gshoping_Admin {
 					<?php endif; ?>
 				</tbody>
 			</table>
+
+			<?php if ( $can_view_valuation ) : ?>
+				<h2><?php echo esc_html__( 'Stock valuation (cost price)', 'gshoping' ); ?></h2>
+				<p><?php echo esc_html__( 'Valuation uses ledger quantities multiplied by private internal cost prices. Items without a saved cost price are excluded.', 'gshoping' ); ?></p>
+				<p><strong><?php echo esc_html__( 'Total stock value:', 'gshoping' ); ?></strong> <?php echo wp_kses_post( wc_price( $stock_valuation['total'] ) ); ?></p>
+				<table class="widefat striped">
+					<thead><tr>
+						<th><?php echo esc_html__( 'Store ID', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Product', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Quantity', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Unit cost', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Stock value', 'gshoping' ); ?></th>
+					</tr></thead>
+					<tbody>
+						<?php if ( empty( $stock_valuation['items'] ) ) : ?>
+							<tr><td colspan="5"><?php echo esc_html__( 'No ledger items with an internal cost price were found.', 'gshoping' ); ?></td></tr>
+						<?php else : ?>
+							<?php foreach ( $stock_valuation['items'] as $valuation_item ) : ?>
+								<tr>
+									<td><?php echo esc_html( $valuation_item->branch_id ); ?></td>
+									<td><?php echo esc_html( $valuation_item->product_name ); ?></td>
+									<td><?php echo esc_html( $valuation_item->quantity ); ?></td>
+									<td><?php echo wp_kses_post( wc_price( $valuation_item->cost_price ) ); ?></td>
+									<td><?php echo wp_kses_post( wc_price( $valuation_item->stock_value ) ); ?></td>
+								</tr>
+							<?php endforeach; ?>
+						<?php endif; ?>
+					</tbody>
+				</table>
+			<?php endif; ?>
 
 			<h2><?php echo esc_html__( 'Recent stock movements', 'gshoping' ); ?></h2>
 			<table class="widefat striped">
