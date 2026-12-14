@@ -51,8 +51,9 @@ final class Gshoping_Suppliers {
 			return new WP_Error( 'gshoping_supplier_name_required', __( 'Enter a supplier name of no more than 190 characters.', 'gshoping' ) );
 		}
 
-		$email = isset( $input['email'] ) ? sanitize_email( wp_unslash( $input['email'] ) ) : '';
-		if ( '' !== $email && ! is_email( $email ) ) {
+		$raw_email = isset( $input['email'] ) ? trim( (string) wp_unslash( $input['email'] ) ) : '';
+		$email = '' !== $raw_email ? sanitize_email( $raw_email ) : '';
+		if ( '' !== $raw_email && ( '' === $email || ! is_email( $email ) ) ) {
 			return new WP_Error( 'gshoping_supplier_email_invalid', __( 'Enter a valid supplier email address.', 'gshoping' ) );
 		}
 
