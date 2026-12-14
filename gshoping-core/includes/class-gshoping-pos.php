@@ -492,10 +492,21 @@ final class Gshoping_POS {
 			// WooCommerce adds an "intval" stock-amount filter at priority 10 by default.
 			// Remove it only while creating this line item; otherwise 0.50 becomes 0
 			// before a later decimal filter can preserve it.
-			// WooCommerce defaults stock amounts to integers. Preserve and temporarily
-			// replace the complete filter stack so no earlier callback truncates decimals.
+			// WooCommerce defaults stock amounts to integers. Preserve all registered
+			// callbacks, then temporarily use decimal normalization for this order item.
 			global $wp_filter;
-			$original_stock_amount_filters = isset( $wp_filter['woocommerce_stock_amount'] ) ? clone $wp_filter['woocommerce_stock_amount'] : null;
+			$original_stock_amount_callbacks = array();
+			if ( isset( $wp_filter['woocommerce_stock_amount']->callbacks ) ) {
+				foreach ( $wp_filter['woocommerce_stock_amount']->callbacks as $priority => $callbacks ) {
+					foreach ( $callbacks as $callback ) {
+						$original_stock_amount_callbacks[] = array(
+							'function'      => $callback['function'],
+						'priority'      => $priority,
+						'accepted_args' => $callback['accepted_args'],
+						);
+					}
+				}
+			}
 			remove_all_filters( 'woocommerce_stock_amount' );
 			$decimal_quantity_filter = static function ( $amount ) {
 				return wc_format_decimal( $amount, 6 );
@@ -505,8 +516,8 @@ final class Gshoping_POS {
 				$added_product = $order->add_product( $product, (float) $quantity );
 			} finally {
 				remove_all_filters( 'woocommerce_stock_amount' );
-				if ( $original_stock_amount_filters instanceof WP_Hook ) {
-					$wp_filter['woocommerce_stock_amount'] = $original_stock_amount_filters;
+				foreach ( $original_stock_amount_callbacks as $callback ) {
+					add_filter( 'woocommerce_stock_amount', $callback['function'], $callback['priority'], $callback['accepted_args'] );
 				}
 			}
 			if ( ! $added_product ) {
