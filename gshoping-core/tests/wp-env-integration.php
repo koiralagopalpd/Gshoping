@@ -1009,6 +1009,8 @@ $pos_discount_sale = Gshoping_POS::checkout(
 gshoping_integration_assert( is_array( $pos_discount_sale ) && '5.00' === $pos_discount_sale['discount'], 'POS applies and reports a fixed manager discount' );
 $pos_discount_order = wc_get_order( (int) $pos_discount_sale['order_id'] );
 gshoping_integration_assert( $pos_discount_order && '5.00' === $pos_discount_order->get_meta( '_gshoping_pos_discount_amount', true ), 'POS persists discount amount on the WooCommerce order' );
+$pos_discount_receipt = Gshoping_POS::get_receipt_html( $pos_discount_order );
+gshoping_integration_assert( false !== strpos( $pos_discount_receipt, 'Discount' ), 'POS receipt displays the applied discount' );
 $pos_discount_order->delete( true );
 
 $pos_discount_too_large = Gshoping_POS::checkout(
@@ -1058,6 +1060,8 @@ gshoping_integration_assert( is_array( $pos_split_sale ) && 'split' === $pos_spl
 $pos_split_order = wc_get_order( (int) $pos_split_sale['order_id'] );
 $pos_saved_tenders = $pos_split_order ? $pos_split_order->get_meta( '_gshoping_pos_tenders', true ) : array();
 gshoping_integration_assert( is_array( $pos_saved_tenders ) && 2 === count( $pos_saved_tenders ), 'POS persists both split tender records on the WooCommerce order' );
+$pos_split_receipt = Gshoping_POS::get_receipt_html( $pos_split_order );
+gshoping_integration_assert( false !== strpos( $pos_split_receipt, 'Cash' ) && false !== strpos( $pos_split_receipt, 'Card' ), 'POS receipt displays each split payment method' );
 gshoping_integration_assert( abs( (float) $pos_split_sale['change'] - ( 1000.00 - (float) $pos_saved_tenders[0]['amount'] ) ) < 0.00001, 'POS calculates change only from the cash split portion' );
 $pos_split_order->delete( true );
 
