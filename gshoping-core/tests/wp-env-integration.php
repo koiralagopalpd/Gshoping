@@ -322,44 +322,18 @@ $return_product = new WC_Product_Simple();
 $return_product->set_name( 'Gshoping Refund Return Sample' );
 $return_product->set_status( 'publish' );
 $return_product_id = $return_product->save();
-Gshoping_Inventory::record_movement(
-	array(
-		'branch_id'     => $main_branch_id,
-		'product_id'    => $return_product_id,
-		'movement_type' => 'opening',
-		'quantity'      => '8',
-		'note'          => 'Refund test opening stock',
-	)
-);
+Gshoping_Inventory::record_movement( array( 'branch_id' => $main_branch_id, 'product_id' => $return_product_id, 'movement_type' => 'opening', 'quantity' => '8', 'note' => 'Refund test opening stock' ) );
 $return_order = wc_create_order();
 $return_line = new WC_Order_Item_Product();
 $return_line->set_product( wc_get_product( $return_product_id ) );
 $return_line->set_quantity( 3 );
-$return_line->set_subtotal( '375' );
-$return_line->set_total( '375' );
 $return_order->add_item( $return_line );
-$return_order->calculate_totals();
 $return_order->set_status( 'processing' );
 $return_order->save();
 wp_set_current_user( 0 );
 Gshoping_WooCommerce::order_status_changed( $return_order->get_id(), 'pending', 'processing', $return_order );
 gshoping_integration_assert( 5.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Refund test order deducts its original sold quantity' );
-$return_refund = wc_create_refund(
-	array(
-		'order_id'      => $return_order->get_id(),
-		'amount'        => 10,
-		'reason'        => 'Partial quantity return',
-		'line_items'    => array(
-			$return_line->get_id() => array(
-				'qty'          => 1,
-				'refund_total' => 10,
-				'refund_tax'   => array(),
-			),
-		),
-		'refund_payment' => false,
-		'restock_items'  => false,
-	)
-);
+$return_refund = wc_create_refund( array( 'order_id' => $return_order->get_id(), 'amount' => 10, 'reason' => 'Partial quantity return', 'line_items' => array( $return_line->get_id() => array( 'qty' => 1, 'refund_total' => 10, 'refund_tax' => array() ) ), 'refund_payment' => false, 'restock_items' => false ) );
 gshoping_integration_assert( $return_refund instanceof WC_Order_Refund, 'WooCommerce partial refund record is created' );
 Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $return_refund->get_id(), 10 );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Partial refund restores exactly one item to the ledger' );
@@ -370,7 +344,6 @@ $cancel_line = new WC_Order_Item_Product();
 $cancel_line->set_product( wc_get_product( $return_product_id ) );
 $cancel_line->set_quantity( 2 );
 $cancel_order->add_item( $cancel_line );
-$cancel_order->calculate_totals();
 $cancel_order->set_status( 'processing' );
 $cancel_order->save();
 Gshoping_WooCommerce::order_status_changed( $cancel_order->get_id(), 'pending', 'processing', $cancel_order );

@@ -290,9 +290,9 @@ final class Gshoping_Order_Returns {
 	/**
 	 * Add an order note for operational visibility.
 	 *
-	 * @param WC_Order       $order Order.
-	 * @param array|WP_Error  $result Return result.
-	 * @param string        $kind Event type.
+	 * @param WC_Order $order Order.
+	 * @param array|WP_Error $result Return result.
+	 * @param string $kind Event type.
 	 */
 	private static function add_order_note( $order, $result, $kind ) {
 		if ( is_wp_error( $result ) ) {
