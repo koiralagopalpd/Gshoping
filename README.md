@@ -52,7 +52,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] Opening stock and controlled adjustment form with required reasons; the inventory admin page records movements and shows recent ledger history.
 - [~] Transactional single-line stock movement API remains available. Schema v4 adds the supplier directory table; schema v5 adds purchase order headers and line items; schema v3 adds an idempotent sale-batch claim table and an atomic multi-line sale API. WooCommerce orders entering processing/completed now sync their exact order lines to the Main Store ledger, including unauthenticated checkout/webhook execution; repeated status transitions cannot deduct twice. Insufficient stock or mismatched order lines are logged on the order for review. Idempotent partial/full refund and cancellation stock returns now restore only quantities from recorded sales; refund replay and over-return checks are covered by real WordPress/WooCommerce integration tests. Multi-branch routing, POS screen/payment flow and concurrency stress testing remain pending.
 - [~] Reject insufficient stock atomically; simultaneous multi-request stress testing remains pending.
-- [~] Manual purchase-return, damaged, expired and transfer movements are available in the inventory form; linked return/reversal workflows and POS sale returns remain pending.
+- [~] Manual purchase-return, damaged, expired and transfer movements are available in the inventory form; linked reversals and transfer workflows remain pending. POS customer returns are verified in Phase 5.
 - [~] Ledger-based low-stock report respects product-specific or store-wide WooCommerce thresholds, and stock valuation multiplies ledger quantities by private product/variation cost prices with accounting/manager-only visibility; automatic email/push notifications remain pending.
 - [x] Read-only reconciliation report compares WooCommerce-managed stock with the combined ledger quantity, includes managed items with no ledger row, and flags differences without changing either stock source (real WordPress/WooCommerce CI verifies mismatch reporting).
 
@@ -71,7 +71,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] POS fixed/percentage discounts and split tender recording are implemented with manager-only discount permission, proportional pre-tax allocation, exact tender-total reconciliation, and cash-change handling (WordPress/WooCommerce integration and PHP 7.4/8.1/8.2/8.3/8.4 checks passed in workflow #261). External payment gateway processing remains pending.
 - [x] POS receipt page renders order items, discount, tax, totals, payment tenders, cash/change and store details, with a nonce-protected link and 80mm thermal-print CSS (real WordPress/WooCommerce integration and PHP 7.4/8.1/8.2/8.3/8.4 checks passed in workflow #270). This is a sales receipt, not an IRD/CBMS tax invoice.
 - [x] Schema v10 adds cashier register sessions (opening float, expected/count cash, variance and open/close audit) and session-scoped parked carts with one-time resume. Checkout requires an open register; unresolved parked carts block register close. Real WordPress/WooCommerce integration (including v9→v10 additive migration, park/resume replay protection, cash reconciliation) and PHP 7.4/8.1/8.2/8.3/8.4 checks all passed in workflow #290.
-- [~] POS customer returns and numbered credit notes are implemented with order-line quantity limits, replay protection and transactional stock restoration; integration verification is pending. Cash payout is a manual cashier action, store credit is a record only, and no card/bank gateway refund is performed.
+- [x] POS customer returns and numbered credit notes are implemented with order-line quantity limits, replay protection, fractional quantity support and transactional stock restoration; all six CI jobs passed in workflow #316. Cash payout is a manual cashier action, store credit is a record only, and no card/bank gateway refund is performed.
 - [ ] Cash drawer opening/closing and shift reconciliation.
 
 ### Phase 6 — Online shopping storefront
@@ -174,6 +174,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 5 — Point of Sale (cashier screen, checkout, discounts/split tender, printable sales receipt, register sessions and parked-sale recovery verified in workflows #248, #252, #261, #270 and #290; POS returns/credit notes are awaiting CI verification). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
+- Current phase: Phase 5 — Point of Sale (cashier screen, checkout, discounts/split tender, printable sales receipt, register sessions and parked-sale recovery verified in workflows #248, #252, #261, #270 and #290; POS returns/credit notes verified in workflow #316). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
