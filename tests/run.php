@@ -104,7 +104,7 @@ check(isset($GLOBALS['activation']),'activation hook registered');
 check(isset($GLOBALS['deactivation']),'deactivation hook registered');
 check(count($GLOBALS['hooks']['plugins_loaded']) >= 3,'initialization hooks registered');
 call_user_func($GLOBALS['activation']);
-check(count($GLOBALS['deltas']) === 8,'eight schema tables passed to dbDelta');
+check(count($GLOBALS['deltas']) === 10,'ten schema tables passed to dbDelta');
 check(count($GLOBALS['wpdb']->inserts) === 1,'initial store inserted');
 check($GLOBALS['wpdb']->inserts[0][1]['code'] === 'MAIN','initial store code is MAIN');
 check(get_option('gshoping_db_version') === GSHOPING_DB_VERSION,'schema version saved');
