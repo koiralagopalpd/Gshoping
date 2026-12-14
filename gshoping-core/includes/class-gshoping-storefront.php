@@ -22,6 +22,7 @@ final class Gshoping_Storefront {
 		add_shortcode( 'gshoping_storefront', array( __CLASS__, 'render' ) );
 		add_shortcode( 'gshoping_cart', array( __CLASS__, 'render_cart' ) );
 		add_shortcode( 'gshoping_checkout', array( __CLASS__, 'render_checkout' ) );
+		add_shortcode( 'gshoping_account', array( __CLASS__, 'render_account' ) );
 		add_filter( 'the_content', array( __CLASS__, 'filter_product_content' ), 20 );
 	}
 
@@ -100,6 +101,20 @@ final class Gshoping_Storefront {
 
 		self::enqueue_styles();
 		return '<section class="gshoping-commerce-page gshoping-commerce-page--checkout">' . do_shortcode( '[woocommerce_checkout]' ) . '</section>';
+	}
+
+	/**
+	 * Render the WooCommerce customer account, login and order-history area.
+	 *
+	 * @return string
+	 */
+	public static function render_account() {
+		if ( ! function_exists( 'WC' ) || ! shortcode_exists( 'woocommerce_my_account' ) ) {
+			return '';
+		}
+
+		self::enqueue_styles();
+		return '<section class="gshoping-commerce-page gshoping-commerce-page--account">' . do_shortcode( '[woocommerce_my_account]' ) . '</section>';
 	}
 
 	/**
