@@ -1202,6 +1202,8 @@ gshoping_integration_assert( ! Gshoping_POS::get_active_session(), 'Closed regis
 
 $pos_return_item_ids = array_keys( $pos_order->get_items( 'line_item' ) );
 $pos_return_item_id = (int) reset( $pos_return_item_ids );
+$pos_return_order_item = $pos_order->get_item( $pos_return_item_id );
+gshoping_integration_assert( $pos_return_order_item && abs( 0.50 - (float) $pos_return_order_item->get_quantity() ) < 0.000001, 'POS WooCommerce order preserves fractional sold quantity for returns' );
 $pos_stock_before_return = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
 $pos_return = Gshoping_POS_Returns::record_return(
 	(int) $pos_order->get_id(),
