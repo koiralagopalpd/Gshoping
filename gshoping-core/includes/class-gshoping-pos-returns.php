@@ -115,7 +115,7 @@ final class Gshoping_POS_Returns {
 			$available = (float) $sold_item->get_quantity() - $returned;
 			if ( $line['quantity'] > $available + 0.0000005 ) {
 				$wpdb->query( 'ROLLBACK' );
-				return new WP_Error( 'gshoping_pos_return_exceeds_sold', __( 'Return quantity exceeds the remaining sold quantity.', 'gshoping' ) );
+				return new WP_Error( 'gshoping_pos_return_exceeds_sold', sprintf( __( 'Return quantity exceeds the remaining sold quantity (item %1$d, sold %2$s, previously returned %3$s, requested %4$s).', 'gshoping' ), (int) $line['order_item_id'], (string) $sold_item->get_quantity(), (string) $returned, (string) $line['quantity'] ) );
 			}
 			$total += $line['quantity'] * $line['unit_value'];
 		}
@@ -183,8 +183,9 @@ final class Gshoping_POS_Returns {
 					'variation_id' => $line['variation_id'],
 					'quantity' => $quantity,
 					'line_amount' => wc_format_decimal( $line['quantity'] * $line['unit_value'], 2 ),
+					'created_at' => $now,
 				),
-				array( '%d', '%d', '%d', '%d', '%s', '%s' )
+				array( '%d', '%d', '%d', '%d', '%s', '%s', '%s' )
 			);
 			if ( ! $wpdb->insert_id ) {
 				$wpdb->query( 'ROLLBACK' );
