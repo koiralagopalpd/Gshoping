@@ -43,6 +43,8 @@ $expected_tables = array(
 	$wpdb->prefix . 'gshoping_purchase_return_items',
 	$wpdb->prefix . 'gshoping_supplier_credits',
 	$wpdb->prefix . 'gshoping_supplier_credit_applications',
+	$wpdb->prefix . 'gshoping_pos_register_sessions',
+	$wpdb->prefix . 'gshoping_pos_parked_sales',
 );
 foreach ( $expected_tables as $table ) {
 	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
@@ -85,7 +87,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '9' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 9' );
+gshoping_integration_assert( '10' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 9' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
@@ -967,6 +969,35 @@ update_option( 'WPLANG', 'ne_NP' );
 $nepali = Gshoping_Catalogue::translate_nepali_catalogue_labels( 'बारकोड', 'Barcode', 'gshoping' );
 gshoping_integration_assert( 'बारकोड' === $nepali, 'Nepali catalogue translation function returns Nepali label' );
 
+// Open a cashier register before POS sales and verify duplicate sessions are blocked.
+$pos_session_id = Gshoping_POS::open_register_session( '100.00' );
+gshoping_integration_assert( is_int( $pos_session_id ) && $pos_session_id > 0, 'Cashier can open a register session with an opening float' );
+$pos_session = Gshoping_POS::get_active_session();
+gshoping_integration_assert( $pos_session && (int) $pos_session->id === $pos_session_id && 'open' === $pos_session->status, 'New register session is active for its cashier' );
+$duplicate_pos_session = Gshoping_POS::open_register_session( '50.00' );
+gshoping_integration_assert( is_wp_error( $duplicate_pos_session ) && 'gshoping_pos_session_already_open' === $duplicate_pos_session->get_error_code(), 'Cashier cannot open a second register while one is already open' );
+
+// Park and resume a cart within the current register session.
+$parked_sale_id = Gshoping_POS::park_sale(
+	array(
+		array(
+			'product_id'   => $product_id,
+			'variation_id' => 0,
+			'quantity'     => '0.25',
+		),
+	),
+	'percent',
+	'5.00',
+	'Integration parked cart'
+);
+gshoping_integration_assert( is_int( $parked_sale_id ) && $parked_sale_id > 0, 'Cashier can park a valid cart in the open session' );
+$parked_sales = Gshoping_POS::get_parked_sales();
+gshoping_integration_assert( 1 === count( $parked_sales ) && (int) $parked_sales[0]['id'] === $parked_sale_id, 'Parked sale appears only in the owning cashier session list' );
+$resumed_sale = Gshoping_POS::resume_parked_sale( $parked_sale_id );
+gshoping_integration_assert( is_array( $resumed_sale ) && 'Integration parked cart' === $resumed_sale['label'] && '5.00' === $resumed_sale['discount_value'], 'Cashier can resume the saved cart and discount settings' );
+$parked_replay = Gshoping_POS::resume_parked_sale( $parked_sale_id );
+gshoping_integration_assert( is_wp_error( $parked_replay ) && 'gshoping_pos_parked_missing' === $parked_replay->get_error_code(), 'A parked sale cannot be resumed twice' );
+
 // Verify POS checkout creates a WooCommerce order, records payment and deducts stock once.
 $pos_stock_before_checkout = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
 $pos_checkout = Gshoping_POS::checkout(
@@ -1111,6 +1142,18 @@ $pos_oversell = Gshoping_POS::checkout(
 	''
 );
 gshoping_integration_assert( is_wp_error( $pos_oversell ) && 'gshoping_insufficient_stock' === $pos_oversell->get_error_code(), 'POS checkout rejects overselling' );
+// Close the register and reconcile the opening float plus cash sales less change.
+$pos_cash_tenders = $pos_order->get_meta( '_gshoping_pos_tenders', true );
+$pos_cash_tender_total = 0.0;
+foreach ( $pos_cash_tenders as $pos_tender ) {
+	if ( 'cash' === $pos_tender['method'] ) {
+		$pos_cash_tender_total += (float) $pos_tender['amount'];
+	}
+}
+$pos_expected_cash = 100.00 + $pos_cash_tender_total - (float) $pos_order->get_meta( '_gshoping_pos_change', true );
+$closed_pos_session = Gshoping_POS::close_register_session( wc_format_decimal( $pos_expected_cash, 2 ), 'Integration close' );
+gshoping_integration_assert( is_array( $closed_pos_session ) && '0.00' === $closed_pos_session['cash_difference'], 'Register close reconciles expected and counted cash exactly' );
+gshoping_integration_assert( ! Gshoping_POS::get_active_session(), 'Closed register is no longer active for the cashier' );
 $pos_order->delete( true );
 
 wp_delete_post( $second_batch_product_id, true );
