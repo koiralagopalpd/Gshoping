@@ -309,6 +309,8 @@ final class Gshoping_POS {
 			array(
 				'branch_id'      => $branch_id,
 				'payment_method' => $payment_method,
+				'discount'       => wc_format_decimal( $discount_amount, 2 ),
+				'tenders'        => $normalized_tenders,
 				'total'          => wc_format_decimal( $total, 2 ),
 			)
 		);
