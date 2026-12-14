@@ -75,7 +75,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '4' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 4' );
+gshoping_integration_assert( '5' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 5' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
@@ -450,6 +450,48 @@ $updated_supplier = Gshoping_Suppliers::save_supplier(
 );
 $supplier_row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_suppliers', $supplier_id ) );
 gshoping_integration_assert( $updated_supplier === $supplier_id && 'Gshoping Test Supplier Updated' === $supplier_row->name && 0 === (int) $supplier_row->is_active, 'Supplier can be updated and archived without deletion' );
+// Purchase orders must save the header and every validated item as one transaction.
+wp_set_current_user( 1 );
+$purchase_supplier_id = Gshoping_Suppliers::save_supplier( array( 'name' => 'Gshoping Purchase Supplier', 'is_active' => '1' ) );
+gshoping_integration_assert( is_int( $purchase_supplier_id ) && $purchase_supplier_id > 0, 'Active supplier is available for purchase order tests' );
+$stock_before_purchase = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
+$purchase_order_id = Gshoping_Purchases::create_order(
+	array(
+		'supplier_id' => $purchase_supplier_id,
+		'order_date' => '2026-12-14',
+		'expected_date' => '2026-12-20',
+		'notes' => 'Integration purchase order',
+		'items' => array(
+			array( 'product_id' => $product_id, 'quantity' => '2.5', 'unit_cost' => '40.00' ),
+			array( 'product_id' => $product_id, 'quantity' => '1', 'unit_cost' => '15.00' ),
+		),
+	)
+);
+gshoping_integration_assert( is_int( $purchase_order_id ) && $purchase_order_id > 0, 'Purchase manager can create a purchase order with multiple items' );
+$purchase_order = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_purchase_orders', $purchase_order_id ) );
+$purchase_items = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE purchase_order_id = %d ORDER BY id ASC', $wpdb->prefix . 'gshoping_purchase_order_items', $purchase_order_id ) );
+gshoping_integration_assert( $purchase_order && 'PO-' . str_pad( (string) $purchase_order_id, 8, '0', STR_PAD_LEFT ) === $purchase_order->order_number && 'draft' === $purchase_order->status, 'Purchase order number and draft status are stored' );
+gshoping_integration_assert( 2 === count( $purchase_items ) && '115.00' === wc_format_decimal( $purchase_order->subtotal, 2 ), 'Purchase order items and calculated subtotal persist correctly' );
+gshoping_integration_assert( $stock_before_purchase === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Purchase order creation does not change stock before goods receipt' );
+$invalid_purchase = Gshoping_Purchases::create_order(
+	array(
+		'supplier_id' => $purchase_supplier_id,
+		'items' => array( array( 'product_id' => $product_id, 'quantity' => '-1', 'unit_cost' => '20' ) ),
+	)
+);
+gshoping_integration_assert( is_wp_error( $invalid_purchase ) && 'gshoping_purchase_item_invalid' === $invalid_purchase->get_error_code(), 'Invalid purchase quantity is rejected' );
+$inactive_purchase = Gshoping_Purchases::create_order(
+	array(
+		'supplier_id' => $updated_supplier,
+		'items' => array( array( 'product_id' => $product_id, 'quantity' => '1', 'unit_cost' => '20' ) ),
+	)
+);
+gshoping_integration_assert( is_wp_error( $inactive_purchase ) && 'gshoping_purchase_supplier_invalid' === $inactive_purchase->get_error_code(), 'Archived suppliers cannot receive new purchase orders' );
+gshoping_integration_assert( true === Gshoping_Purchases::mark_ordered( $purchase_order_id ), 'Draft purchase order can be marked ordered' );
+$purchase_order = $wpdb->get_row( $wpdb->prepare( 'SELECT status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_purchase_orders', $purchase_order_id ) );
+gshoping_integration_assert( $purchase_order && 'ordered' === $purchase_order->status, 'Purchase order status transition persists' );
+$repeat_ordered = Gshoping_Purchases::mark_ordered( $purchase_order_id );
+gshoping_integration_assert( is_wp_error( $repeat_ordered ), 'Already ordered purchase order cannot be transitioned twice' );
 wp_set_current_user( $cashier_user_id );
 $forbidden_supplier = Gshoping_Suppliers::save_supplier( array( 'name' => 'Cashier Supplier Attempt' ) );
 gshoping_integration_assert( is_wp_error( $forbidden_supplier ) && 'gshoping_supplier_forbidden' === $forbidden_supplier->get_error_code(), 'Cashier cannot create supplier records' );
@@ -469,6 +511,11 @@ ob_start();
 Gshoping_Suppliers::render_page();
 $supplier_page_html = ob_get_clean();
 gshoping_integration_assert( false !== strpos( $supplier_page_html, 'Supplier directory' ) && false !== strpos( $supplier_page_html, 'gshoping_supplier_name' ), 'Supplier admin page renders the supplier form and directory' );
+ob_start();
+Gshoping_Purchases::render_page();
+$purchase_page_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $purchase_page_html, 'New purchase order' ) && false !== strpos( $purchase_page_html, 'gshoping_create_purchase_order' ), 'Purchase order admin page renders the protected form' );
+gshoping_integration_assert( false !== strpos( $purchase_page_html, 'Recent purchase orders' ) && false !== strpos( $purchase_page_html, 'PO-' ), 'Purchase order admin page lists saved orders' );
 
 $duplicate = new WC_Product_Simple();
 $duplicate->set_name( 'Gshoping Duplicate Barcode Sample' );
@@ -687,6 +734,6 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '4' === get_option( 'gshoping_db_version' ), 'Schema version advances to v4 after additive install' );
+gshoping_integration_assert( '5' === get_option( 'gshoping_db_version' ), 'Schema version advances to v5 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
