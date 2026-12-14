@@ -69,7 +69,10 @@ final class Gshoping_Supplier_Finance {
 			return new WP_Error( 'gshoping_invoice_duplicate', __( 'Invoice could not be saved; check for a duplicate invoice number.', 'gshoping' ) );
 		}
 		$id = (int) $wpdb->insert_id;
-		Gshoping_Audit::record( 'supplier_invoice_created', 'supplier_invoice', $id, array( 'supplier_id' => $supplier_id, 'amount' => $amount ) );
+		Gshoping_Audit::record( 'supplier_invoice_created', 'supplier_invoice', $id, array(
+				'supplier_id' => $supplier_id,
+				'amount' => $amount,
+			) );
 		return $id;
 	}
 
@@ -116,14 +119,28 @@ final class Gshoping_Supplier_Finance {
 			return new WP_Error( 'gshoping_payment_overpay', __( 'Payment cannot exceed the outstanding invoice balance.', 'gshoping' ) );
 		}
 		$now = current_time( 'mysql', true );
-		$inserted = $wpdb->insert( $payments, array( 'invoice_id' => $invoice_id, 'request_key' => $request_key, 'amount' => $amount, 'method' => $method, 'paid_at' => $now, 'created_by' => get_current_user_id() ), array( '%d', '%s', '%f', '%s', '%s', '%d' ) );
+		$inserted = $wpdb->insert( $payments, array(
+				'invoice_id' => $invoice_id,
+				'request_key' => $request_key,
+				'amount' => $amount,
+				'method' => $method,
+				'paid_at' => $now,
+				'created_by' => get_current_user_id(),
+			),
+			array( '%d', '%s', '%f', '%s', '%s', '%d' ) );
 		if ( false === $inserted ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_payment_save_failed', __( 'Payment could not be saved.', 'gshoping' ) );
 		}
 		$new_paid = round( (float) $invoice->paid_amount + (float) $amount, 2 );
 		$status = $new_paid >= (float) $invoice->amount - 0.00001 ? 'paid' : 'partial';
-		$updated = $wpdb->update( $invoices, array( 'paid_amount' => wc_format_decimal( $new_paid, 2 ), 'status' => $status ), array( 'id' => $invoice_id ), array( '%f', '%s' ), array( '%d' ) );
+		$updated = $wpdb->update( $invoices, array(
+				'paid_amount' => wc_format_decimal( $new_paid, 2 ),
+				'status' => $status,
+			),
+			array( 'id' => $invoice_id ),
+			array( '%f', '%s' ),
+			array( '%d' ) );
 		if ( false === $updated ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_payment_update_failed', __( 'Invoice balance could not be updated.', 'gshoping' ) );
@@ -133,7 +150,11 @@ final class Gshoping_Supplier_Finance {
 			return new WP_Error( 'gshoping_payment_commit_failed', __( 'Payment could not be committed.', 'gshoping' ) );
 		}
 		$payment_id = (int) $wpdb->insert_id;
-		Gshoping_Audit::record( 'supplier_payment_recorded', 'supplier_payment', $payment_id, array( 'invoice_id' => $invoice_id, 'amount' => $amount, 'method' => $method ) );
+		Gshoping_Audit::record( 'supplier_payment_recorded', 'supplier_payment', $payment_id, array(
+				'invoice_id' => $invoice_id,
+				'amount' => $amount,
+				'method' => $method,
+			) );
 		return $payment_id;
 	}
 
@@ -153,9 +174,9 @@ final class Gshoping_Supplier_Finance {
 	public static function handle_payment() {
 		check_admin_referer( 'gshoping_record_supplier_payment' );
 		$invoice_id = isset( $_POST['invoice_id'] ) ? absint( wp_unslash( $_POST['invoice_id'] ) ) : 0;
-		$amount = isset( $_POST['amount'] ) ? wp_unslash( $_POST['amount'] ) : '';
-		$method = isset( $_POST['method'] ) ? wp_unslash( $_POST['method'] ) : '';
-		$key = isset( $_POST['request_key'] ) ? wp_unslash( $_POST['request_key'] ) : '';
+		$amount = isset( $_POST['amount'] ) ? sanitize_text_field( wp_unslash( $_POST['amount'] ) ) : '';
+		$method = isset( $_POST['method'] ) ? sanitize_key( wp_unslash( $_POST['method'] ) ) : '';
+		$key = isset( $_POST['request_key'] ) ? sanitize_text_field( wp_unslash( $_POST['request_key'] ) ) : '';
 		self::record_payment( $invoice_id, $amount, $method, $key );
 		wp_safe_redirect( add_query_arg( array( 'page' => 'gshoping-supplier-finance' ), admin_url( 'admin.php' ) ) );
 		exit;
@@ -188,11 +209,43 @@ final class Gshoping_Supplier_Finance {
 			</form>
 			<h2><?php echo esc_html__( 'Invoices and outstanding balances', 'gshoping' ); ?></h2>
 			<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Supplier', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Invoice', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Date', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Paid', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Outstanding', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Status', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Record payment', 'gshoping' ); ?></th></tr></thead><tbody>
-			<?php if ( empty( $invoices ) ) : ?><tr><td colspan="8"><?php echo esc_html__( 'No supplier invoices recorded.', 'gshoping' ); ?></td></tr><?php else : foreach ( $invoices as $invoice ) : $due = max( 0, (float) $invoice->amount - (float) $invoice->paid_amount ); ?>
-				<tr><td><?php echo esc_html( $invoice->supplier_name ); ?></td><td><?php echo esc_html( $invoice->invoice_number ); ?></td><td><?php echo esc_html( $invoice->invoice_date ); ?></td><td><?php echo esc_html( wc_format_decimal( $invoice->amount, 2 ) ); ?></td><td><?php echo esc_html( wc_format_decimal( $invoice->paid_amount, 2 ) ); ?></td><td><?php echo esc_html( wc_format_decimal( $due, 2 ) ); ?></td><td><?php echo esc_html( ucfirst( $invoice->status ) ); ?></td><td>
-				<?php if ( $due > 0 && current_user_can( 'gshoping_manage_accounting' ) ) : ?><form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"><input type="hidden" name="action" value="gshoping_record_supplier_payment"><input type="hidden" name="invoice_id" value="<?php echo esc_attr( $invoice->id ); ?>"><?php wp_nonce_field( 'gshoping_record_supplier_payment' ); ?><input required type="number" min="0.01" max="<?php echo esc_attr( $due ); ?>" step="0.01" name="amount" placeholder="<?php echo esc_attr__( 'Amount', 'gshoping' ); ?>"><select name="method"><option value="cash">Cash</option><option value="bank">Bank</option><option value="cheque">Cheque</option><option value="card">Card</option><option value="other">Other</option></select><input type="hidden" name="request_key" value="<?php echo esc_attr( wp_generate_uuid4() ); ?>"><button class="button"><?php echo esc_html__( 'Pay', 'gshoping' ); ?></button></form><?php else : ?>—<?php endif; ?>
-				</td></tr>
-			<?php endforeach; endif; ?>
+			<?php if ( empty( $invoices ) ) : ?>
+				<tr><td colspan="8"><?php echo esc_html__( 'No supplier invoices recorded.', 'gshoping' ); ?></td></tr>
+			<?php else : ?>
+				<?php foreach ( $invoices as $invoice ) : ?>
+					<?php $due = max( 0, (float) $invoice->amount - (float) $invoice->paid_amount ); ?>
+					<tr>
+						<td><?php echo esc_html( $invoice->supplier_name ); ?></td>
+						<td><?php echo esc_html( $invoice->invoice_number ); ?></td>
+						<td><?php echo esc_html( $invoice->invoice_date ); ?></td>
+						<td><?php echo esc_html( wc_format_decimal( $invoice->amount, 2 ) ); ?></td>
+						<td><?php echo esc_html( wc_format_decimal( $invoice->paid_amount, 2 ) ); ?></td>
+						<td><?php echo esc_html( wc_format_decimal( $due, 2 ) ); ?></td>
+						<td><?php echo esc_html( ucfirst( $invoice->status ) ); ?></td>
+						<td>
+							<?php if ( $due > 0 && current_user_can( 'gshoping_manage_accounting' ) ) : ?>
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+									<input type="hidden" name="action" value="gshoping_record_supplier_payment">
+									<input type="hidden" name="invoice_id" value="<?php echo esc_attr( $invoice->id ); ?>">
+									<?php wp_nonce_field( 'gshoping_record_supplier_payment' ); ?>
+									<input required type="number" min="0.01" max="<?php echo esc_attr( $due ); ?>" step="0.01" name="amount" placeholder="<?php echo esc_attr__( 'Amount', 'gshoping' ); ?>">
+									<select name="method">
+										<option value="cash">Cash</option>
+										<option value="bank">Bank</option>
+										<option value="cheque">Cheque</option>
+										<option value="card">Card</option>
+										<option value="other">Other</option>
+									</select>
+									<input type="hidden" name="request_key" value="<?php echo esc_attr( wp_generate_uuid4() ); ?>">
+									<button class="button"><?php echo esc_html__( 'Pay', 'gshoping' ); ?></button>
+								</form>
+							<?php else : ?>
+								—
+							<?php endif; ?>
+						</td>
+					</tr>
+				<?php endforeach; ?>
+			<?php endif; ?>
 			</tbody></table>
 		</div>
 		<?php
