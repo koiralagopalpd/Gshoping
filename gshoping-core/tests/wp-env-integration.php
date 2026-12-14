@@ -87,7 +87,20 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '10' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 9' );
+gshoping_integration_assert( '10' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 10' );
+
+// Simulate a v9 site and verify the v10 POS tables are added without resetting existing data.
+$pos_sessions_table = $wpdb->prefix . 'gshoping_pos_register_sessions';
+$pos_parked_table   = $wpdb->prefix . 'gshoping_pos_parked_sales';
+$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', $pos_sessions_table ) );
+$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', $pos_parked_table ) );
+update_option( 'gshoping_db_version', '9' );
+gshoping_maybe_upgrade();
+$restored_pos_sessions = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_sessions_table ) ) );
+$restored_pos_parked   = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_parked_table ) ) );
+gshoping_integration_assert( $pos_sessions_table === $restored_pos_sessions, 'Schema-v9 upgrade creates the POS register sessions table' );
+gshoping_integration_assert( $pos_parked_table === $restored_pos_parked, 'Schema-v9 upgrade creates the POS parked sales table' );
+gshoping_integration_assert( '10' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 10' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
