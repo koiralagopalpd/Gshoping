@@ -106,10 +106,24 @@ final class Gshoping_Storefront {
 		}
 
 		$order_args = array(
-			'newest'     => array( 'orderby' => 'date', 'order' => 'DESC' ),
-			'price_low'  => array( 'meta_key' => '_price', 'orderby' => 'meta_value_num', 'order' => 'ASC' ),
-			'price_high' => array( 'meta_key' => '_price', 'orderby' => 'meta_value_num', 'order' => 'DESC' ),
-			'name'       => array( 'orderby' => 'title', 'order' => 'ASC' ),
+			'newest'     => array(
+				'orderby' => 'date',
+				'order'   => 'DESC',
+			),
+			'price_low'  => array(
+				'meta_key' => '_price',
+				'orderby'  => 'meta_value_num',
+				'order'    => 'ASC',
+			),
+			'price_high' => array(
+				'meta_key' => '_price',
+				'orderby'  => 'meta_value_num',
+				'order'    => 'DESC',
+			),
+			'name'       => array(
+				'orderby' => 'title',
+				'order'   => 'ASC',
+			),
 		);
 		if ( ! isset( $order_args[ $sort ] ) ) {
 			$sort = 'newest';
@@ -185,7 +199,9 @@ final class Gshoping_Storefront {
 				</nav>
 			<?php endif; ?>
 			<form class="gshoping-storefront__filters" method="get" action="<?php echo esc_url( $page_url ); ?>">
-				<?php if ( '' !== $search ) : ?><input type="hidden" name="gshoping_search" value="<?php echo esc_attr( $search ); ?>"><?php endif; ?>
+				<?php if ( '' !== $search ) : ?>
+					<input type="hidden" name="gshoping_search" value="<?php echo esc_attr( $search ); ?>">
+				<?php endif; ?>
 				<label class="screen-reader-text" for="gshoping-storefront-brand"><?php echo esc_html__( 'Filter by brand', 'gshoping' ); ?></label>
 				<select id="gshoping-storefront-brand" name="gshoping_brand" onchange="this.form.submit()">
 					<option value=""><?php echo esc_html__( 'All brands', 'gshoping' ); ?></option>
@@ -200,7 +216,9 @@ final class Gshoping_Storefront {
 					<option value="price_high" <?php selected( $sort, 'price_high' ); ?>><?php echo esc_html__( 'Price: high to low', 'gshoping' ); ?></option>
 					<option value="name" <?php selected( $sort, 'name' ); ?>><?php echo esc_html__( 'Name: A to Z', 'gshoping' ); ?></option>
 				</select>
-				<?php if ( $category_id ) : ?><input type="hidden" name="gshoping_category" value="<?php echo esc_attr( $category_id ); ?>"><?php endif; ?>
+				<?php if ( $category_id ) : ?>
+					<input type="hidden" name="gshoping_category" value="<?php echo esc_attr( $category_id ); ?>">
+				<?php endif; ?>
 			</form>
 			<h2><?php echo esc_html( $category instanceof WP_Term ? $category->name : ( $brand instanceof WP_Term ? $brand->name : ( '' !== $search ? __( 'Search results', 'gshoping' ) : __( 'Latest products', 'gshoping' ) ) ) ); ?></h2>
 			<?php if ( empty( $products ) ) : ?>
