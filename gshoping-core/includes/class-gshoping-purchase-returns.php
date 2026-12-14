@@ -385,7 +385,9 @@ final class Gshoping_Purchase_Returns {
 			<?php foreach ( $credits as $credit ) : ?>
 				<tr><td><?php echo esc_html( $credit->credit_number ); ?></td><td><?php echo esc_html( wc_format_decimal( $credit->amount, 6 ) ); ?></td><td><?php echo esc_html( ucfirst( $credit->status ) ); ?></td></tr>
 			<?php endforeach; ?>
-			<?php if ( empty( $credits ) ) : ?><tr><td colspan="3"><?php echo esc_html__( 'No supplier credits recorded.', 'gshoping' ); ?></td></tr><?php endif; ?>
+			<?php if ( empty( $credits ) ) : ?>
+				<tr><td colspan="3"><?php echo esc_html__( 'No supplier credits recorded.', 'gshoping' ); ?></td></tr>
+			<?php endif; ?>
 			</tbody></table>
 		</div>
 		<?php
