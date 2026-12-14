@@ -157,9 +157,9 @@ final class Gshoping_WooCommerce {
 	/**
 	 * Log refund references only; WooCommerce remains the refund record owner.
 	 *
-	 * @param int   $order_id Order ID.
-	 * @param int   $refund_id Refund ID.
-		 */
+	 * @param int $order_id  Order ID.
+	 * @param int $refund_id Refund ID.
+	 */
 	public static function order_refunded( $order_id, $refund_id ) {
 		$refund = wc_get_order( absint( $refund_id ) );
 		$amount = $refund instanceof WC_Order_Refund ? $refund->get_amount() : 0;
