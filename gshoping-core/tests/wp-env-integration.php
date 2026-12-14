@@ -185,6 +185,7 @@ $precision_out = Gshoping_Inventory::record_movement(
 gshoping_integration_assert( is_int( $precision_in ) && is_int( $precision_out ), 'Stock ledger accepts exact six-decimal quantities' );
 gshoping_integration_assert( '6.500000' === number_format( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 6, '.', '' ), 'Six-decimal inbound and outbound movements preserve exact balance' );
 
+$product->set_manage_stock( true );
 $product->set_low_stock_amount( '7' );
 $product->save();
 $low_stock_items = Gshoping_Inventory::get_low_stock_items( 100 );
