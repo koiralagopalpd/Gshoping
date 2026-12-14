@@ -74,7 +74,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '2' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 3' );
+gshoping_integration_assert( '3' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 3' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
