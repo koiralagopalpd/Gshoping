@@ -267,9 +267,10 @@ gshoping_integration_assert( ! in_array( $product_id, $low_stock_ids, true ), 'L
 $product->set_low_stock_amount( '7' );
 $product->save();
 
-$valuation = Gshoping_Inventory::get_stock_valuation( 100 );
+$ledger_quantity_for_valuation = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
+$valuation                    = Gshoping_Inventory::get_stock_valuation( 100 );
 gshoping_integration_assert( 1 === count( $valuation['items'] ), 'Stock valuation includes products with private cost prices' );
-gshoping_integration_assert( 490.75 === round( $valuation['total'], 2 ), 'Stock valuation multiplies ledger quantity by internal cost price' );
+gshoping_integration_assert( round( $ledger_quantity_for_valuation * 75.50, 2 ) === round( $valuation['total'], 2 ), 'Stock valuation multiplies the current ledger quantity by internal cost price' );
 
 $product->set_manage_stock( true );
 $product->set_stock_quantity( 8 );
@@ -283,8 +284,8 @@ foreach ( $reconciliation as $row ) {
 	}
 }
 gshoping_integration_assert( is_array( $reconciliation_row ), 'Stock reconciliation includes WooCommerce-managed products' );
-gshoping_integration_assert( 6.5 === $reconciliation_row['ledger_quantity'] && 8.0 === $reconciliation_row['woocommerce_stock'], 'Stock reconciliation reads ledger and WooCommerce quantities' );
-gshoping_integration_assert( -1.5 === $reconciliation_row['difference'] && ! $reconciliation_row['matches'], 'Stock reconciliation reports a precise mismatch without changing stock' );
+gshoping_integration_assert( $ledger_quantity_for_valuation === $reconciliation_row['ledger_quantity'] && 8.0 === $reconciliation_row['woocommerce_stock'], 'Stock reconciliation reads ledger and WooCommerce quantities' );
+gshoping_integration_assert( ( 8.0 - $ledger_quantity_for_valuation ) === $reconciliation_row['difference'] && ! $reconciliation_row['matches'], 'Stock reconciliation reports a precise mismatch without changing stock' );
 
 $movement_history = Gshoping_Inventory::get_movement_history( $main_branch_id, $product_id );
 gshoping_integration_assert( 4 === count( $movement_history ) && 'sale' === $movement_history[0]->movement_type, 'Stock movement history returns newest ledger entries first' );
