@@ -134,6 +134,36 @@ $sale_movement_id = Gshoping_Inventory::record_movement(
 gshoping_integration_assert( is_int( $sale_movement_id ) && $sale_movement_id > 0, 'POS sale movement is recorded in the ledger' );
 gshoping_integration_assert( 6.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Sale movement atomically reduces the stock balance' );
 
+// Atomic multi-line sale: every line commits together, and a stable key prevents replay.
+$batch_result = Gshoping_Inventory::record_sale_batch(
+	$main_branch_id,
+	array(
+		array( 'product_id' => $product_id, 'quantity' => '1.25' ),
+		array( 'product_id' => $product_id, 'quantity' => '0.75' ),
+	),
+	'integration-pos-batch-001',
+	'pos_sale',
+	1001
+);
+gshoping_integration_assert( is_array( $batch_result ) && 1 === count( $batch_result ), 'Atomic sale batch consolidates duplicate product lines and records one movement' );
+gshoping_integration_assert( 8.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Atomic sale batch deducts the combined quantity' );
+$batch_replay = Gshoping_Inventory::record_sale_batch( $main_branch_id, array( array( 'product_id' => $product_id, 'quantity' => '2' ) ), 'integration-pos-batch-001', 'pos_sale', 1001 );
+gshoping_integration_assert( is_wp_error( $batch_replay ) && 'gshoping_duplicate_sale_batch' === $batch_replay->get_error_code(), 'Repeated sale batch key is rejected idempotently' );
+gshoping_integration_assert( 8.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Repeated sale batch does not deduct stock twice' );
+$batch_before_failure = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
+$batch_insufficient = Gshoping_Inventory::record_sale_batch(
+	$main_branch_id,
+	array(
+		array( 'product_id' => $product_id, 'quantity' => '1' ),
+		array( 'product_id' => $variable_product_id, 'quantity' => '999' ),
+	),
+	'integration-pos-batch-002',
+	'pos_sale',
+	1002
+);
+gshoping_integration_assert( is_wp_error( $batch_insufficient ) && 'gshoping_insufficient_stock' === $batch_insufficient->get_error_code(), 'Insufficient stock on any sale line rejects the complete batch' );
+gshoping_integration_assert( $batch_before_failure === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Failed multi-line sale rolls back earlier line deductions' );
+
 $oversell = Gshoping_Inventory::record_movement(
 	array(
 		'branch_id'     => $main_branch_id,
@@ -485,5 +515,9 @@ wp_delete_post( $duplicate_id, true );
 wp_delete_post( $imported->get_id(), true );
 wp_delete_post( $variation_id, true );
 wp_delete_post( $variable_product_id, true );
+
+$stock_batches_table = $wpdb->prefix . 'gshoping_stock_batches';
+gshoping_integration_assert( $stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ), 'Schema v3 installs the idempotent stock-batch table' );
+gshoping_integration_assert( '3' === get_option( 'gshoping_db_version' ), 'Schema version advances to v3 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
