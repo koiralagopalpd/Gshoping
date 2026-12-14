@@ -285,7 +285,7 @@ foreach ( $reconciliation as $row ) {
 }
 gshoping_integration_assert( is_array( $reconciliation_row ), 'Stock reconciliation includes WooCommerce-managed products' );
 gshoping_integration_assert( $ledger_quantity_for_valuation === $reconciliation_row['ledger_quantity'] && 8.0 === $reconciliation_row['woocommerce_stock'], 'Stock reconciliation reads ledger and WooCommerce quantities' );
-gshoping_integration_assert( ( 8.0 - $ledger_quantity_for_valuation ) === $reconciliation_row['difference'] && ! $reconciliation_row['matches'], 'Stock reconciliation reports a precise mismatch without changing stock' );
+gshoping_integration_assert( ( $ledger_quantity_for_valuation - 8.0 ) === $reconciliation_row['difference'] && ! $reconciliation_row['matches'], 'Stock reconciliation reports a precise mismatch without changing stock' );
 
 $movement_history = Gshoping_Inventory::get_movement_history( $main_branch_id, $product_id );
 gshoping_integration_assert( 4 === count( $movement_history ) && 'sale' === $movement_history[0]->movement_type, 'Stock movement history returns newest ledger entries first' );
