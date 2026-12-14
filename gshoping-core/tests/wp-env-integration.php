@@ -37,6 +37,8 @@ $expected_tables = array(
 	$wpdb->prefix . 'gshoping_purchase_order_items',
 	$wpdb->prefix . 'gshoping_purchase_receipts',
 	$wpdb->prefix . 'gshoping_purchase_receipt_items',
+	$wpdb->prefix . 'gshoping_supplier_invoices',
+	$wpdb->prefix . 'gshoping_supplier_payments',
 );
 foreach ( $expected_tables as $table ) {
 	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
@@ -79,7 +81,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '6' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 6' );
+gshoping_integration_assert( '7' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 7' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
@@ -463,6 +465,38 @@ $purchase_supplier_id = Gshoping_Suppliers::save_supplier(
 	)
 );
 gshoping_integration_assert( is_int( $purchase_supplier_id ) && $purchase_supplier_id > 0, 'Active supplier is available for purchase order tests' );
+gshoping_integration_assert( class_exists( 'Gshoping_Supplier_Finance' ), 'Supplier finance service is loaded' );
+$invoice_id = Gshoping_Supplier_Finance::create_invoice(
+	array(
+		'supplier_id' => $purchase_supplier_id,
+		'invoice_number' => 'INV-TEST-001',
+		'invoice_date' => '2026-12-14',
+		'amount' => '1000.00',
+	)
+);
+gshoping_integration_assert( is_int( $invoice_id ) && $invoice_id > 0, 'Supplier invoice is created and persisted' );
+$invoice_duplicate = Gshoping_Supplier_Finance::create_invoice(
+	array(
+		'supplier_id' => $purchase_supplier_id,
+		'invoice_number' => 'INV-TEST-001',
+		'invoice_date' => '2026-12-14',
+		'amount' => '1000.00',
+	)
+);
+gshoping_integration_assert( is_wp_error( $invoice_duplicate ), 'Duplicate supplier invoice number is rejected' );
+$partial_payment = Gshoping_Supplier_Finance::record_payment( $invoice_id, '400.00', 'bank', 'integration-payment-001' );
+gshoping_integration_assert( is_int( $partial_payment ) && $partial_payment > 0, 'Partial supplier payment is recorded' );
+$invoice_balance = $wpdb->get_row( $wpdb->prepare( 'SELECT amount, paid_amount, status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_supplier_invoices', $invoice_id ) );
+gshoping_integration_assert( '400.00' === $invoice_balance->paid_amount && 'partial' === $invoice_balance->status, 'Partial payment updates paid amount and outstanding status' );
+$payment_replay = Gshoping_Supplier_Finance::record_payment( $invoice_id, '400.00', 'bank', 'integration-payment-001' );
+gshoping_integration_assert( is_wp_error( $payment_replay ) && 'gshoping_payment_duplicate' === $payment_replay->get_error_code(), 'Repeated payment request key is rejected' );
+$overpayment = Gshoping_Supplier_Finance::record_payment( $invoice_id, '700.00', 'cash', 'integration-payment-002' );
+gshoping_integration_assert( is_wp_error( $overpayment ) && 'gshoping_payment_overpay' === $overpayment->get_error_code(), 'Supplier invoice overpayment is rejected' );
+$final_payment = Gshoping_Supplier_Finance::record_payment( $invoice_id, '600.00', 'cash', 'integration-payment-003' );
+gshoping_integration_assert( is_int( $final_payment ) && $final_payment > 0, 'Remaining supplier invoice balance can be paid' );
+$invoice_balance = $wpdb->get_row( $wpdb->prepare( 'SELECT amount, paid_amount, status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_supplier_invoices', $invoice_id ) );
+gshoping_integration_assert( '1000.00' === $invoice_balance->paid_amount && 'paid' === $invoice_balance->status, 'Full payment closes invoice outstanding balance' );
+
 $stock_before_purchase = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
 $purchase_order_id = Gshoping_Purchases::create_order(
 	array(
