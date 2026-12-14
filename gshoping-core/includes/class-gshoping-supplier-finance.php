@@ -69,10 +69,15 @@ final class Gshoping_Supplier_Finance {
 			return new WP_Error( 'gshoping_invoice_duplicate', __( 'Invoice could not be saved; check for a duplicate invoice number.', 'gshoping' ) );
 		}
 		$id = (int) $wpdb->insert_id;
-		Gshoping_Audit::record( 'supplier_invoice_created', 'supplier_invoice', $id, array(
+		Gshoping_Audit::record(
+			'supplier_invoice_created',
+			'supplier_invoice',
+			$id,
+			array(
 				'supplier_id' => $supplier_id,
 				'amount' => $amount,
-			) );
+			)
+		);
 		return $id;
 	}
 
@@ -119,7 +124,9 @@ final class Gshoping_Supplier_Finance {
 			return new WP_Error( 'gshoping_payment_overpay', __( 'Payment cannot exceed the outstanding invoice balance.', 'gshoping' ) );
 		}
 		$now = current_time( 'mysql', true );
-		$inserted = $wpdb->insert( $payments, array(
+		$inserted = $wpdb->insert(
+			$payments,
+			array(
 				'invoice_id' => $invoice_id,
 				'request_key' => $request_key,
 				'amount' => $amount,
@@ -127,20 +134,24 @@ final class Gshoping_Supplier_Finance {
 				'paid_at' => $now,
 				'created_by' => get_current_user_id(),
 			),
-			array( '%d', '%s', '%f', '%s', '%s', '%d' ) );
+			array( '%d', '%s', '%f', '%s', '%s', '%d' )
+		);
 		if ( false === $inserted ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_payment_save_failed', __( 'Payment could not be saved.', 'gshoping' ) );
 		}
 		$new_paid = round( (float) $invoice->paid_amount + (float) $amount, 2 );
 		$status = $new_paid >= (float) $invoice->amount - 0.00001 ? 'paid' : 'partial';
-		$updated = $wpdb->update( $invoices, array(
+		$updated = $wpdb->update(
+			$invoices,
+			array(
 				'paid_amount' => wc_format_decimal( $new_paid, 2 ),
 				'status' => $status,
 			),
 			array( 'id' => $invoice_id ),
 			array( '%f', '%s' ),
-			array( '%d' ) );
+			array( '%d' )
+		);
 		if ( false === $updated ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_payment_update_failed', __( 'Invoice balance could not be updated.', 'gshoping' ) );
@@ -150,11 +161,16 @@ final class Gshoping_Supplier_Finance {
 			return new WP_Error( 'gshoping_payment_commit_failed', __( 'Payment could not be committed.', 'gshoping' ) );
 		}
 		$payment_id = (int) $wpdb->insert_id;
-		Gshoping_Audit::record( 'supplier_payment_recorded', 'supplier_payment', $payment_id, array(
+		Gshoping_Audit::record(
+			'supplier_payment_recorded',
+			'supplier_payment',
+			$payment_id,
+			array(
 				'invoice_id' => $invoice_id,
 				'amount' => $amount,
 				'method' => $method,
-			) );
+			)
+		);
 		return $payment_id;
 	}
 
@@ -200,7 +216,9 @@ final class Gshoping_Supplier_Finance {
 				<input type="hidden" name="action" value="gshoping_record_supplier_invoice">
 				<?php wp_nonce_field( 'gshoping_record_supplier_invoice' ); ?>
 				<select required name="supplier_id"><option value=""><?php echo esc_html__( 'Select supplier', 'gshoping' ); ?></option>
-				<?php foreach ( $suppliers as $supplier ) : ?><option value="<?php echo esc_attr( $supplier->id ); ?>"><?php echo esc_html( $supplier->name ); ?></option><?php endforeach; ?>
+					<?php foreach ( $suppliers as $supplier ) : ?>
+					<option value="<?php echo esc_attr( $supplier->id ); ?>"><?php echo esc_html( $supplier->name ); ?></option>
+				<?php endforeach; ?>
 				</select>
 				<input required name="invoice_number" maxlength="100" placeholder="<?php echo esc_attr__( 'Supplier invoice number', 'gshoping' ); ?>">
 				<input required type="date" name="invoice_date">
