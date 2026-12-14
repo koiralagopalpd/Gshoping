@@ -185,6 +185,29 @@ $precision_out = Gshoping_Inventory::record_movement(
 gshoping_integration_assert( is_int( $precision_in ) && is_int( $precision_out ), 'Stock ledger accepts exact six-decimal quantities' );
 gshoping_integration_assert( '6.500000' === number_format( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 6, '.', '' ), 'Six-decimal inbound and outbound movements preserve exact balance' );
 
+$product->set_low_stock_amount( '7' );
+$product->save();
+$low_stock_items = Gshoping_Inventory::get_low_stock_items( 100 );
+$low_stock_ids   = array_map(
+	static function ( $item ) {
+		return (int) $item->product_id;
+	},
+	$low_stock_items
+);
+gshoping_integration_assert( in_array( $product_id, $low_stock_ids, true ), 'Ledger low-stock report respects a product-specific WooCommerce threshold' );
+$product->set_low_stock_amount( '5' );
+$product->save();
+$low_stock_items = Gshoping_Inventory::get_low_stock_items( 100 );
+$low_stock_ids   = array_map(
+	static function ( $item ) {
+		return (int) $item->product_id;
+	},
+	$low_stock_items
+);
+gshoping_integration_assert( ! in_array( $product_id, $low_stock_ids, true ), 'Ledger low-stock report excludes stock above the product threshold' );
+$product->set_low_stock_amount( '7' );
+$product->save();
+
 $movement_history = Gshoping_Inventory::get_movement_history( $main_branch_id, $product_id );
 gshoping_integration_assert( 4 === count( $movement_history ) && 'sale' === $movement_history[0]->movement_type, 'Stock movement history returns newest ledger entries first' );
 
@@ -229,6 +252,7 @@ Gshoping_Admin::render_inventory_page();
 $inventory_page_html = ob_get_clean();
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'gshoping_record_stock_movement' ), 'Inventory admin page renders the protected stock movement form' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Recent stock movements' ) && false !== strpos( $inventory_page_html, 'Gshoping Integration Sample' ), 'Inventory admin page renders recent product movement history' );
+gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Low stock alerts' ), 'Inventory admin page renders the low-stock report' );
 
 $duplicate = new WC_Product_Simple();
 $duplicate->set_name( 'Gshoping Duplicate Barcode Sample' );
