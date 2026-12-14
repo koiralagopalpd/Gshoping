@@ -90,18 +90,18 @@ final class Gshoping_Storefront {
 	 * @return string
 	 */
 	public static function render_product_detail( $product_id ) {
-		$product = wc_get_product( absint( $product_id ) );
-		if ( ! $product || 'publish' !== get_post_status( $product->get_id() ) || ! $product->is_visible() ) {
+		$detail_product = wc_get_product( absint( $product_id ) );
+		if ( ! $detail_product || 'publish' !== get_post_status( $detail_product->get_id() ) || ! $detail_product->is_visible() ) {
 			return '';
 		}
 
 		self::enqueue_styles();
-		$image_ids = array_filter( array_merge( array( $product->get_image_id() ), $product->get_gallery_image_ids() ) );
+		$image_ids = array_filter( array_merge( array( $detail_product->get_image_id() ), $detail_product->get_gallery_image_ids() ) );
 		ob_start();
 		?>
 		<article class="gshoping-product-detail">
 			<div class="gshoping-product-detail__gallery">
-				<?php echo wp_kses_post( $product->get_image( 'woocommerce_single', array( 'loading' => 'eager' ) ) ); ?>
+				<?php echo wp_kses_post( $detail_product->get_image( 'woocommerce_single', array( 'loading' => 'eager' ) ) ); ?>
 				<?php if ( count( $image_ids ) > 1 ) : ?>
 					<div class="gshoping-product-detail__thumbs" aria-label="<?php echo esc_attr__( 'Product gallery', 'gshoping' ); ?>">
 						<?php foreach ( array_slice( $image_ids, 1 ) as $image_id ) : ?>
@@ -111,16 +111,16 @@ final class Gshoping_Storefront {
 				<?php endif; ?>
 			</div>
 			<div class="gshoping-product-detail__info">
-				<h1 class="gshoping-product-detail__title"><?php echo esc_html( $product->get_name() ); ?></h1>
-				<div class="gshoping-product-detail__price"><?php echo wp_kses_post( $product->get_price_html() ); ?></div>
-				<p class="gshoping-product-detail__stock"><?php echo esc_html( $product->is_in_stock() ? __( 'In stock', 'gshoping' ) : __( 'Out of stock', 'gshoping' ) ); ?></p>
-				<?php if ( $product->get_short_description() ) : ?>
-					<div class="gshoping-product-detail__description"><?php echo wp_kses_post( wpautop( $product->get_short_description() ) ); ?></div>
+				<h1 class="gshoping-product-detail__title"><?php echo esc_html( $detail_product->get_name() ); ?></h1>
+				<div class="gshoping-product-detail__price"><?php echo wp_kses_post( $detail_product->get_price_html() ); ?></div>
+				<p class="gshoping-product-detail__stock"><?php echo esc_html( $detail_product->is_in_stock() ? __( 'In stock', 'gshoping' ) : __( 'Out of stock', 'gshoping' ) ); ?></p>
+				<?php if ( $detail_product->get_short_description() ) : ?>
+					<div class="gshoping-product-detail__description"><?php echo wp_kses_post( wpautop( $detail_product->get_short_description() ) ); ?></div>
 				<?php endif; ?>
 				<?php
 				global $product;
 				$previous_product = $product;
-				$product          = wc_get_product( $product_id );
+				$product          = $detail_product;
 				ob_start();
 				woocommerce_template_single_add_to_cart();
 				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce generates trusted form markup.
@@ -128,10 +128,10 @@ final class Gshoping_Storefront {
 				$product = $previous_product;
 				?>
 			</div>
-			<?php if ( $product->get_description() ) : ?>
+			<?php if ( $detail_product->get_description() ) : ?>
 				<section class="gshoping-product-detail__full-description">
 					<h2><?php echo esc_html__( 'Product description', 'gshoping' ); ?></h2>
-					<?php echo wp_kses_post( wpautop( $product->get_description() ) ); ?>
+					<?php echo wp_kses_post( wpautop( $detail_product->get_description() ) ); ?>
 				</section>
 			<?php endif; ?>
 		</article>
