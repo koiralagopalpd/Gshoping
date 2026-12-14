@@ -20,6 +20,8 @@ final class Gshoping_Storefront {
 		}
 
 		add_shortcode( 'gshoping_storefront', array( __CLASS__, 'render' ) );
+		add_shortcode( 'gshoping_cart', array( __CLASS__, 'render_cart' ) );
+		add_shortcode( 'gshoping_checkout', array( __CLASS__, 'render_checkout' ) );
 		add_filter( 'the_content', array( __CLASS__, 'filter_product_content' ), 20 );
 	}
 
@@ -52,6 +54,10 @@ final class Gshoping_Storefront {
 			'.gshoping-storefront__name a{text-decoration:none;color:inherit}' .
 			'.gshoping-storefront__price{display:block;margin-bottom:12px;font-weight:600}' .
 			'.gshoping-storefront__empty{padding:24px;border:1px dashed #c9cdd2;border-radius:10px}' .
+			'.gshoping-commerce-page{max-width:1100px;margin:0 auto;padding:20px 14px;overflow-x:auto}' .
+			'.gshoping-commerce-page .woocommerce{width:100%}' .
+			'.gshoping-commerce-page .button,.gshoping-commerce-page button{min-height:42px;padding:10px 18px;border-radius:7px}' .
+			'.gshoping-commerce-page input,.gshoping-commerce-page select,.gshoping-commerce-page textarea{max-width:100%;min-height:40px}' .
 			'.gshoping-product-detail{max-width:1100px;margin:0 auto;padding:24px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;color:#202124}' .
 			'.gshoping-product-detail__gallery img{max-width:100%;height:auto;border-radius:10px}' .
 			'.gshoping-product-detail__thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}' .
@@ -66,6 +72,35 @@ final class Gshoping_Storefront {
 		);
 	}
 
+
+
+	/**
+	 * Render the WooCommerce customer shopping cart.
+	 *
+	 * @return string
+	 */
+	public static function render_cart() {
+		if ( ! function_exists( 'WC' ) || ! shortcode_exists( 'woocommerce_cart' ) ) {
+			return '';
+		}
+
+		self::enqueue_styles();
+		return '<section class="gshoping-commerce-page gshoping-commerce-page--cart">' . do_shortcode( '[woocommerce_cart]' ) . '</section>';
+	}
+
+	/**
+	 * Render the WooCommerce native customer checkout.
+	 *
+	 * @return string
+	 */
+	public static function render_checkout() {
+		if ( ! function_exists( 'WC' ) || ! shortcode_exists( 'woocommerce_checkout' ) ) {
+			return '';
+		}
+
+		self::enqueue_styles();
+		return '<section class="gshoping-commerce-page gshoping-commerce-page--checkout">' . do_shortcode( '[woocommerce_checkout]' ) . '</section>';
+	}
 
 	/**
 	 * Replace the standard single-product content with the Gshoping detail layout.
