@@ -76,8 +76,8 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 
 ### Phase 6 — Online shopping storefront
 - [x] Responsive storefront homepage and category navigation via the [gshoping_storefront] shortcode; displays published WooCommerce products in a mobile-responsive grid and includes product search and category filters (all six CI jobs passed in workflow #320).
-- [ ] Product listing, categories, brands, search and filters.
-- [ ] Product listing, categories, brands, search and filters.
+- [x] Product listing supports category and brand filters, product search, sorting by newest/price/name, and pagination; brand filtering and sort controls verified in workflow #324.
+- [ ] Product detail page with full description, images, stock/availability and purchase options.
 - [ ] Product details, variants, gallery and availability.
 - [ ] Cart, checkout and customer account.
 - [ ] Order history, order status and delivery tracking.
@@ -175,6 +175,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 6 — Online shopping storefront (responsive homepage, product grid, product search and category navigation verified in workflow #320). Phase 5 POS checkout, register sessions, parked sales and POS returns are verified; external payment gateways and physical cash-drawer hardware remain pending. Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance.
+- Current phase: Phase 6 — Online shopping storefront (responsive homepage, product grid, product search and category navigation verified in workflow #320; brand filters, sorting and pagination verified in workflow #324). Phase 5 POS checkout, register sessions, parked sales and POS returns are verified; external payment gateways and physical cash-drawer hardware remain pending. Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance.
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
