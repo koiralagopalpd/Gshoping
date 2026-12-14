@@ -332,7 +332,7 @@ final class Gshoping_Purchase_Returns {
 		);
 		?>
 		<div class="wrap">
-			<h1><?php echo esc_html__( 'Purchase returns & supplier credits', 'gshoping' ); ?></h1>
+			<h1><?php echo esc_html__( 'Purchase returns and supplier credits', 'gshoping' ); ?></h1>
 			<?php if ( isset( $_GET['return_result'] ) && 'saved' === sanitize_key( wp_unslash( $_GET['return_result'] ) ) ) : ?>
 				<div class="notice notice-success"><p><?php echo esc_html__( 'Supplier return and pending credit record saved; stock reduced.', 'gshoping' ); ?></p></div>
 			<?php elseif ( isset( $_GET['return_result'] ) && 'error' === sanitize_key( wp_unslash( $_GET['return_result'] ) ) ) : ?>
