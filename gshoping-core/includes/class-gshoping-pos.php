@@ -910,10 +910,26 @@ final class Gshoping_POS {
 		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
 			wp_die( esc_html__( 'You do not have permission to use the POS.', 'gshoping' ) );
 		}
+		$active_session = self::get_active_session();
 		?>
 		<div class="wrap gshoping-pos">
 			<h1><?php echo esc_html__( 'Point of Sale', 'gshoping' ); ?></h1>
-			<p><?php echo esc_html__( 'Scan a barcode or enter a product SKU to add an item to the current on-screen cart.', 'gshoping' ); ?></p>
+			<section class="gshoping-pos-register" aria-label="<?php echo esc_attr__( 'Cash register session', 'gshoping' ); ?>">
+				<?php if ( $active_session ) : ?>
+					<strong><?php echo esc_html( sprintf( __( 'Register session #%d is open', 'gshoping' ), (int) $active_session->id ) ); ?></strong>
+					<span><?php echo esc_html__( 'Opening cash', 'gshoping' ); ?>: <?php echo wp_kses_post( wc_price( (float) $active_session->opening_cash ) ); ?></span>
+					<label for="gshoping-pos-counted-cash"><?php echo esc_html__( 'Cash counted at closing', 'gshoping' ); ?></label>
+					<input id="gshoping-pos-counted-cash" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00">
+					<button type="button" class="button" id="gshoping-pos-close-session"><?php echo esc_html__( 'Close register', 'gshoping' ); ?></button>
+				<?php else : ?>
+					<strong><?php echo esc_html__( 'Register is closed', 'gshoping' ); ?></strong>
+					<label for="gshoping-pos-opening-cash"><?php echo esc_html__( 'Opening cash float', 'gshoping' ); ?></label>
+					<input id="gshoping-pos-opening-cash" type="number" min="0" step="0.01" inputmode="decimal" value="0.00">
+					<button type="button" class="button button-primary" id="gshoping-pos-open-session"><?php echo esc_html__( 'Open register', 'gshoping' ); ?></button>
+				<?php endif; ?>
+				<span id="gshoping-pos-register-message" role="status" aria-live="polite"></span>
+			</section>
+			<p><?php echo esc_html__( 'Parked sales are saved to this register session and can be resumed by the same cashier.', 'gshoping' ); ?></p>
 			<div class="gshoping-pos-layout">
 				<section class="gshoping-pos-products">
 					<label for="gshoping-pos-code"><?php echo esc_html__( 'Barcode / SKU', 'gshoping' ); ?></label>
@@ -927,6 +943,12 @@ final class Gshoping_POS {
 				</section>
 				<section class="gshoping-pos-cart">
 					<h2><?php echo esc_html__( 'Current cart', 'gshoping' ); ?></h2>
+					<div class="gshoping-pos-park-controls">
+						<input id="gshoping-pos-park-label" type="text" maxlength="190" placeholder="<?php echo esc_attr__( 'Customer name / short note (optional)', 'gshoping' ); ?>">
+						<button type="button" class="button" id="gshoping-pos-park-sale"><?php echo esc_html__( 'Park sale', 'gshoping' ); ?></button>
+						<button type="button" class="button" id="gshoping-pos-refresh-parked"><?php echo esc_html__( 'Show parked sales', 'gshoping' ); ?></button>
+					</div>
+					<div id="gshoping-pos-parked-sales" aria-live="polite"></div>
 					<div class="gshoping-pos-cart-scroll">
 						<table class="widefat striped">
 							<thead><tr><th><?php echo esc_html__( 'Item', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Qty', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Price', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Total', 'gshoping' ); ?></th><th></th></tr></thead>
@@ -952,7 +974,7 @@ final class Gshoping_POS {
 			</div>
 		</div>
 		<style>
-			.gshoping-pos-layout{display:grid;grid-template-columns:minmax(280px,0.9fr) minmax(420px,1.4fr);gap:18px;margin-top:18px}
+			.gshoping-pos-register{display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:12px;margin:14px 0}.gshoping-pos-register input{max-width:150px;min-height:36px}.gshoping-pos-park-controls{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.gshoping-pos-park-controls input{min-width:180px;min-height:36px}#gshoping-pos-parked-sales{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}#gshoping-pos-parked-sales button{margin:2px}.gshoping-pos-layout{display:grid;grid-template-columns:minmax(280px,0.9fr) minmax(420px,1.4fr);gap:18px;margin-top:18px}
 			.gshoping-pos-products,.gshoping-pos-cart{background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:18px;min-width:0}
 			.gshoping-pos-products label{display:block;font-weight:600;margin-bottom:8px}
 			.gshoping-pos-search{display:flex;gap:8px}
@@ -978,6 +1000,13 @@ final class Gshoping_POS {
 			const input=document.getElementById('gshoping-pos-code');
 			const findButton=document.getElementById('gshoping-pos-find');
 			const checkoutButton=document.getElementById('gshoping-pos-checkout');
+			const registerMessage=document.getElementById('gshoping-pos-register-message');
+			const openSessionButton=document.getElementById('gshoping-pos-open-session');
+			const closeSessionButton=document.getElementById('gshoping-pos-close-session');
+			const parkButton=document.getElementById('gshoping-pos-park-sale');
+			const parkedSalesBox=document.getElementById('gshoping-pos-parked-sales');
+			const parkLabel=document.getElementById('gshoping-pos-park-label');
+			const refreshParkedButton=document.getElementById('gshoping-pos-refresh-parked');
 			const paymentMethod=document.getElementById('gshoping-pos-payment-method');
 			const cashReceived=document.getElementById('gshoping-pos-cash-received');
 			const discountType=document.getElementById('gshoping-pos-discount-type');
@@ -1036,6 +1065,26 @@ final class Gshoping_POS {
 				}catch(error){resultBox.hidden=true;showMessage(error.message,true)}
 				finally{findButton.disabled=false}
 			}
+			async function registerRequest(action,values){
+				const body=new URLSearchParams({action:action,nonce:nonce,...values});
+				const response=await fetch(ajaxUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
+				const payload=await response.json();
+				if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Register request failed.');
+				return payload.data;
+			}
+			if(openSessionButton){openSessionButton.addEventListener('click',async()=>{openSessionButton.disabled=true;try{await registerRequest('gshoping_pos_open_session',{opening_cash:document.getElementById('gshoping-pos-opening-cash').value});window.location.reload()}catch(error){registerMessage.textContent=error.message;openSessionButton.disabled=false}})}
+			if(closeSessionButton){closeSessionButton.addEventListener('click',async()=>{closeSessionButton.disabled=true;try{const result=await registerRequest('gshoping_pos_close_session',{counted_cash:document.getElementById('gshoping-pos-counted-cash').value});registerMessage.textContent='Expected: '+result.expected_cash+' · Counted: '+result.counted_cash+' · Difference: '+result.cash_difference;window.location.reload()}catch(error){registerMessage.textContent=error.message;closeSessionButton.disabled=false}})}
+			async function loadParkedSales(){
+				try{
+					const parked=await registerRequest('gshoping_pos_list_parked',{});
+					parkedSalesBox.replaceChildren();
+					if(!parked.length){parkedSalesBox.textContent='No parked sales in this session.';return}
+					parked.forEach(sale=>{const button=document.createElement('button');button.type='button';button.className='button';button.textContent=(sale.label||('Parked sale #'+sale.id))+' · '+sale.created_at;button.addEventListener('click',async()=>{button.disabled=true;try{const restored=await registerRequest('gshoping_pos_resume_sale',{parked_id:String(sale.id)});cart.clear();restored.items.forEach(item=>{const key=item.product_id+':'+item.variation_id;cart.set(key,{...item,price:Number(item.price),qty:Number(item.quantity)})});discountType.value=restored.discount_type;discountValue.value=restored.discount_value;renderCart();loadParkedSales();showMessage('Parked sale restored.',false)}catch(error){showMessage(error.message,true);button.disabled=false}});parkedSalesBox.append(button)})
+				}catch(error){parkedSalesBox.textContent=error.message}
+			}
+			if(parkButton){parkButton.addEventListener('click',async()=>{if(!cart.size){showMessage('Add at least one product before parking.',true);return}parkButton.disabled=true;try{const items=Array.from(cart.values()).map(item=>({product_id:item.product_id,variation_id:item.variation_id,quantity:item.qty}));await registerRequest('gshoping_pos_park_sale',{items:JSON.stringify(items),discount_type:discountType.value,discount_value:discountValue.value,label:parkLabel.value});cart.clear();renderCart();parkLabel.value='';showMessage('Sale parked successfully.',false);loadParkedSales()}catch(error){showMessage(error.message,true)}finally{parkButton.disabled=false}})}
+			if(refreshParkedButton){refreshParkedButton.addEventListener('click',loadParkedSales)}
+			if(parkedSalesBox){loadParkedSales()}
 			findButton.addEventListener('click',lookup);
 			input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();lookup()}});
 			paymentMethod.addEventListener('change',()=>{cashReceived.disabled=paymentMethod.value!=='cash'&&paymentMethod.value!=='split';if(paymentMethod.value!=='cash'&&paymentMethod.value!=='split')cashReceived.value='';splitOne.disabled=paymentMethod.value!=='split';splitTwo.disabled=paymentMethod.value!=='split'});
