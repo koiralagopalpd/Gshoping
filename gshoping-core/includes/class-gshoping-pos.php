@@ -174,7 +174,7 @@ final class Gshoping_POS {
 		}
 		$discount_amount = 0.0;
 		if ( 'none' !== $discount_type && (float) $discount_value > 0 ) {
-			if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			if ( ! current_user_can( 'gshoping_manage_purchases' ) ) {
 				$order->delete( true );
 				return new WP_Error( 'gshoping_pos_discount_forbidden', __( 'Only a shop manager can apply a manual discount.', 'gshoping' ) );
 			}
@@ -184,12 +184,17 @@ final class Gshoping_POS {
 				$order->delete( true );
 				return new WP_Error( 'gshoping_pos_discount_too_large', __( 'Discount cannot exceed the items subtotal.', 'gshoping' ) );
 			}
-			$discount_fee = new WC_Order_Item_Fee();
-			$discount_fee->set_name( __( 'POS discount', 'gshoping' ) );
-			$discount_fee->set_amount( -$discount_amount );
-			$discount_fee->set_total( -$discount_amount );
-			$discount_fee->set_tax_status( 'none' );
-			$order->add_item( $discount_fee );
+			$discounted_subtotal = 0.0;
+			foreach ( $order->get_items( 'line_item' ) as $order_item ) {
+				$line_subtotal = (float) $order_item->get_subtotal();
+				$line_discount = $discount_amount * $line_subtotal / $discount_base;
+				$new_line_total = max( 0, $line_subtotal - $line_discount );
+				$order_item->set_subtotal( wc_format_decimal( $new_line_total, wc_get_price_decimals() ) );
+				$order_item->set_total( wc_format_decimal( $new_line_total, wc_get_price_decimals() ) );
+				$order_item->save();
+				$discounted_subtotal += $line_subtotal - $new_line_total;
+			}
+			$discount_amount = $discounted_subtotal;
 			$order->calculate_taxes();
 			$order->calculate_totals( false );
 		}
