@@ -53,7 +53,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [~] Transactional stock deduction API for POS sales, using InnoDB row locks and rollback on failure; cashier POS permission is verified, but sale checkout and WooCommerce online-order integration remain pending.
 - [~] Reject insufficient stock atomically; simultaneous multi-request stress testing remains pending.
 - [~] Manual purchase-return, damaged, expired and transfer movements are available in the inventory form; linked return/reversal workflows and POS sale returns remain pending.
-- [~] Ledger-based low-stock report is available in Inventory and respects product-specific or store-wide WooCommerce thresholds; automatic email/push notifications and stock valuation remain pending.
+- [~] Ledger-based low-stock report respects product-specific or store-wide WooCommerce thresholds, and stock valuation multiplies ledger quantities by private product/variation cost prices with accounting/manager-only visibility; automatic email/push notifications remain pending.
 - [ ] Reconciliation report comparing ledger and on-hand quantities.
 
 ### Phase 4 — Purchasing and suppliers
