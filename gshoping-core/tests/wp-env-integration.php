@@ -39,6 +39,9 @@ $expected_tables = array(
 	$wpdb->prefix . 'gshoping_purchase_receipt_items',
 	$wpdb->prefix . 'gshoping_supplier_invoices',
 	$wpdb->prefix . 'gshoping_supplier_payments',
+	$wpdb->prefix . 'gshoping_purchase_returns',
+	$wpdb->prefix . 'gshoping_purchase_return_items',
+	$wpdb->prefix . 'gshoping_supplier_credits',
 );
 foreach ( $expected_tables as $table ) {
 	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
@@ -81,7 +84,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '7' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 7' );
+gshoping_integration_assert( '8' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 8' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
@@ -853,6 +856,6 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '7' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v7 after additive install' );
+gshoping_integration_assert( '8' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v8 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
