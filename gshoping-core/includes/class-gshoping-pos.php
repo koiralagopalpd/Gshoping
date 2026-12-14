@@ -489,7 +489,14 @@ final class Gshoping_POS {
 				$order->delete( true );
 				return new WP_Error( 'gshoping_pos_invalid_product', __( 'Select a valid product.', 'gshoping' ) );
 			}
-			if ( ! $order->add_product( $product, (float) $quantity ) ) {
+			// Preserve fractional quantities for weight- and volume-based retail products.
+			$decimal_quantity_filter = static function ( $amount ) {
+				return wc_format_decimal( $amount, 6 );
+			};
+			add_filter( 'woocommerce_stock_amount', $decimal_quantity_filter, PHP_INT_MAX );
+			$added_product = $order->add_product( $product, (float) $quantity );
+			remove_filter( 'woocommerce_stock_amount', $decimal_quantity_filter, PHP_INT_MAX );
+			if ( ! $added_product ) {
 				$order->delete( true );
 				return new WP_Error( 'gshoping_pos_add_item_failed', __( 'Could not add a cart item to the sale.', 'gshoping' ) );
 			}
