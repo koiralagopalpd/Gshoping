@@ -1001,7 +1001,7 @@ $pos_oversell = Gshoping_POS::checkout(
 	array(
 		array(
 			'product_id' => $product_id,
-			'quantity'   => '999999',
+			'quantity'   => '99999',
 		),
 	),
 	'card',
