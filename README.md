@@ -72,10 +72,11 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] POS receipt page renders order items, discount, tax, totals, payment tenders, cash/change and store details, with a nonce-protected link and 80mm thermal-print CSS (real WordPress/WooCommerce integration and PHP 7.4/8.1/8.2/8.3/8.4 checks passed in workflow #270). This is a sales receipt, not an IRD/CBMS tax invoice.
 - [x] Schema v10 adds cashier register sessions (opening float, expected/count cash, variance and open/close audit) and session-scoped parked carts with one-time resume. Checkout requires an open register; unresolved parked carts block register close. Real WordPress/WooCommerce integration (including v9→v10 additive migration, park/resume replay protection, cash reconciliation) and PHP 7.4/8.1/8.2/8.3/8.4 checks all passed in workflow #290.
 - [x] POS customer returns and numbered credit notes are implemented with order-line quantity limits, replay protection, fractional quantity support and transactional stock restoration; all six CI jobs passed in workflow #316. Cash payout is a manual cashier action, store credit is a record only, and no card/bank gateway refund is performed.
-- [ ] Cash drawer opening/closing and shift reconciliation.
+- [x] Cashier register opening/closing and shift cash reconciliation with opening float, expected cash, counted cash, variance and audit records (verified in workflow #290). Physical cash-drawer hardware integration remains pending.
 
 ### Phase 6 — Online shopping storefront
-- [ ] Responsive storefront home page and navigation.
+- [x] Responsive storefront homepage and category navigation via the [gshoping_storefront] shortcode; displays published WooCommerce products in a mobile-responsive grid and includes product search and category filters (all six CI jobs passed in workflow #320).
+- [ ] Product listing, categories, brands, search and filters.
 - [ ] Product listing, categories, brands, search and filters.
 - [ ] Product details, variants, gallery and availability.
 - [ ] Cart, checkout and customer account.
@@ -174,6 +175,6 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 5 — Point of Sale (cashier screen, checkout, discounts/split tender, printable sales receipt, register sessions and parked-sale recovery verified in workflows #248, #252, #261, #270 and #290; POS returns/credit notes verified in workflow #316). Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance)
+- Current phase: Phase 6 — Online shopping storefront (responsive homepage, product grid, product search and category navigation verified in workflow #320). Phase 5 POS checkout, register sessions, parked sales and POS returns are verified; external payment gateways and physical cash-drawer hardware remain pending. Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance.
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
