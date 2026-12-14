@@ -1,0 +1,287 @@
+<?php
+/**
+ * POS customer returns, cash refund records and store credit notes.
+ *
+ * @package Gshoping
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Records verified returns against completed POS orders.
+ */
+final class Gshoping_POS_Returns {
+	/**
+	 * Register POS return administration and AJAX.
+	 */
+	public static function init() {
+		add_submenu_page( 'gshoping-pos', __( 'POS Returns & Credit Notes', 'gshoping' ), __( 'Returns & Credit Notes', 'gshoping' ), 'gshoping_use_pos', 'gshoping-pos-returns', array( __CLASS__, 'render_page' ) );
+		add_action( 'wp_ajax_gshoping_pos_record_return', array( __CLASS__, 'ajax_record_return' ) );
+	}
+
+	/**
+	 * Record a partial or full return and update the shared stock ledger atomically.
+	 *
+	 * @param int    $order_id Original POS order.
+	 * @param array  $items Order item IDs and quantities.
+	 * @param string $refund_method cash or store_credit.
+	 * @param string $request_key Unique request key.
+	 * @return array|WP_Error
+	 */
+	public static function record_return( $order_id, $items, $refund_method, $request_key ) {
+		global $wpdb;
+
+		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
+			return new WP_Error( 'gshoping_pos_return_forbidden', __( 'You are not allowed to record POS returns.', 'gshoping' ) );
+		}
+		$order = wc_get_order( absint( $order_id ) );
+		if ( ! $order instanceof WC_Order || 'gshoping_pos' !== $order->get_created_via() || 'yes' !== $order->get_meta( '_gshoping_pos_stock_recorded', true ) ) {
+			return new WP_Error( 'gshoping_pos_return_order_invalid', __( 'Enter a valid completed Gshoping POS sale number.', 'gshoping' ) );
+		}
+		$session_id = absint( $order->get_meta( '_gshoping_pos_register_session_id', true ) );
+		if ( ! $session_id ) {
+			return new WP_Error( 'gshoping_pos_return_session_missing', __( 'The original sale has no register session; return was not recorded.', 'gshoping' ) );
+		}
+		$refund_method = sanitize_key( $refund_method );
+		$request_key = sanitize_text_field( $request_key );
+		if ( ! in_array( $refund_method, array( 'cash', 'store_credit' ), true ) || '' === $request_key || strlen( $request_key ) > 160 ) {
+			return new WP_Error( 'gshoping_pos_return_invalid_request', __( 'Choose cash refund or store credit and provide a valid request key.', 'gshoping' ) );
+		}
+		if ( ! is_array( $items ) || empty( $items ) || count( $items ) > 100 ) {
+			return new WP_Error( 'gshoping_pos_return_invalid_items', __( 'Select between 1 and 100 sale lines to return.', 'gshoping' ) );
+		}
+
+		$normalized = array();
+		foreach ( $items as $line ) {
+			$item_id = isset( $line['order_item_id'] ) ? absint( $line['order_item_id'] ) : 0;
+			$quantity = isset( $line['quantity'] ) ? wc_format_decimal( $line['quantity'], 6 ) : '';
+			$order_item = $order->get_item( $item_id );
+			if ( ! $item_id || ! $order_item instanceof WC_Order_Item_Product || ! is_numeric( $quantity ) || (float) $quantity <= 0 ) {
+				return new WP_Error( 'gshoping_pos_return_invalid_line', __( 'A returned sale line or quantity is invalid.', 'gshoping' ) );
+			}
+			if ( ! isset( $normalized[ $item_id ] ) ) {
+				$normalized[ $item_id ] = array(
+					'order_item_id' => $item_id,
+					'product_id' => (int) $order_item->get_product_id(),
+					'variation_id' => (int) $order_item->get_variation_id(),
+					'quantity' => 0.0,
+					'unit_value' => ( (float) $order_item->get_total() + (float) $order_item->get_total_tax() ) / max( 0.000001, (float) $order_item->get_quantity() ),
+				);
+			}
+			$normalized[ $item_id ]['quantity'] += (float) $quantity;
+		}
+		ksort( $normalized, SORT_NUMERIC );
+
+		$branch_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT branch_id FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_pos_register_sessions', $session_id ) );
+		if ( ! $branch_id ) {
+			return new WP_Error( 'gshoping_pos_return_branch_missing', __( 'The original register branch could not be found.', 'gshoping' ) );
+		}
+		$returns_table = $wpdb->prefix . 'gshoping_pos_returns';
+		$items_table = $wpdb->prefix . 'gshoping_pos_return_items';
+		$batch_table = $wpdb->prefix . 'gshoping_stock_batches';
+		$balance_table = $wpdb->prefix . 'gshoping_stock_balances';
+		$movement_table = $wpdb->prefix . 'gshoping_stock_movements';
+
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return new WP_Error( 'gshoping_pos_return_transaction', __( 'Could not start the return transaction.', 'gshoping' ) );
+		}
+		$wpdb->get_var( $wpdb->prepare( 'SELECT ID FROM %i WHERE ID = %d FOR UPDATE', $wpdb->posts, $order->get_id() ) );
+		$batch_key = 'pos-return-' . hash( 'sha256', $request_key );
+		$claimed = $wpdb->insert(
+			$batch_table,
+			array(
+				'batch_key' => $batch_key,
+				'reference_type' => 'pos_return',
+				'reference_id' => $order->get_id(),
+				'created_at' => current_time( 'mysql', true ),
+			),
+			array( '%s', '%s', '%d', '%s' )
+		);
+		if ( false === $claimed ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_return_duplicate', __( 'This return request was already recorded.', 'gshoping' ) );
+		}
+
+		$total = 0.0;
+		foreach ( $normalized as $line ) {
+			$sold_item = $order->get_item( $line['order_item_id'] );
+			$returned = (float) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT COALESCE(SUM(quantity), 0) FROM %i WHERE order_item_id = %d',
+					$items_table,
+					$line['order_item_id']
+				)
+			);
+			$available = (float) $sold_item->get_quantity() - $returned;
+			if ( $line['quantity'] > $available + 0.0000005 ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_pos_return_exceeds_sold', __( 'Return quantity exceeds the remaining sold quantity.', 'gshoping' ) );
+			}
+			$total += $line['quantity'] * $line['unit_value'];
+		}
+		$now = current_time( 'mysql', true );
+		$inserted = $wpdb->insert(
+			$returns_table,
+			array(
+				'order_id' => $order->get_id(),
+				'session_id' => $session_id,
+				'request_key' => $request_key,
+				'credit_note_number' => 'PENDING-' . wp_generate_password( 12, false, false ),
+				'refund_method' => $refund_method,
+				'amount' => wc_format_decimal( $total, 2 ),
+				'created_by' => get_current_user_id(),
+				'created_at' => $now,
+			),
+			array( '%d', '%d', '%s', '%s', '%s', '%s', '%d', '%s' )
+		);
+		if ( false === $inserted ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_return_save_failed', __( 'Could not save the return record.', 'gshoping' ) );
+		}
+		$return_id = (int) $wpdb->insert_id;
+		$credit_note = 'PCN-' . str_pad( (string) $return_id, 8, '0', STR_PAD_LEFT );
+		$wpdb->update( $returns_table, array( 'credit_note_number' => $credit_note ), array( 'id' => $return_id ), array( '%s' ), array( '%d' ) );
+		$movement_ids = array();
+		foreach ( $normalized as $line ) {
+			$quantity = wc_format_decimal( $line['quantity'], 6 );
+			$balance = $wpdb->query(
+				$wpdb->prepare(
+					'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, updated_at) VALUES (%d, %d, %d, 0, %s)',
+					$balance_table,
+					$branch_id,
+					$line['product_id'],
+					$line['variation_id'],
+					$now
+				)
+			);
+			if ( false === $balance ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_pos_return_balance_failed', __( 'Could not initialize returned stock.', 'gshoping' ) );
+			}
+			$wpdb->get_var( $wpdb->prepare( 'SELECT quantity FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE', $balance_table, $branch_id, $line['product_id'], $line['variation_id'] ) );
+			$updated = $wpdb->query(
+				$wpdb->prepare(
+					'UPDATE %i SET quantity = quantity + %s, updated_at = %s WHERE branch_id = %d AND product_id = %d AND variation_id = %d',
+					$balance_table,
+					$quantity,
+					$now,
+					$branch_id,
+					$line['product_id'],
+					$line['variation_id']
+				)
+			);
+			if ( false === $updated ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_pos_return_stock_failed', __( 'Could not add returned quantity to stock.', 'gshoping' ) );
+			}
+			$wpdb->insert(
+				$items_table,
+				array(
+					'return_id' => $return_id,
+					'order_item_id' => $line['order_item_id'],
+					'product_id' => $line['product_id'],
+					'variation_id' => $line['variation_id'],
+					'quantity' => $quantity,
+					'line_amount' => wc_format_decimal( $line['quantity'] * $line['unit_value'], 2 ),
+				),
+				array( '%d', '%d', '%d', '%d', '%s', '%s' )
+			);
+			if ( ! $wpdb->insert_id ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_pos_return_item_failed', __( 'Could not save returned sale lines.', 'gshoping' ) );
+			}
+			$wpdb->insert(
+				$movement_table,
+				array(
+					'branch_id' => $branch_id,
+					'product_id' => $line['product_id'],
+					'variation_id' => $line['variation_id'],
+					'movement_type' => 'sale_return',
+					'quantity' => $quantity,
+					'reference_type' => 'pos_return',
+					'reference_id' => $order->get_id(),
+					'note' => 'POS return ' . $credit_note,
+					'created_by' => get_current_user_id(),
+					'created_at' => $now,
+				),
+				array( '%d', '%d', '%d', '%s', '%s', '%s', '%d', '%s', '%d', '%s' )
+			);
+			if ( ! $wpdb->insert_id ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_pos_return_movement_failed', __( 'Could not save the stock return movement.', 'gshoping' ) );
+			}
+			$movement_ids[] = (int) $wpdb->insert_id;
+		}
+		if ( false === $wpdb->query( 'COMMIT' ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_return_commit_failed', __( 'Could not commit the return.', 'gshoping' ) );
+		}
+		$order->add_order_note( sprintf( 'Gshoping POS return %s recorded for %s. %s refund amount: %s. Money must be paid manually if cash was selected; store credit is a credit note, not a cash payment.', $credit_note, $order->get_order_number(), $refund_method, wc_format_decimal( $total, 2 ) ) );
+		Gshoping_Audit::record( 'pos_return_recorded', 'pos_return', $return_id, array( 'order_id' => $order->get_id(), 'amount' => wc_format_decimal( $total, 2 ), 'method' => $refund_method, 'movement_ids' => $movement_ids ) );
+		return array( 'return_id' => $return_id, 'credit_note_number' => $credit_note, 'amount' => wc_format_decimal( $total, 2 ), 'refund_method' => $refund_method );
+	}
+
+	/**
+	 * Handle authenticated POS return requests.
+	 */
+	public static function ajax_record_return() {
+		check_ajax_referer( 'gshoping_pos_lookup', 'nonce' );
+		$order_id = isset( $_POST['order_id'] ) ? absint( $_POST['order_id'] ) : 0;
+		$items_raw = isset( $_POST['items'] ) ? sanitize_text_field( wp_unslash( $_POST['items'] ) ) : '';
+		$items = json_decode( $items_raw, true );
+		$method = isset( $_POST['refund_method'] ) ? sanitize_key( wp_unslash( $_POST['refund_method'] ) ) : '';
+		$key = isset( $_POST['request_key'] ) ? sanitize_text_field( wp_unslash( $_POST['request_key'] ) ) : '';
+		$result = self::record_return( $order_id, $items, $method, $key );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message(), 'code' => $result->get_error_code() ), 400 );
+		}
+		wp_send_json_success( $result );
+	}
+
+	/**
+	 * Render the cashier return entry page.
+	 */
+	public static function render_page() {
+		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
+			wp_die( esc_html__( 'You do not have permission to record POS returns.', 'gshoping' ) );
+		}
+		?>
+		<div class="wrap">
+			<h1><?php echo esc_html__( 'POS Returns & Credit Notes', 'gshoping' ); ?></h1>
+			<p><?php echo esc_html__( 'Use the original POS order number and order line item ID. A return restores stock and creates a numbered credit note. Cash must be physically paid by the cashier; store credit is recorded only and is not a cash refund.', 'gshoping' ); ?></p>
+			<table class="form-table"><tbody>
+				<tr><th><label for="gshoping-return-order"><?php echo esc_html__( 'POS order ID', 'gshoping' ); ?></label></th><td><input id="gshoping-return-order" type="number" min="1"></td></tr>
+				<tr><th><label for="gshoping-return-item"><?php echo esc_html__( 'Order line item ID', 'gshoping' ); ?></label></th><td><input id="gshoping-return-item" type="number" min="1"></td></tr>
+				<tr><th><label for="gshoping-return-quantity"><?php echo esc_html__( 'Return quantity', 'gshoping' ); ?></label></th><td><input id="gshoping-return-quantity" type="number" min="0.000001" step="0.001"></td></tr>
+				<tr><th><label for="gshoping-return-method"><?php echo esc_html__( 'Refund method', 'gshoping' ); ?></label></th><td><select id="gshoping-return-method"><option value="cash"><?php echo esc_html__( 'Cash (manual payout)', 'gshoping' ); ?></option><option value="store_credit"><?php echo esc_html__( 'Store credit note', 'gshoping' ); ?></option></select></td></tr>
+			</tbody></table>
+			<p><button type="button" class="button button-primary" id="gshoping-record-return"><?php echo esc_html__( 'Record return', 'gshoping' ); ?></button></p>
+			<div id="gshoping-return-result" role="status" aria-live="polite"></div>
+		</div>
+		<script>
+		(function(){
+			const button=document.getElementById('gshoping-record-return');
+			const result=document.getElementById('gshoping-return-result');
+			button.addEventListener('click',async()=>{
+				button.disabled=true;result.textContent='';
+				const body=new URLSearchParams({
+					action:'gshoping_pos_record_return',
+					nonce:<?php echo wp_json_encode( wp_create_nonce( 'gshoping_pos_lookup' ) ); ?>,
+					order_id:document.getElementById('gshoping-return-order').value,
+					items:JSON.stringify([{order_item_id:document.getElementById('gshoping-return-item').value,quantity:document.getElementById('gshoping-return-quantity').value}]),
+					refund_method:document.getElementById('gshoping-return-method').value,
+					request_key:window.crypto&&crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(16).slice(2)
+				});
+				try{
+					const response=await fetch(<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
+					const payload=await response.json();
+					if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Return failed.');
+					result.textContent='Credit note '+payload.data.credit_note_number+' · Amount '+payload.data.amount+' · '+payload.data.refund_method;
+				}catch(error){result.textContent=error.message}
+				finally{button.disabled=false}
+			});
+		})();
+		</script>
+		<?php
+	}
+}
