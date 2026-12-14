@@ -135,7 +135,9 @@ final class Gshoping_Suppliers {
 			$supplier = array();
 		}
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table identifier is derived from the trusted WordPress prefix.
-		$suppliers = $wpdb->get_results( "SELECT id, name, contact_person, phone, email, tax_id, is_active FROM {$table} ORDER BY name ASC LIMIT 500" );
+		$suppliers = $wpdb->get_results(
+			"SELECT id, name, contact_person, phone, email, tax_id, is_active FROM {$table} ORDER BY name ASC LIMIT 500"
+		);
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Suppliers', 'gshoping' ); ?></h1>
@@ -168,12 +170,14 @@ final class Gshoping_Suppliers {
 			</tr></thead><tbody>
 			<?php if ( empty( $suppliers ) ) : ?>
 				<tr><td colspan="7"><?php echo esc_html__( 'No suppliers have been added yet.', 'gshoping' ); ?></td></tr>
-			<?php else : foreach ( $suppliers as $row ) : ?>
+			<?php else : ?>
+				<?php foreach ( $suppliers as $row ) : ?>
 				<tr>
 					<td><?php echo esc_html( $row->name ); ?></td><td><?php echo esc_html( $row->contact_person ); ?></td><td><?php echo esc_html( $row->phone ); ?></td><td><?php echo esc_html( $row->email ); ?></td><td><?php echo esc_html( $row->tax_id ); ?></td><td><?php echo esc_html( $row->is_active ? __( 'Active', 'gshoping' ) : __( 'Archived', 'gshoping' ) ); ?></td>
 					<td><a href="<?php echo esc_url( add_query_arg( array( 'page' => 'gshoping-suppliers', 'edit_supplier' => $row->id ), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html__( 'Edit', 'gshoping' ); ?></a></td>
 				</tr>
-			<?php endforeach; endif; ?>
+				<?php endforeach; ?>
+			<?php endif; ?>
 			</tbody></table>
 		</div>
 		<?php
