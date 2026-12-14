@@ -347,6 +347,17 @@ final class Gshoping_POS {
 		if ( ! is_numeric( $counted_cash ) || (float) $counted_cash < 0 ) {
 			return new WP_Error( 'gshoping_pos_invalid_counted_cash', __( 'Enter a valid counted cash amount.', 'gshoping' ) );
 		}
+		$pending_parked = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT COUNT(*) FROM %i WHERE session_id = %d AND status = %s',
+				$wpdb->prefix . 'gshoping_pos_parked_sales',
+				(int) $session->id,
+				'parked'
+			)
+		);
+		if ( $pending_parked > 0 ) {
+			return new WP_Error( 'gshoping_pos_parked_sales_pending', __( 'Resume all parked sales before closing this register.', 'gshoping' ) );
+		}
 		$order_ids = wc_get_orders(
 			array(
 				'limit'      => -1,
@@ -428,6 +439,10 @@ final class Gshoping_POS {
 
 		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
 			return new WP_Error( 'gshoping_pos_forbidden', __( 'You are not allowed to complete POS sales.', 'gshoping' ) );
+		}
+		$active_session = self::get_active_session();
+		if ( ! $active_session ) {
+			return new WP_Error( 'gshoping_pos_session_required', __( 'Open your register before completing a sale.', 'gshoping' ) );
 		}
 		$payment_method = sanitize_key( $payment_method );
 		if ( ! in_array( $payment_method, array( 'cash', 'card', 'bank_transfer', 'other', 'split' ), true ) ) {
@@ -590,11 +605,6 @@ final class Gshoping_POS {
 		}
 		$order->set_payment_method( 'gshoping_pos' );
 		$order->set_payment_method_title( 'POS - ' . ( 'split' === $payment_method ? __( 'Split payment', 'gshoping' ) : $method_titles[ $payment_method ] ) );
-		$active_session = self::get_active_session();
-		if ( ! $active_session ) {
-			$order->delete( true );
-			return new WP_Error( 'gshoping_pos_session_required', __( 'Open your register before completing a sale.', 'gshoping' ) );
-		}
 		$order->update_meta_data( '_gshoping_pos_register_session_id', (int) $active_session->id );
 		$order->update_meta_data( '_gshoping_pos_payment_method', $payment_method );
 		$order->update_meta_data( '_gshoping_pos_tenders', $normalized_tenders );
@@ -964,7 +974,7 @@ final class Gshoping_POS {
 					<h2><?php echo esc_html__( 'Current cart', 'gshoping' ); ?></h2>
 					<div class="gshoping-pos-park-controls">
 						<input id="gshoping-pos-park-label" type="text" maxlength="190" placeholder="<?php echo esc_attr__( 'Customer name / short note (optional)', 'gshoping' ); ?>">
-						<button type="button" class="button" id="gshoping-pos-park-sale"><?php echo esc_html__( 'Park sale', 'gshoping' ); ?></button>
+						<button type="button" class="button" id="gshoping-pos-park-sale" <?php disabled( ! $active_session ); ?>><?php echo esc_html__( 'Park sale', 'gshoping' ); ?></button>
 						<button type="button" class="button" id="gshoping-pos-refresh-parked"><?php echo esc_html__( 'Show parked sales', 'gshoping' ); ?></button>
 					</div>
 					<div id="gshoping-pos-parked-sales" aria-live="polite"></div>
@@ -986,7 +996,7 @@ final class Gshoping_POS {
 						<div><select id="gshoping-pos-split-method-two"><option value="card">Card</option><option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option><option value="other">Other</option></select><input id="gshoping-pos-split-two" type="number" min="0" step="0.01" placeholder="Amount"></div>
 						<label for="gshoping-pos-cash-received"><?php echo esc_html__( 'Cash received (cash only)', 'gshoping' ); ?></label>
 						<input id="gshoping-pos-cash-received" type="number" min="0" step="0.01" inputmode="decimal">
-						<button type="button" class="button button-primary button-hero" id="gshoping-pos-checkout"><?php echo esc_html__( 'Complete sale', 'gshoping' ); ?></button>
+						<button type="button" class="button button-primary button-hero" id="gshoping-pos-checkout" <?php disabled( ! $active_session ); ?>><?php echo esc_html__( 'Complete sale', 'gshoping' ); ?></button>
 						<div id="gshoping-pos-receipt" role="status" aria-live="polite"></div>
 					</div>
 				</section>
