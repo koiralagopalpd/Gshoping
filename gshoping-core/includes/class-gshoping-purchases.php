@@ -231,7 +231,15 @@ final class Gshoping_Purchases {
 		$order_id = isset( $_POST['purchase_order_id'] ) ? absint( wp_unslash( $_POST['purchase_order_id'] ) ) : 0;
 		$result = self::mark_ordered( $order_id );
 		$status = is_wp_error( $result ) ? 'error' : 'ordered';
-		wp_safe_redirect( add_query_arg( array( 'page' => 'gshoping-purchase-orders', 'purchase_result' => $status ), admin_url( 'admin.php' ) ) );
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'page' => 'gshoping-purchase-orders',
+					'purchase_result' => $status,
+				),
+				admin_url( 'admin.php' )
+			)
+		);
 		exit;
 	}
 
