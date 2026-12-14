@@ -227,7 +227,10 @@ final class Gshoping_POS {
 				if ( 'cash' === $method ) {
 					$cash_due += (float) $amount;
 				}
-				$normalized_tenders[] = array( 'method' => $method, 'amount' => wc_format_decimal( $amount, 2 ) );
+				$normalized_tenders[] = array(
+					'method' => $method,
+					'amount' => wc_format_decimal( $amount, 2 ),
+				);
 			}
 			if ( abs( $tender_total - $total ) > 0.009 ) {
 				$order->delete( true );
@@ -239,7 +242,12 @@ final class Gshoping_POS {
 			}
 			$change = $cash_received - $cash_due;
 		} else {
-			$normalized_tenders = array( array( 'method' => $payment_method, 'amount' => wc_format_decimal( $total, 2 ) ) );
+			$normalized_tenders = array(
+				array(
+					'method' => $payment_method,
+					'amount' => wc_format_decimal( $total, 2 ),
+				),
+			);
 			if ( 'cash' === $payment_method ) {
 				if ( $cash_received + 0.00001 < $total ) {
 					$order->delete( true );
