@@ -92,7 +92,7 @@ final class Gshoping_Installer {
 			PRIMARY KEY  (id),
 			KEY name (name),
 			KEY is_active (is_active)
-		) {$charset};
+		) ENGINE=InnoDB {$charset};";
 
 		$tables[] = "CREATE TABLE {$prefix}audit_logs (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
