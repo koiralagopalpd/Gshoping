@@ -24,6 +24,17 @@ function gshoping_integration_assert( $condition, $message ) {
 
 gshoping_integration_assert( class_exists( 'WooCommerce' ), 'WooCommerce is active' );
 gshoping_integration_assert( class_exists( 'Gshoping_Installer' ), 'Gshoping plugin is loaded' );
+
+gshoping_integration_assert( class_exists( 'Gshoping_Readiness' ), 'Store readiness diagnostics class is loaded' );
+$readiness_checks = Gshoping_Readiness::get_checks();
+$required_readiness_checks = array( 'woocommerce', 'currency', 'country', 'timezone', 'cart_page', 'checkout_page', 'myaccount_page', 'terms_page', 'payments', 'shipping', 'tax', 'https', 'emails' );
+gshoping_integration_assert( empty( array_diff( $required_readiness_checks, array_keys( $readiness_checks ) ) ), 'Store readiness includes all required commerce configuration checks' );
+foreach ( $readiness_checks as $readiness_key => $readiness_check ) {
+	gshoping_integration_assert(
+		in_array( $readiness_check['status'], array( 'good', 'warning', 'critical' ), true ) && ! empty( $readiness_check['label'] ) && ! empty( $readiness_check['detail'] ) && wp_http_validate_url( $readiness_check['url'] ),
+		'Store readiness check ' . $readiness_key . ' has a valid status, explanation and settings URL'
+	);
+}
 wp_set_current_user( 1 );
 
 global $wpdb;
