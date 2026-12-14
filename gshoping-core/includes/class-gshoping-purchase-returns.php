@@ -17,6 +17,7 @@ final class Gshoping_Purchase_Returns {
 	public static function init() {
 		add_submenu_page( 'gshoping', __( 'Purchase returns', 'gshoping' ), __( 'Purchase returns', 'gshoping' ), 'gshoping_manage_purchases', 'gshoping-purchase-returns', array( __CLASS__, 'render_page' ) );
 		add_action( 'admin_post_gshoping_create_purchase_return', array( __CLASS__, 'handle_return' ) );
+		add_action( 'admin_post_gshoping_apply_supplier_credit', array( __CLASS__, 'handle_credit_application' ) );
 	}
 
 	/**
@@ -270,6 +271,150 @@ final class Gshoping_Purchase_Returns {
 	}
 
 	/**
+	 * Apply a supplier credit against an outstanding invoice for the same supplier.
+	 *
+	 * @param int    $credit_id Supplier credit ID.
+	 * @param int    $invoice_id Supplier invoice ID.
+	 * @param string $amount Amount to apply.
+	 * @param string $request_key Unique submission key.
+	 * @return int|WP_Error Application ID or an error.
+	 */
+	public static function settle_credit( $credit_id, $invoice_id, $amount, $request_key ) {
+		global $wpdb;
+
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) || ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			return new WP_Error( 'gshoping_credit_forbidden', __( 'You need purchasing and accounting permissions to apply supplier credits.', 'gshoping' ) );
+		}
+
+		$credit_id = absint( $credit_id );
+		$invoice_id = absint( $invoice_id );
+		$amount = wc_format_decimal( $amount, 2 );
+		$request_key = sanitize_text_field( $request_key );
+		if ( ! $credit_id || ! $invoice_id || ! is_numeric( $amount ) || (float) $amount <= 0 || '' === $request_key || strlen( $request_key ) > 191 ) {
+			return new WP_Error( 'gshoping_credit_invalid', __( 'Enter a valid credit, invoice, amount and unique request key.', 'gshoping' ) );
+		}
+
+		$credits = $wpdb->prefix . 'gshoping_supplier_credits';
+		$invoices = $wpdb->prefix . 'gshoping_supplier_invoices';
+		$applications = $wpdb->prefix . 'gshoping_supplier_credit_applications';
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return new WP_Error( 'gshoping_credit_transaction', __( 'Could not start supplier credit application.', 'gshoping' ) );
+		}
+
+		$credit = $wpdb->get_row( $wpdb->prepare( 'SELECT id, supplier_id, amount FROM %i WHERE id = %d FOR UPDATE', $credits, $credit_id ) );
+		$invoice = $wpdb->get_row( $wpdb->prepare( 'SELECT id, supplier_id, amount, paid_amount, credited_amount FROM %i WHERE id = %d FOR UPDATE', $invoices, $invoice_id ) );
+		if ( ! $credit || ! $invoice ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_credit_record_missing', __( 'Supplier credit or invoice was not found.', 'gshoping' ) );
+		}
+		if ( (int) $credit->supplier_id !== (int) $invoice->supplier_id ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_credit_supplier_mismatch', __( 'A supplier credit can only be applied to an invoice from the same supplier.', 'gshoping' ) );
+		}
+		$duplicate = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE request_key = %s LIMIT 1', $applications, $request_key ) );
+		if ( null !== $duplicate ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_credit_duplicate', __( 'This supplier credit application was already processed.', 'gshoping' ) );
+		}
+
+		$applied = (float) $wpdb->get_var( $wpdb->prepare( 'SELECT COALESCE(SUM(amount), 0) FROM %i WHERE credit_id = %d', $applications, $credit_id ) );
+		$credit_remaining = round( (float) $credit->amount - $applied, 2 );
+		$invoice_due = round( (float) $invoice->amount - (float) $invoice->paid_amount - (float) $invoice->credited_amount, 2 );
+		if ( (float) $amount > $credit_remaining + 0.00001 ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_credit_overapply', __( 'Applied amount cannot exceed the remaining supplier credit.', 'gshoping' ) );
+		}
+		if ( (float) $amount > $invoice_due + 0.00001 ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_credit_invoice_overapply', __( 'Applied credit cannot exceed the invoice outstanding balance.', 'gshoping' ) );
+		}
+
+		$now = current_time( 'mysql', true );
+		$inserted = $wpdb->insert(
+			$applications,
+			array(
+				'credit_id' => $credit_id,
+				'invoice_id' => $invoice_id,
+				'request_key' => $request_key,
+				'amount' => $amount,
+				'applied_at' => $now,
+				'created_by' => get_current_user_id(),
+			),
+			array( '%d', '%d', '%s', '%f', '%s', '%d' )
+		);
+		if ( false === $inserted ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_credit_application_save_failed', __( 'Supplier credit application could not be saved.', 'gshoping' ) );
+		}
+
+		$new_credit_applied = round( $applied + (float) $amount, 2 );
+		$credit_status = $new_credit_applied >= (float) $credit->amount - 0.00001 ? 'applied' : 'partial';
+		$credit_updated = $wpdb->update(
+			$credits,
+			array( 'status' => $credit_status ),
+			array( 'id' => $credit_id ),
+			array( '%s' ),
+			array( '%d' )
+		);
+		$new_invoice_credited = round( (float) $invoice->credited_amount + (float) $amount, 2 );
+		$new_invoice_total_settled = (float) $invoice->paid_amount + $new_invoice_credited;
+		$invoice_status = $new_invoice_total_settled >= (float) $invoice->amount - 0.00001 ? 'paid' : ( $new_invoice_total_settled > 0 ? 'partial' : 'unpaid' );
+		$invoice_updated = $wpdb->update(
+			$invoices,
+			array(
+				'credited_amount' => wc_format_decimal( $new_invoice_credited, 2 ),
+				'status' => $invoice_status,
+			),
+			array( 'id' => $invoice_id ),
+			array( '%f', '%s' ),
+			array( '%d' )
+		);
+		if ( false === $credit_updated || false === $invoice_updated ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_credit_application_update_failed', __( 'Supplier credit or invoice balance could not be updated.', 'gshoping' ) );
+		}
+		if ( false === $wpdb->query( 'COMMIT' ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_credit_application_commit_failed', __( 'Supplier credit application could not be committed.', 'gshoping' ) );
+		}
+
+		$application_id = (int) $wpdb->insert_id;
+		Gshoping_Audit::record(
+			'supplier_credit_applied',
+			'supplier_credit_application',
+			$application_id,
+			array(
+				'credit_id' => $credit_id,
+				'invoice_id' => $invoice_id,
+				'amount' => $amount,
+			)
+		);
+		return $application_id;
+	}
+
+	/**
+	 * Process the protected supplier-credit application form.
+	 */
+	public static function handle_credit_application() {
+		check_admin_referer( 'gshoping_apply_supplier_credit' );
+		$credit_id = isset( $_POST['credit_id'] ) ? absint( wp_unslash( $_POST['credit_id'] ) ) : 0;
+		$invoice_id = isset( $_POST['invoice_id'] ) ? absint( wp_unslash( $_POST['invoice_id'] ) ) : 0;
+		$amount = isset( $_POST['amount'] ) ? sanitize_text_field( wp_unslash( $_POST['amount'] ) ) : '';
+		$request_key = isset( $_POST['request_key'] ) ? sanitize_text_field( wp_unslash( $_POST['request_key'] ) ) : '';
+		$result = self::settle_credit( $credit_id, $invoice_id, $amount, $request_key );
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'page' => 'gshoping-purchase-returns',
+					'credit_result' => is_wp_error( $result ) ? 'error' : 'saved',
+				),
+				admin_url( 'admin.php' )
+			)
+		);
+		exit;
+	}
+
+	/**
 	 * Process the protected supplier-return form.
 	 */
 	public static function handle_return() {
@@ -325,7 +470,10 @@ final class Gshoping_Purchase_Returns {
 		);
 		$credits = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT credit_number, amount, status FROM %i ORDER BY id DESC LIMIT %d',
+				'SELECT c.id, c.supplier_id, c.credit_number, c.amount, c.status,
+					COALESCE(( SELECT SUM(a.amount) FROM %i AS a WHERE a.credit_id = c.id ), 0) AS applied_amount
+				FROM %i AS c ORDER BY c.id DESC LIMIT %d',
+				$wpdb->prefix . 'gshoping_supplier_credit_applications',
 				$wpdb->prefix . 'gshoping_supplier_credits',
 				100
 			)
@@ -381,9 +529,55 @@ final class Gshoping_Purchase_Returns {
 				</form>
 			<?php endforeach; ?>
 			<h2><?php echo esc_html__( 'Supplier credit records', 'gshoping' ); ?></h2>
-			<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Credit number', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Status', 'gshoping' ); ?></th></tr></thead><tbody>
+			<?php if ( isset( $_GET['credit_result'] ) && 'saved' === sanitize_key( wp_unslash( $_GET['credit_result'] ) ) ) : ?>
+				<div class="notice notice-success"><p><?php echo esc_html__( 'Supplier credit applied to the invoice.', 'gshoping' ); ?></p></div>
+			<?php elseif ( isset( $_GET['credit_result'] ) && 'error' === sanitize_key( wp_unslash( $_GET['credit_result'] ) ) ) : ?>
+				<div class="notice notice-error"><p><?php echo esc_html__( 'Supplier credit application failed. Check supplier, invoice and remaining balances.', 'gshoping' ); ?></p></div>
+			<?php endif; ?>
+			<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Credit number', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Applied', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Remaining', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Status', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Apply to invoice', 'gshoping' ); ?></th></tr></thead><tbody>
 			<?php foreach ( $credits as $credit ) : ?>
-				<tr><td><?php echo esc_html( $credit->credit_number ); ?></td><td><?php echo esc_html( wc_format_decimal( $credit->amount, 6 ) ); ?></td><td><?php echo esc_html( ucfirst( $credit->status ) ); ?></td></tr>
+				<?php $credit_remaining = max( 0, (float) $credit->amount - (float) $credit->applied_amount ); ?>
+				<tr>
+					<td><?php echo esc_html( $credit->credit_number ); ?></td>
+					<td><?php echo esc_html( wc_format_decimal( $credit->amount, 2 ) ); ?></td>
+					<td><?php echo esc_html( wc_format_decimal( $credit->applied_amount, 2 ) ); ?></td>
+					<td><?php echo esc_html( wc_format_decimal( $credit_remaining, 2 ) ); ?></td>
+					<td><?php echo esc_html( ucfirst( $credit->status ) ); ?></td>
+					<td>
+						<?php if ( $credit_remaining > 0 && current_user_can( 'gshoping_manage_accounting' ) ) : ?>
+							<?php
+							$credit_invoices = $wpdb->get_results(
+								$wpdb->prepare(
+									'SELECT id, invoice_number, amount, paid_amount, credited_amount FROM %i
+									WHERE supplier_id = %d AND amount > paid_amount + credited_amount ORDER BY id DESC LIMIT %d',
+									$wpdb->prefix . 'gshoping_supplier_invoices',
+									(int) $credit->supplier_id,
+									100
+								)
+							);
+							?>
+							<?php if ( ! empty( $credit_invoices ) ) : ?>
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+									<input type="hidden" name="action" value="gshoping_apply_supplier_credit">
+									<input type="hidden" name="credit_id" value="<?php echo esc_attr( $credit->id ); ?>">
+									<?php wp_nonce_field( 'gshoping_apply_supplier_credit' ); ?>
+									<select required name="invoice_id">
+										<?php foreach ( $credit_invoices as $credit_invoice ) : ?>
+											<option value="<?php echo esc_attr( $credit_invoice->id ); ?>"><?php echo esc_html( $credit_invoice->invoice_number . ' — ' . wc_format_decimal( (float) $credit_invoice->amount - (float) $credit_invoice->paid_amount - (float) $credit_invoice->credited_amount, 2 ) ); ?></option>
+										<?php endforeach; ?>
+									</select>
+									<input required type="number" min="0.01" max="<?php echo esc_attr( $credit_remaining ); ?>" step="0.01" name="amount">
+									<input type="hidden" name="request_key" value="<?php echo esc_attr( wp_generate_uuid4() ); ?>">
+									<button class="button"><?php echo esc_html__( 'Apply credit', 'gshoping' ); ?></button>
+								</form>
+							<?php else : ?>
+								—
+							<?php endif; ?>
+						<?php else : ?>
+							—
+						<?php endif; ?>
+					</td>
+				</tr>
 			<?php endforeach; ?>
 			<?php if ( empty( $credits ) ) : ?>
 				<tr><td colspan="3"><?php echo esc_html__( 'No supplier credits recorded.', 'gshoping' ); ?></td></tr>
