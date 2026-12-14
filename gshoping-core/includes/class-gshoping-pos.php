@@ -16,11 +16,6 @@ final class Gshoping_POS {
 	 */
 	public static function init() {
 		add_menu_page( __( 'Point of Sale', 'gshoping' ), __( 'Point of Sale', 'gshoping' ), 'gshoping_use_pos', 'gshoping-pos', array( __CLASS__, 'render_page' ), 'dashicons-cart', 58 );
-		if ( did_action( 'woocommerce_init' ) ) {
-			self::enable_decimal_quantities();
-		} else {
-			add_action( 'woocommerce_init', array( __CLASS__, 'enable_decimal_quantities' ), 20 );
-		}
 		add_action( 'wp_ajax_gshoping_pos_lookup', array( __CLASS__, 'ajax_lookup' ) );
 		add_action( 'wp_ajax_gshoping_pos_checkout', array( __CLASS__, 'ajax_checkout' ) );
 		add_action( 'wp_ajax_gshoping_pos_open_session', array( __CLASS__, 'ajax_open_session' ) );
