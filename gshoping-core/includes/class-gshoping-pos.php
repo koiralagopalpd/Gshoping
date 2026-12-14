@@ -367,6 +367,8 @@ final class Gshoping_POS {
 			'bank_transfer' => __( 'Bank transfer', 'gshoping' ),
 			'other'         => __( 'Other', 'gshoping' ),
 		);
+		/* translators: %s: WooCommerce order number. */
+		$receipt_title = sprintf( __( 'Receipt %s', 'gshoping' ), $order->get_order_number() );
 
 		ob_start();
 		?>
@@ -375,8 +377,7 @@ final class Gshoping_POS {
 		<head>
 			<meta charset="<?php echo esc_attr( get_bloginfo( 'charset' ) ); ?>">
 			<meta name="viewport" content="width=device-width, initial-scale=1">
-			<?php /* translators: %s: WooCommerce order number. */ ?>
-			<title><?php echo esc_html( sprintf( __( 'Receipt %s', 'gshoping' ), $order->get_order_number() ) ); ?></title>
+			<title><?php echo esc_html( $receipt_title ); ?></title>
 			<style>
 				*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#111;margin:0;padding:16px;font-size:13px}.receipt{width:100%;max-width:320px;margin:0 auto}.center{text-align:center}.muted{color:#555}.rule{border:0;border-top:1px dashed #777;margin:10px 0}table{width:100%;border-collapse:collapse}th,td{padding:4px 0;text-align:left;vertical-align:top}th:last-child,td:last-child{text-align:right}.totals td{padding:3px 0}.grand{font-size:17px;font-weight:bold}.actions{text-align:center;margin:18px auto}.actions button{padding:9px 18px;font-size:15px}@media print{body{padding:0}.receipt{max-width:none;width:80mm}.actions{display:none}}@page{margin:4mm}
 			</style>
