@@ -344,7 +344,22 @@ $return_order->save();
 wp_set_current_user( 0 );
 Gshoping_WooCommerce::order_status_changed( $return_order->get_id(), 'pending', 'processing', $return_order );
 gshoping_integration_assert( 5.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Refund test order deducts its original sold quantity' );
-$return_refund = wc_create_refund( array( 'order_id' => $return_order->get_id(), 'amount' => 10, 'reason' => 'Partial quantity return', 'line_items' => array( $return_line->get_id() => array( 'qty' => 1, 'refund_total' => 10, 'refund_tax' => array() ) ), 'refund_payment' => false, 'restock_items' => false ) );
+$return_refund = wc_create_refund(
+	array(
+		'order_id'      => $return_order->get_id(),
+		'amount'        => 10,
+		'reason'        => 'Partial quantity return',
+		'line_items'    => array(
+			$return_line->get_id() => array(
+				'qty'          => 1,
+				'refund_total' => 10,
+				'refund_tax'   => array(),
+			),
+		),
+		'refund_payment' => false,
+		'restock_items'  => false,
+	)
+);
 gshoping_integration_assert( $return_refund instanceof WC_Order_Refund, 'WooCommerce partial refund record is created' );
 Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $return_refund->get_id(), 10 );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Partial refund restores exactly one item to the ledger' );

@@ -273,7 +273,16 @@ final class Gshoping_Order_Returns {
 			return new WP_Error( 'gshoping_return_commit_failed', __( 'Could not commit all returned stock.', 'gshoping' ) );
 		}
 		foreach ( $movement_ids as $movement_id ) {
-			Gshoping_Audit::record( 'stock_movement_recorded', 'stock_movement', $movement_id, array( 'movement_type' => 'sale_return', 'reference_type' => 'wc_return', 'reference_id' => $order_id ) );
+			Gshoping_Audit::record(
+				'stock_movement_recorded',
+				'stock_movement',
+				$movement_id,
+				array(
+					'movement_type'  => 'sale_return',
+					'reference_type' => 'wc_return',
+					'reference_id'   => $order_id,
+				)
+			);
 		}
 		return $movement_ids;
 	}
@@ -281,8 +290,8 @@ final class Gshoping_Order_Returns {
 	/**
 	 * Add an order note for operational visibility.
 	 *
-	 * @param WC_Order      $order Order.
-	 * @param array|WP_Error $result Return result.
+	 * @param WC_Order       $order Order.
+	 * @param array|WP_Error  $result Return result.
 	 * @param string        $kind Event type.
 	 */
 	private static function add_order_note( $order, $result, $kind ) {
@@ -292,7 +301,15 @@ final class Gshoping_Order_Returns {
 			}
 			/* translators: 1: return event type; 2: error message. */
 			$order->add_order_note( sprintf( __( 'Gshoping %1$s stock return failed; review inventory before fulfilment. Error: %2$s', 'gshoping' ), $kind, $result->get_error_message() ) );
-			Gshoping_Audit::record( 'woocommerce_stock_return_failed', 'order', $order->get_id(), array( 'kind' => sanitize_key( $kind ), 'error_code' => sanitize_key( $result->get_error_code() ) ) );
+			Gshoping_Audit::record(
+				'woocommerce_stock_return_failed',
+				'order',
+				$order->get_id(),
+				array(
+					'kind'       => sanitize_key( $kind ),
+					'error_code' => sanitize_key( $result->get_error_code() ),
+				)
+			);
 			return;
 		}
 		/* translators: %s: return event type. */
