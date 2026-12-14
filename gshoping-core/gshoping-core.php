@@ -19,7 +19,7 @@ define( 'GSHOPING_VERSION', '0.1.0' );
 define( 'GSHOPING_FILE', __FILE__ );
 define( 'GSHOPING_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GSHOPING_URL', plugin_dir_url( __FILE__ ) );
-define( 'GSHOPING_DB_VERSION', '8' );
+define( 'GSHOPING_DB_VERSION', '9' );
 
 require_once GSHOPING_DIR . 'includes/class-gshoping-installer.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-audit.php';
