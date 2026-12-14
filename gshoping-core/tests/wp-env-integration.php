@@ -222,6 +222,7 @@ $missing_reason = Gshoping_Inventory::record_movement(
 );
 gshoping_integration_assert( is_wp_error( $missing_reason ) && 'gshoping_movement_reason_required' === $missing_reason->get_error_code(), 'Manual stock adjustment without a reason is rejected' );
 
+$precision_before = number_format( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 6, '.', '' );
 $precision_in = Gshoping_Inventory::record_movement(
 	array(
 		'branch_id'     => $main_branch_id,
@@ -240,7 +241,7 @@ $precision_out = Gshoping_Inventory::record_movement(
 	)
 );
 gshoping_integration_assert( is_int( $precision_in ) && is_int( $precision_out ), 'Stock ledger accepts exact six-decimal quantities' );
-gshoping_integration_assert( '6.500000' === number_format( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 6, '.', '' ), 'Six-decimal inbound and outbound movements preserve exact balance' );
+gshoping_integration_assert( $precision_before === number_format( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 6, '.', '' ), 'Six-decimal inbound and outbound movements preserve the exact starting balance' );
 
 $product->set_manage_stock( true );
 $product->set_low_stock_amount( '7' );
