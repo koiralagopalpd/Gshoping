@@ -66,6 +66,17 @@ final class Gshoping_Installer {
 			KEY product_lookup (product_id, variation_id)
 		) ENGINE=InnoDB {$charset};";
 
+		$tables[] = "CREATE TABLE {$prefix}stock_batches (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			batch_key varchar(191) NOT NULL,
+			reference_type varchar(40) NOT NULL DEFAULT '',
+			reference_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY batch_key (batch_key),
+			KEY reference_lookup (reference_type, reference_id)
+		) ENGINE=InnoDB {$charset};";
+
 		$tables[] = "CREATE TABLE {$prefix}audit_logs (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
@@ -86,7 +97,7 @@ final class Gshoping_Installer {
 		}
 
 		// The table names are built only from the trusted WordPress prefix.
-		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'audit_logs' );
+		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'audit_logs' );
 		foreach ( $required_tables as $table_name ) {
 			$found_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
 			if ( $table_name !== $found_table ) {
