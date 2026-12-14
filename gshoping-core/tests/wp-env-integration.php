@@ -33,6 +33,10 @@ $expected_tables = array(
 	$wpdb->prefix . 'gshoping_stock_balances',
 	$wpdb->prefix . 'gshoping_audit_logs',
 	$wpdb->prefix . 'gshoping_suppliers',
+	$wpdb->prefix . 'gshoping_purchase_orders',
+	$wpdb->prefix . 'gshoping_purchase_order_items',
+	$wpdb->prefix . 'gshoping_purchase_receipts',
+	$wpdb->prefix . 'gshoping_purchase_receipt_items',
 );
 foreach ( $expected_tables as $table ) {
 	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
@@ -75,7 +79,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '5' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 5' );
+gshoping_integration_assert( '6' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 6' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
@@ -517,6 +521,62 @@ $purchase_order = $wpdb->get_row( $wpdb->prepare( 'SELECT status FROM %i WHERE i
 gshoping_integration_assert( $purchase_order && 'ordered' === $purchase_order->status, 'Purchase order status transition persists' );
 $repeat_ordered = Gshoping_Purchases::mark_ordered( $purchase_order_id );
 gshoping_integration_assert( is_wp_error( $repeat_ordered ), 'Already ordered purchase order cannot be transitioned twice' );
+
+// Goods receiving is partial-capable, transactional, idempotent and updates the stock ledger.
+$purchase_items = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE purchase_order_id = %d ORDER BY id ASC', $wpdb->prefix . 'gshoping_purchase_order_items', $purchase_order_id ) );
+$stock_before_receipt = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
+$over_receipt = Gshoping_Receiving::receive_items(
+	$purchase_order_id,
+	array(
+		$purchase_items[0]->id => '2.6',
+		$purchase_items[1]->id => '0.5',
+	),
+	'integration-receipt-over-001'
+);
+gshoping_integration_assert( is_wp_error( $over_receipt ) && 'gshoping_receiving_over_quantity' === $over_receipt->get_error_code(), 'Goods receiving rejects over-receipt' );
+gshoping_integration_assert( $stock_before_receipt === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Rejected over-receipt rolls back every stock change' );
+
+$partial_receipt = Gshoping_Receiving::receive_items(
+	$purchase_order_id,
+	array(
+		$purchase_items[0]->id => '2.0',
+	),
+	'integration-receipt-partial-001',
+	'First partial delivery'
+);
+gshoping_integration_assert( is_int( $partial_receipt ) && $partial_receipt > 0, 'Goods receipt records a partial delivery' );
+gshoping_integration_assert( $stock_before_receipt + 2.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Partial receiving increases the shared stock ledger by the received quantity' );
+$purchase_order = $wpdb->get_row( $wpdb->prepare( 'SELECT status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_purchase_orders', $purchase_order_id ) );
+gshoping_integration_assert( $purchase_order && 'partially_received' === $purchase_order->status, 'Purchase order is marked partially received while quantities remain outstanding' );
+$receipt_replay = Gshoping_Receiving::receive_items(
+	$purchase_order_id,
+	array( $purchase_items[0]->id => '2.0' ),
+	'integration-receipt-partial-001'
+);
+gshoping_integration_assert( is_wp_error( $receipt_replay ) && 'gshoping_receiving_duplicate' === $receipt_replay->get_error_code(), 'Repeated receiving request key is rejected idempotently' );
+gshoping_integration_assert( $stock_before_receipt + 2.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Repeated receiving request does not add stock twice' );
+
+ob_start();
+Gshoping_Receiving::render_page();
+$receiving_page_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $receiving_page_html, 'Goods receiving' ) && false !== strpos( $receiving_page_html, 'Receive now' ), 'Goods receiving admin page renders outstanding quantities and protected forms' );
+
+$final_receipt = Gshoping_Receiving::receive_items(
+	$purchase_order_id,
+	array(
+		$purchase_items[0]->id => '0.5',
+		$purchase_items[1]->id => '1.0',
+	),
+	'integration-receipt-final-001',
+	'Final delivery'
+);
+gshoping_integration_assert( is_int( $final_receipt ) && $final_receipt > 0, 'Goods receiving accepts remaining quantities in a later receipt' );
+$purchase_order = $wpdb->get_row( $wpdb->prepare( 'SELECT status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_purchase_orders', $purchase_order_id ) );
+gshoping_integration_assert( $purchase_order && 'received' === $purchase_order->status, 'Purchase order becomes fully received when every line is complete' );
+gshoping_integration_assert( $stock_before_receipt + 3.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'All partial receipts add the exact ordered quantity to stock' );
+$receipt_count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE purchase_order_id = %d', $wpdb->prefix . 'gshoping_purchase_receipts', $purchase_order_id ) );
+gshoping_integration_assert( 2 === $receipt_count, 'Each successful partial delivery has its own receipt record' );
+
 wp_set_current_user( $cashier_user_id );
 $forbidden_supplier = Gshoping_Suppliers::save_supplier( array( 'name' => 'Cashier Supplier Attempt' ) );
 gshoping_integration_assert( is_wp_error( $forbidden_supplier ) && 'gshoping_supplier_forbidden' === $forbidden_supplier->get_error_code(), 'Cashier cannot create supplier records' );
@@ -759,6 +819,6 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '5' === get_option( 'gshoping_db_version' ), 'Schema version advances to v5 after additive install' );
+gshoping_integration_assert( '6' === get_option( 'gshoping_db_version' ), 'Schema version advances to v6 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
