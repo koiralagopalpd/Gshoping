@@ -1033,7 +1033,7 @@ $pos_split_sale = Gshoping_POS::checkout(
 		),
 	),
 	'split',
-	'20.00',
+	'1000.00',
 	'none',
 	'',
 	array(
@@ -1045,7 +1045,7 @@ gshoping_integration_assert( is_array( $pos_split_sale ) && 'split' === $pos_spl
 $pos_split_order = wc_get_order( (int) $pos_split_sale['order_id'] );
 $pos_saved_tenders = $pos_split_order ? $pos_split_order->get_meta( '_gshoping_pos_tenders', true ) : array();
 gshoping_integration_assert( is_array( $pos_saved_tenders ) && 2 === count( $pos_saved_tenders ), 'POS persists both split tender records on the WooCommerce order' );
-gshoping_integration_assert( abs( (float) $pos_split_sale['change'] - ( 20.00 - (float) $pos_saved_tenders[0]['amount'] ) ) < 0.00001, 'POS calculates change only from the cash split portion' );
+gshoping_integration_assert( abs( (float) $pos_split_sale['change'] - ( 1000.00 - (float) $pos_saved_tenders[0]['amount'] ) ) < 0.00001, 'POS calculates change only from the cash split portion' );
 $pos_split_order->delete( true );
 
 $pos_split_mismatch = Gshoping_POS::checkout(
