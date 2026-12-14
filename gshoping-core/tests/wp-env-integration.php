@@ -635,21 +635,21 @@ $partial_supplier_return = Gshoping_Purchase_Returns::return_items(
 	'Damaged packaging'
 );
 gshoping_integration_assert( is_int( $partial_supplier_return ) && $partial_supplier_return > 0, 'Supplier accepts a partial return against a real goods receipt line' );
-gshoping_integration_assert( 0.25 === abs( $stock_before_supplier_return - 0.25 - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'Supplier return reduces shared stock by the exact returned quantity' );
+gshoping_integration_assert( 0.000001 > abs( ( $stock_before_supplier_return - 0.25 ) - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'Supplier return reduces shared stock by the exact returned quantity' );
 $return_replay = Gshoping_Purchase_Returns::return_items(
 	$final_receipt,
 	array( $return_receipt_item->id => '0.25' ),
 	'integration-supplier-return-001'
 );
 gshoping_integration_assert( is_wp_error( $return_replay ) && 'gshoping_purchase_return_duplicate' === $return_replay->get_error_code(), 'Duplicate supplier return request key is rejected' );
-gshoping_integration_assert( 0.25 === abs( $stock_before_supplier_return - 0.25 - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'Duplicate supplier return does not deduct stock twice' );
+gshoping_integration_assert( 0.000001 > abs( ( $stock_before_supplier_return - 0.25 ) - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'Duplicate supplier return does not deduct stock twice' );
 $over_supplier_return = Gshoping_Purchase_Returns::return_items(
 	$final_receipt,
 	array( $return_receipt_item->id => '0.30' ),
 	'integration-supplier-return-over-001'
 );
 gshoping_integration_assert( is_wp_error( $over_supplier_return ) && 'gshoping_purchase_return_over_quantity' === $over_supplier_return->get_error_code(), 'Supplier return cannot exceed the remaining received quantity' );
-gshoping_integration_assert( 0.25 === abs( $stock_before_supplier_return - 0.25 - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'Rejected over-return leaves stock unchanged' );
+gshoping_integration_assert( 0.000001 > abs( ( $stock_before_supplier_return - 0.25 ) - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'Rejected over-return leaves stock unchanged' );
 $return_balance_table = $wpdb->prefix . 'gshoping_stock_balances';
 $wpdb->update(
 	$return_balance_table,
