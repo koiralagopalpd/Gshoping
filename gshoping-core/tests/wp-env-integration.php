@@ -1037,8 +1037,14 @@ $pos_split_sale = Gshoping_POS::checkout(
 	'none',
 	'',
 	array(
-		array( 'method' => 'cash', 'amount' => wc_format_decimal( $pos_split_total / 2, 2 ) ),
-		array( 'method' => 'card', 'amount' => wc_format_decimal( $pos_split_total - round( $pos_split_total / 2, 2 ), 2 ) ),
+		array(
+			'method' => 'cash',
+			'amount' => wc_format_decimal( $pos_split_total / 2, 2 ),
+		),
+		array(
+			'method' => 'card',
+			'amount' => wc_format_decimal( $pos_split_total - round( $pos_split_total / 2, 2 ), 2 ),
+		),
 	)
 );
 gshoping_integration_assert( is_array( $pos_split_sale ) && 'split' === $pos_split_sale['payment_method'], 'POS accepts a valid split payment' );
@@ -1060,8 +1066,14 @@ $pos_split_mismatch = Gshoping_POS::checkout(
 	'none',
 	'',
 	array(
-		array( 'method' => 'cash', 'amount' => '1.00' ),
-		array( 'method' => 'card', 'amount' => '1.00' ),
+		array(
+			'method' => 'cash',
+			'amount' => '1.00',
+		),
+		array(
+			'method' => 'card',
+			'amount' => '1.00',
+		),
 	)
 );
 gshoping_integration_assert( is_wp_error( $pos_split_mismatch ) && 'gshoping_pos_split_mismatch' === $pos_split_mismatch->get_error_code(), 'POS rejects split tenders that do not equal the sale total' );
