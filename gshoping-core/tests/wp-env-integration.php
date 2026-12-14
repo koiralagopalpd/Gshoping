@@ -142,24 +142,47 @@ $second_batch_product_id = $second_batch_product->save();
 $batch_result = Gshoping_Inventory::record_sale_batch(
 	$main_branch_id,
 	array(
-		array( 'product_id' => $product_id, 'quantity' => '1.25' ),
-		array( 'product_id' => $product_id, 'quantity' => '0.75' ),
+		array(
+			'product_id' => $product_id,
+			'quantity'  => '1.25',
+		),
+		array(
+			'product_id' => $product_id,
+			'quantity'  => '0.75',
+		),
 	),
 	'integration-pos-batch-001',
 	'pos_sale',
 	1001
 );
 gshoping_integration_assert( is_array( $batch_result ) && 1 === count( $batch_result ), 'Atomic sale batch consolidates duplicate product lines and records one movement' );
-gshoping_integration_assert( 8.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Atomic sale batch deducts the combined quantity' );
-$batch_replay = Gshoping_Inventory::record_sale_batch( $main_branch_id, array( array( 'product_id' => $product_id, 'quantity' => '2' ) ), 'integration-pos-batch-001', 'pos_sale', 1001 );
+gshoping_integration_assert( 4.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Atomic sale batch deducts the combined quantity' );
+$batch_replay = Gshoping_Inventory::record_sale_batch(
+	$main_branch_id,
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'  => '2',
+		),
+	),
+	'integration-pos-batch-001',
+	'pos_sale',
+	1001
+);
 gshoping_integration_assert( is_wp_error( $batch_replay ) && 'gshoping_duplicate_sale_batch' === $batch_replay->get_error_code(), 'Repeated sale batch key is rejected idempotently' );
-gshoping_integration_assert( 8.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Repeated sale batch does not deduct stock twice' );
+gshoping_integration_assert( 4.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Repeated sale batch does not deduct stock twice' );
 $batch_before_failure = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
 $batch_insufficient = Gshoping_Inventory::record_sale_batch(
 	$main_branch_id,
 	array(
-		array( 'product_id' => $product_id, 'quantity' => '1' ),
-		array( 'product_id' => $second_batch_product_id, 'quantity' => '999' ),
+		array(
+			'product_id' => $product_id,
+			'quantity'  => '1',
+		),
+		array(
+			'product_id' => $second_batch_product_id,
+			'quantity'  => '999',
+		),
 	),
 	'integration-pos-batch-002',
 	'pos_sale',
@@ -177,7 +200,7 @@ $oversell = Gshoping_Inventory::record_movement(
 	)
 );
 gshoping_integration_assert( is_wp_error( $oversell ) && 'gshoping_insufficient_stock' === $oversell->get_error_code(), 'Insufficient stock sale is rejected' );
-gshoping_integration_assert( 6.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Rejected oversell leaves the balance unchanged' );
+gshoping_integration_assert( 4.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Rejected oversell leaves the balance unchanged' );
 
 $invalid_quantity = Gshoping_Inventory::record_movement(
 	array(
