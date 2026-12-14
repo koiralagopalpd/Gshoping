@@ -32,6 +32,7 @@ $expected_tables = array(
 	$wpdb->prefix . 'gshoping_stock_movements',
 	$wpdb->prefix . 'gshoping_stock_balances',
 	$wpdb->prefix . 'gshoping_audit_logs',
+	$wpdb->prefix . 'gshoping_suppliers',
 );
 foreach ( $expected_tables as $table ) {
 	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
@@ -74,7 +75,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '3' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 3' );
+gshoping_integration_assert( '4' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 4' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
@@ -415,6 +416,38 @@ $cashier_adjustment = Gshoping_Inventory::record_movement(
 	)
 );
 gshoping_integration_assert( is_wp_error( $cashier_adjustment ) && 'gshoping_forbidden_movement' === $cashier_adjustment->get_error_code(), 'Cashier cannot record manual stock adjustments' );
+// Supplier directory access is restricted to purchase managers.
+wp_set_current_user( 1 );
+$supplier_id = Gshoping_Suppliers::save_supplier(
+	array(
+		'name'           => '  Gshoping Test Supplier  ',
+		'contact_person' => 'Test Contact',
+		'phone'          => '+977-9800000000',
+		'email'          => 'supplier@example.test',
+		'tax_id'         => 'PAN-TEST-01',
+		'address'        => 'Kathmandu',
+		'notes'          => 'Integration supplier record',
+		'is_active'      => '1',
+	)
+);
+gshoping_integration_assert( is_int( $supplier_id ) && $supplier_id > 0, 'Purchase manager can create a supplier record' );
+$supplier_row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_suppliers', $supplier_id ) );
+gshoping_integration_assert( $supplier_row && 'Gshoping Test Supplier' === $supplier_row->name && 'supplier@example.test' === $supplier_row->email, 'Supplier details are sanitized and persisted' );
+$invalid_supplier = Gshoping_Suppliers::save_supplier( array( 'name' => 'Invalid Email Supplier', 'email' => 'not-an-email' ) );
+gshoping_integration_assert( is_wp_error( $invalid_supplier ) && 'gshoping_supplier_email_invalid' === $invalid_supplier->get_error_code(), 'Invalid supplier email is rejected' );
+$updated_supplier = Gshoping_Suppliers::save_supplier(
+	array(
+		'name'      => 'Gshoping Test Supplier Updated',
+		'email'     => 'accounts@example.test',
+		'is_active' => '',
+	),
+	$supplier_id
+);
+$supplier_row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_suppliers', $supplier_id ) );
+gshoping_integration_assert( $updated_supplier === $supplier_id && 'Gshoping Test Supplier Updated' === $supplier_row->name && 0 === (int) $supplier_row->is_active, 'Supplier can be updated and archived without deletion' );
+wp_set_current_user( $cashier_user_id );
+$forbidden_supplier = Gshoping_Suppliers::save_supplier( array( 'name' => 'Cashier Supplier Attempt' ) );
+gshoping_integration_assert( is_wp_error( $forbidden_supplier ) && 'gshoping_supplier_forbidden' === $forbidden_supplier->get_error_code(), 'Cashier cannot create supplier records' );
 wp_set_current_user( 1 );
 wp_delete_user( $cashier_user_id );
 
@@ -427,6 +460,10 @@ gshoping_integration_assert( false !== strpos( $inventory_page_html, 'gshoping_r
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Recent stock movements' ) && false !== strpos( $inventory_page_html, 'Gshoping Integration Sample' ), 'Inventory admin page renders recent product movement history' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Low stock alerts' ), 'Inventory admin page renders the low-stock report' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Stock valuation (cost price)' ), 'Inventory admin page renders stock valuation for authorized managers' );
+ob_start();
+Gshoping_Suppliers::render_page();
+$supplier_page_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $supplier_page_html, 'Supplier directory' ) && false !== strpos( $supplier_page_html, 'gshoping_supplier_name' ), 'Supplier admin page renders the supplier form and directory' );
 
 $duplicate = new WC_Product_Simple();
 $duplicate->set_name( 'Gshoping Duplicate Barcode Sample' );
