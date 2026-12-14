@@ -554,7 +554,7 @@ $receipt_replay = Gshoping_Receiving::receive_items(
 	'integration-receipt-partial-001'
 );
 gshoping_integration_assert( is_wp_error( $receipt_replay ) && 'gshoping_receiving_duplicate' === $receipt_replay->get_error_code(), 'Repeated receiving request key is rejected idempotently' );
-gshoping_integration_assert( $stock_before_receipt + 2.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Repeated receiving request does not add stock twice' );
+gshoping_integration_assert( 0.0 === abs( $stock_before_receipt + 2.0 - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ), 'Repeated receiving request does not add stock twice' );
 
 ob_start();
 Gshoping_Receiving::render_page();
