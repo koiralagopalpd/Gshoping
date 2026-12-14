@@ -378,9 +378,6 @@ final class Gshoping_POS {
 					}
 				}
 			}
-			if ( $order ) {
-				$cash_sales -= (float) $order->get_meta( '_gshoping_pos_change', true );
-			}
 		}
 		$expected_cash = (float) $session->opening_cash + $cash_sales;
 		$difference    = (float) $counted_cash - $expected_cash;
