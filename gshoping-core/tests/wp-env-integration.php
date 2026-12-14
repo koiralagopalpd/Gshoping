@@ -1214,7 +1214,7 @@ $pos_return = Gshoping_POS_Returns::record_return(
 	'store_credit',
 	'integration-pos-return-001'
 );
-gshoping_integration_assert( is_array( $pos_return ) && 'PCN-00000001' !== $pos_return['credit_note_number'], 'POS partial return creates a numbered credit note' );
+gshoping_integration_assert( is_array( $pos_return ) && preg_match( '/^PCN-[0-9]{8}$/', $pos_return['credit_note_number'] ), 'POS partial return creates a numbered credit note' );
 gshoping_integration_assert( abs( ( $pos_stock_before_return + 0.20 ) - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ) < 0.00001, 'POS return restores the exact returned quantity to the shared stock ledger' );
 $pos_return_row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_pos_returns', $pos_return['return_id'] ) );
 gshoping_integration_assert( $pos_return_row && 'store_credit' === $pos_return_row->refund_method && (float) $pos_return_row->amount > 0, 'POS return persists store-credit amount and method' );
