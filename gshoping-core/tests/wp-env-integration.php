@@ -189,7 +189,7 @@ $batch_insufficient = Gshoping_Inventory::record_sale_batch(
 	1002
 );
 gshoping_integration_assert( is_wp_error( $batch_insufficient ) && 'gshoping_insufficient_stock' === $batch_insufficient->get_error_code(), 'Insufficient stock on any sale line rejects the complete batch' );
-gshoping_integration_assert( $batch_before_failure === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Failed multi-line sale rolls back earlier line deductions' );
+gshoping_integration_assert( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) === $batch_before_failure, 'Failed multi-line sale rolls back earlier line deductions' );
 
 $oversell = Gshoping_Inventory::record_movement(
 	array(
