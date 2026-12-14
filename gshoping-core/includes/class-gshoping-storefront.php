@@ -123,7 +123,8 @@ final class Gshoping_Storefront {
 				$product          = wc_get_product( $product_id );
 				ob_start();
 				woocommerce_template_single_add_to_cart();
-				echo ob_get_clean(); // WooCommerce generates the validated add-to-cart form.
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WooCommerce generates trusted form markup.
+				echo ob_get_clean();
 				$product = $previous_product;
 				?>
 			</div>
