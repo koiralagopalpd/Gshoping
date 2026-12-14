@@ -185,6 +185,52 @@ final class Gshoping_Installer {
 			KEY invoice_lookup (invoice_id)
 		) ENGINE=InnoDB {$charset};";
 
+		$tables[] = "CREATE TABLE {$prefix}purchase_returns (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			return_number varchar(40) NOT NULL,
+			request_key varchar(191) NOT NULL,
+			receipt_id bigint(20) unsigned NOT NULL,
+			branch_id bigint(20) unsigned NOT NULL,
+			credit_amount decimal(20,6) NOT NULL DEFAULT 0.000000,
+			credit_status varchar(20) NOT NULL DEFAULT 'pending',
+			returned_at datetime NOT NULL,
+			returned_by bigint(20) unsigned NOT NULL DEFAULT 0,
+			notes text NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY return_number (return_number),
+			UNIQUE KEY request_key (request_key),
+			KEY receipt_lookup (receipt_id)
+		) ENGINE=InnoDB {$charset};";
+
+		$tables[] = "CREATE TABLE {$prefix}purchase_return_items (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			return_id bigint(20) unsigned NOT NULL,
+			receipt_item_id bigint(20) unsigned NOT NULL,
+			purchase_order_item_id bigint(20) unsigned NOT NULL,
+			product_id bigint(20) unsigned NOT NULL,
+			variation_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			quantity decimal(20,6) NOT NULL,
+			unit_cost decimal(20,6) NOT NULL DEFAULT 0.000000,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			KEY return_lookup (return_id),
+			KEY receipt_item_lookup (receipt_item_id)
+		) ENGINE=InnoDB {$charset};";
+
+		$tables[] = "CREATE TABLE {$prefix}supplier_credits (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			return_id bigint(20) unsigned NOT NULL,
+			supplier_id bigint(20) unsigned NOT NULL,
+			credit_number varchar(100) NOT NULL,
+			amount decimal(20,6) NOT NULL,
+			status varchar(20) NOT NULL DEFAULT 'pending',
+			created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY return_credit (return_id),
+			KEY supplier_status (supplier_id, status)
+		) ENGINE=InnoDB {$charset};";
+
 		$tables[] = "CREATE TABLE {$prefix}audit_logs (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
@@ -205,7 +251,7 @@ final class Gshoping_Installer {
 		}
 
 		// The table names are built only from the trusted WordPress prefix.
-		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'supplier_invoices', $prefix . 'supplier_payments', $prefix . 'audit_logs' );
+		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'supplier_invoices', $prefix . 'supplier_payments', $prefix . 'purchase_returns', $prefix . 'purchase_return_items', $prefix . 'supplier_credits', $prefix . 'audit_logs' );
 		foreach ( $required_tables as $table_name ) {
 			$found_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
 			if ( $table_name !== $found_table ) {
