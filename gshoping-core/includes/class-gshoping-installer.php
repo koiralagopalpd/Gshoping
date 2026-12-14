@@ -119,12 +119,41 @@ final class Gshoping_Installer {
 			variation_id bigint(20) unsigned NOT NULL DEFAULT 0,
 			product_name varchar(255) NOT NULL,
 			quantity decimal(20,6) NOT NULL,
+			received_quantity decimal(20,6) NOT NULL DEFAULT 0.000000,
 			unit_cost decimal(20,6) NOT NULL,
 			line_total decimal(20,6) NOT NULL,
 			created_at datetime NOT NULL,
 			PRIMARY KEY  (id),
 			KEY purchase_order (purchase_order_id),
 			KEY product_lookup (product_id, variation_id)
+		) ENGINE=InnoDB {$charset};";
+
+		$tables[] = "CREATE TABLE {$prefix}purchase_receipts (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			receipt_number varchar(40) NOT NULL,
+			request_key varchar(191) NOT NULL,
+			purchase_order_id bigint(20) unsigned NOT NULL,
+			branch_id bigint(20) unsigned NOT NULL,
+			received_at datetime NOT NULL,
+			received_by bigint(20) unsigned NOT NULL DEFAULT 0,
+			notes text NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY receipt_number (receipt_number),
+			UNIQUE KEY request_key (request_key),
+			KEY purchase_order (purchase_order_id)
+		) ENGINE=InnoDB {$charset};";
+
+		$tables[] = "CREATE TABLE {$prefix}purchase_receipt_items (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			receipt_id bigint(20) unsigned NOT NULL,
+			purchase_order_item_id bigint(20) unsigned NOT NULL,
+			product_id bigint(20) unsigned NOT NULL,
+			variation_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			quantity decimal(20,6) NOT NULL,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			KEY receipt_lookup (receipt_id),
+			KEY purchase_order_item (purchase_order_item_id)
 		) ENGINE=InnoDB {$charset};";
 
 		$tables[] = "CREATE TABLE {$prefix}audit_logs (
@@ -147,7 +176,7 @@ final class Gshoping_Installer {
 		}
 
 		// The table names are built only from the trusted WordPress prefix.
-		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'audit_logs' );
+		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'audit_logs' );
 		foreach ( $required_tables as $table_name ) {
 			$found_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
 			if ( $table_name !== $found_table ) {
