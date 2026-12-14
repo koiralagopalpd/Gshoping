@@ -188,6 +188,13 @@ gshoping_integration_assert(
 	'Customer account page delegates login, account navigation and order history to WooCommerce'
 );
 
+gshoping_integration_assert( shortcode_exists( 'gshoping_order_tracking' ), 'Guest order tracking shortcode is registered' );
+$tracking_page_html = do_shortcode( '[gshoping_order_tracking]' );
+gshoping_integration_assert(
+	false !== strpos( $tracking_page_html, 'gshoping-commerce-page--tracking' ) && false !== strpos( $tracking_page_html, 'woocommerce-form-track-order' ),
+	'Guest order tracking page delegates order number and billing email verification to WooCommerce'
+);
+
 $storefront_brand = wp_insert_term( 'Storefront Test Brand', 'product_brand' );
 gshoping_integration_assert( ! is_wp_error( $storefront_brand ), 'Storefront brand fixture can be created' );
 wp_set_object_terms( $product_id, array( (int) $storefront_brand['term_id'] ), 'product_brand' );
