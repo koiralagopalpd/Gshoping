@@ -189,7 +189,6 @@ final class Gshoping_POS {
 				$line_subtotal = (float) $order_item->get_subtotal();
 				$line_discount = $discount_amount * $line_subtotal / $discount_base;
 				$new_line_total = max( 0, $line_subtotal - $line_discount );
-				$order_item->set_subtotal( wc_format_decimal( $new_line_total, wc_get_price_decimals() ) );
 				$order_item->set_total( wc_format_decimal( $new_line_total, wc_get_price_decimals() ) );
 				$order_item->save();
 				$discounted_subtotal += $line_subtotal - $new_line_total;
