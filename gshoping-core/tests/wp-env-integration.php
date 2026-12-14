@@ -969,6 +969,19 @@ update_option( 'WPLANG', 'ne_NP' );
 $nepali = Gshoping_Catalogue::translate_nepali_catalogue_labels( 'बारकोड', 'Barcode', 'gshoping' );
 gshoping_integration_assert( 'बारकोड' === $nepali, 'Nepali catalogue translation function returns Nepali label' );
 
+// POS checkout is blocked until a cashier opens a register.
+$pos_without_session = Gshoping_POS::checkout(
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '0.10',
+		),
+	),
+	'cash',
+	'100.00'
+);
+gshoping_integration_assert( is_wp_error( $pos_without_session ) && 'gshoping_pos_session_required' === $pos_without_session->get_error_code(), 'POS checkout requires an open register session' );
+
 // Open a cashier register before POS sales and verify duplicate sessions are blocked.
 $pos_session_id = Gshoping_POS::open_register_session( '100.00' );
 gshoping_integration_assert( is_int( $pos_session_id ) && $pos_session_id > 0, 'Cashier can open a register session with an opening float' );
@@ -991,6 +1004,8 @@ $parked_sale_id = Gshoping_POS::park_sale(
 	'Integration parked cart'
 );
 gshoping_integration_assert( is_int( $parked_sale_id ) && $parked_sale_id > 0, 'Cashier can park a valid cart in the open session' );
+$close_with_parked = Gshoping_POS::close_register_session( '100.00' );
+gshoping_integration_assert( is_wp_error( $close_with_parked ) && 'gshoping_pos_parked_sales_pending' === $close_with_parked->get_error_code(), 'Register cannot close while parked sales remain unresolved' );
 $parked_sales = Gshoping_POS::get_parked_sales();
 gshoping_integration_assert( 1 === count( $parked_sales ) && (int) $parked_sales[0]['id'] === $parked_sale_id, 'Parked sale appears only in the owning cashier session list' );
 $resumed_sale = Gshoping_POS::resume_parked_sale( $parked_sale_id );
