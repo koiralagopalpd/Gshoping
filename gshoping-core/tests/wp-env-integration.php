@@ -614,6 +614,72 @@ gshoping_integration_assert( 0.0 === abs( $stock_before_receipt + 3.5 - Gshoping
 $receipt_count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE purchase_order_id = %d', $wpdb->prefix . 'gshoping_purchase_receipts', $purchase_order_id ) );
 gshoping_integration_assert( 2 === $receipt_count, 'Each successful partial delivery has its own receipt record' );
 
+// Supplier returns are restricted to quantities actually received and update stock atomically.
+gshoping_integration_assert( class_exists( 'Gshoping_Purchase_Returns' ), 'Supplier purchase return service is loaded' );
+$return_receipt_item = $wpdb->get_row(
+	$wpdb->prepare(
+		'SELECT id, quantity FROM %i WHERE receipt_id = %d AND purchase_order_item_id = %d',
+		$wpdb->prefix . 'gshoping_purchase_receipt_items',
+		$final_receipt,
+		$purchase_items[0]->id
+	)
+);
+gshoping_integration_assert( $return_receipt_item && 0.5 === (float) $return_receipt_item->quantity, 'Purchase return test references the actual received receipt line' );
+$stock_before_supplier_return = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
+$partial_supplier_return = Gshoping_Purchase_Returns::return_items(
+	$final_receipt,
+	array( $return_receipt_item->id => '0.25' ),
+	'integration-supplier-return-001',
+	'Damaged packaging'
+);
+gshoping_integration_assert( is_int( $partial_supplier_return ) && $partial_supplier_return > 0, 'Supplier accepts a partial return against a real goods receipt line' );
+gshoping_integration_assert( $stock_before_supplier_return - 0.25 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Supplier return reduces shared stock by the exact returned quantity' );
+$return_replay = Gshoping_Purchase_Returns::return_items(
+	$final_receipt,
+	array( $return_receipt_item->id => '0.25' ),
+	'integration-supplier-return-001'
+);
+gshoping_integration_assert( is_wp_error( $return_replay ) && 'gshoping_purchase_return_duplicate' === $return_replay->get_error_code(), 'Duplicate supplier return request key is rejected' );
+gshoping_integration_assert( $stock_before_supplier_return - 0.25 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Duplicate supplier return does not deduct stock twice' );
+$over_supplier_return = Gshoping_Purchase_Returns::return_items(
+	$final_receipt,
+	array( $return_receipt_item->id => '0.30' ),
+	'integration-supplier-return-over-001'
+);
+gshoping_integration_assert( is_wp_error( $over_supplier_return ) && 'gshoping_purchase_return_over_quantity' === $over_supplier_return->get_error_code(), 'Supplier return cannot exceed the remaining received quantity' );
+gshoping_integration_assert( $stock_before_supplier_return - 0.25 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Rejected over-return leaves stock unchanged' );
+$return_balance_table = $wpdb->prefix . 'gshoping_stock_balances';
+$wpdb->update(
+	$return_balance_table,
+	array( 'quantity' => '0.000000' ),
+	array( 'branch_id' => $main_branch_id, 'product_id' => $product_id, 'variation_id' => 0 ),
+	array( '%f' ),
+	array( '%d', '%d', '%d' )
+);
+$insufficient_supplier_return = Gshoping_Purchase_Returns::return_items(
+	$final_receipt,
+	array( $return_receipt_item->id => '0.10' ),
+	'integration-supplier-return-insufficient-001'
+);
+gshoping_integration_assert( is_wp_error( $insufficient_supplier_return ) && 'gshoping_purchase_return_insufficient_stock' === $insufficient_supplier_return->get_error_code(), 'Supplier return is blocked when returned goods are no longer in stock' );
+$wpdb->update(
+	$return_balance_table,
+	array( 'quantity' => number_format( $stock_before_supplier_return - 0.25, 6, '.', '' ) ),
+	array( 'branch_id' => $main_branch_id, 'product_id' => $product_id, 'variation_id' => 0 ),
+	array( '%f' ),
+	array( '%d', '%d', '%d' )
+);
+$return_row = $wpdb->get_row( $wpdb->prepare( 'SELECT credit_amount FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_purchase_returns', $partial_supplier_return ) );
+$credit_row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE return_id = %d', $wpdb->prefix . 'gshoping_supplier_credits', $partial_supplier_return ) );
+gshoping_integration_assert( $return_row && 0.25 * (float) $purchase_items[0]->unit_cost === (float) $return_row->credit_amount, 'Supplier return calculates credit using the original purchase unit cost' );
+gshoping_integration_assert( $credit_row && 'pending' === $credit_row->status && (int) $credit_row->supplier_id === $purchase_supplier_id, 'Supplier credit record is linked to the correct supplier and return' );
+$return_movement = $wpdb->get_row( $wpdb->prepare( 'SELECT movement_type, quantity FROM %i WHERE reference_type = %s AND reference_id = %d', $wpdb->prefix . 'gshoping_stock_movements', 'purchase_return', $partial_supplier_return ) );
+gshoping_integration_assert( $return_movement && 'purchase_return' === $return_movement->movement_type && 0.25 === (float) $return_movement->quantity, 'Supplier return writes an immutable purchase_return stock movement' );
+ob_start();
+Gshoping_Purchase_Returns::render_page();
+$purchase_returns_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $purchase_returns_html, 'Purchase returns & supplier credits' ) && false !== strpos( $purchase_returns_html, 'Save supplier return' ), 'Supplier return admin page renders return forms and credit records' );
+
 wp_set_current_user( $cashier_user_id );
 $forbidden_supplier = Gshoping_Suppliers::save_supplier( array( 'name' => 'Cashier Supplier Attempt' ) );
 gshoping_integration_assert( is_wp_error( $forbidden_supplier ) && 'gshoping_supplier_forbidden' === $forbidden_supplier->get_error_code(), 'Cashier cannot create supplier records' );
