@@ -36,6 +36,11 @@ final class Gshoping_Storefront {
 			'.gshoping-storefront__search{display:flex;gap:8px;max-width:100%;width:420px}' .
 			'.gshoping-storefront__search input{min-width:0;flex:1;padding:11px;border:1px solid #c9cdd2;border-radius:8px}' .
 			'.gshoping-storefront__search button,.gshoping-storefront__button{padding:10px 14px;border:0;border-radius:8px;background:#1769aa;color:#fff;text-decoration:none;cursor:pointer}' .
+			'.gshoping-storefront__filters{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 22px}' .
+			'.gshoping-storefront__filters select{min-width:150px;max-width:100%;padding:10px;border:1px solid #c9cdd2;border-radius:8px;background:#fff}' .
+			'.gshoping-storefront__pagination{display:flex;justify-content:center;gap:8px;margin:24px 0}' .
+			'.gshoping-storefront__pagination a,.gshoping-storefront__pagination span{padding:8px 12px;border:1px solid #d8dce1;border-radius:7px;text-decoration:none}' .
+			'.gshoping-storefront__pagination .current{background:#1769aa;color:#fff;border-color:#1769aa}' .
 			'.gshoping-storefront__categories{display:flex;gap:10px;overflow-x:auto;padding:4px 0 18px;margin:0 0 18px;list-style:none}' .
 			'.gshoping-storefront__categories a{display:block;white-space:nowrap;padding:9px 14px;border:1px solid #d8dce1;border-radius:20px;text-decoration:none}' .
 			'.gshoping-storefront__grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}' .
@@ -62,41 +67,94 @@ final class Gshoping_Storefront {
 			return '';
 		}
 
-		$attributes = shortcode_atts( array( 'products' => 8 ), $attributes, 'gshoping_storefront' );
-		$limit      = max( 1, min( 24, absint( $attributes['products'] ) ) );
-		$search     = isset( $_GET['gshoping_search'] ) ? sanitize_text_field( wp_unslash( $_GET['gshoping_search'] ) ) : '';
+		$attributes = shortcode_atts( array( 'products' => 12 ), $attributes, 'gshoping_storefront' );
+		$limit       = max( 1, min( 48, absint( $attributes['products'] ) ) );
+		$search      = isset( $_GET['gshoping_search'] ) ? sanitize_text_field( wp_unslash( $_GET['gshoping_search'] ) ) : '';
 		$category_id = isset( $_GET['gshoping_category'] ) ? absint( $_GET['gshoping_category'] ) : 0;
-		$category   = $category_id ? get_term( $category_id, 'product_cat' ) : false;
+		$brand_id    = isset( $_GET['gshoping_brand'] ) ? absint( $_GET['gshoping_brand'] ) : 0;
+		$sort        = isset( $_GET['gshoping_sort'] ) ? sanitize_key( wp_unslash( $_GET['gshoping_sort'] ) ) : 'newest';
+		$page        = isset( $_GET['gshoping_page'] ) ? max( 1, absint( $_GET['gshoping_page'] ) ) : 1;
+		$category    = $category_id ? get_term( $category_id, 'product_cat' ) : false;
+		$brand       = $brand_id ? get_term( $brand_id, 'product_brand' ) : false;
 		if ( is_wp_error( $category ) ) {
 			$category = false;
 		}
+		if ( is_wp_error( $brand ) ) {
+			$brand = false;
+		}
 
-		$query = array(
-			'status'   => 'publish',
-			'limit'    => $limit,
-			'orderby'  => 'date',
-			'order'    => 'DESC',
-			'visibility' => 'visible',
+		$tax_query = array( 'relation' => 'AND' );
+		$tax_query[] = array(
+			'taxonomy' => 'product_visibility',
+			'field'    => 'name',
+			'terms'    => array( 'exclude-from-catalog' ),
+			'operator' => 'NOT IN',
+		);
+		if ( $category instanceof WP_Term ) {
+			$tax_query[] = array(
+				'taxonomy' => 'product_cat',
+				'field'    => 'term_id',
+				'terms'    => array( $category->term_id ),
+			);
+		}
+		if ( $brand instanceof WP_Term ) {
+			$tax_query[] = array(
+				'taxonomy' => 'product_brand',
+				'field'    => 'term_id',
+				'terms'    => array( $brand->term_id ),
+			);
+		}
+
+		$order_args = array(
+			'newest'     => array( 'orderby' => 'date', 'order' => 'DESC' ),
+			'price_low'  => array( 'meta_key' => '_price', 'orderby' => 'meta_value_num', 'order' => 'ASC' ),
+			'price_high' => array( 'meta_key' => '_price', 'orderby' => 'meta_value_num', 'order' => 'DESC' ),
+			'name'       => array( 'orderby' => 'title', 'order' => 'ASC' ),
+		);
+		if ( ! isset( $order_args[ $sort ] ) ) {
+			$sort = 'newest';
+		}
+
+		$query_args = array_merge(
+			array(
+				'post_type'           => 'product',
+				'post_status'         => 'publish',
+				'posts_per_page'      => $limit,
+				'paged'               => $page,
+				'ignore_sticky_posts' => true,
+				'tax_query'           => $tax_query,
+			),
+			$order_args[ $sort ]
 		);
 		if ( '' !== $search ) {
-			$query['search'] = $search;
-		}
-		if ( $category instanceof WP_Term ) {
-			$query['category'] = array( $category->slug );
+			$query_args['s'] = $search;
 		}
 
-		$products   = wc_get_products( $query );
-		$categories = get_terms(
+		$product_query = new WP_Query( $query_args );
+		$products      = array_filter( array_map( 'wc_get_product', $product_query->posts ) );
+		$categories    = get_terms(
 			array(
 				'taxonomy'   => 'product_cat',
 				'hide_empty' => true,
-				'number'     => 12,
+				'number'     => 30,
+				'orderby'    => 'name',
+				'order'      => 'ASC',
+			)
+		);
+		$brands        = get_terms(
+			array(
+				'taxonomy'   => 'product_brand',
+				'hide_empty' => true,
+				'number'     => 50,
 				'orderby'    => 'name',
 				'order'      => 'ASC',
 			)
 		);
 		if ( is_wp_error( $categories ) ) {
 			$categories = array();
+		}
+		if ( is_wp_error( $brands ) ) {
+			$brands = array();
 		}
 
 		self::enqueue_styles();
@@ -126,7 +184,25 @@ final class Gshoping_Storefront {
 					</ul>
 				</nav>
 			<?php endif; ?>
-			<h2><?php echo esc_html( $category instanceof WP_Term ? $category->name : ( '' !== $search ? __( 'Search results', 'gshoping' ) : __( 'Latest products', 'gshoping' ) ) ); ?></h2>
+			<form class="gshoping-storefront__filters" method="get" action="<?php echo esc_url( $page_url ); ?>">
+				<?php if ( '' !== $search ) : ?><input type="hidden" name="gshoping_search" value="<?php echo esc_attr( $search ); ?>"><?php endif; ?>
+				<label class="screen-reader-text" for="gshoping-storefront-brand"><?php echo esc_html__( 'Filter by brand', 'gshoping' ); ?></label>
+				<select id="gshoping-storefront-brand" name="gshoping_brand" onchange="this.form.submit()">
+					<option value=""><?php echo esc_html__( 'All brands', 'gshoping' ); ?></option>
+					<?php foreach ( $brands as $brand_term ) : ?>
+						<option value="<?php echo esc_attr( $brand_term->term_id ); ?>" <?php selected( $brand_id, $brand_term->term_id ); ?>><?php echo esc_html( $brand_term->name ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<label class="screen-reader-text" for="gshoping-storefront-sort"><?php echo esc_html__( 'Sort products', 'gshoping' ); ?></label>
+				<select id="gshoping-storefront-sort" name="gshoping_sort" onchange="this.form.submit()">
+					<option value="newest" <?php selected( $sort, 'newest' ); ?>><?php echo esc_html__( 'Newest first', 'gshoping' ); ?></option>
+					<option value="price_low" <?php selected( $sort, 'price_low' ); ?>><?php echo esc_html__( 'Price: low to high', 'gshoping' ); ?></option>
+					<option value="price_high" <?php selected( $sort, 'price_high' ); ?>><?php echo esc_html__( 'Price: high to low', 'gshoping' ); ?></option>
+					<option value="name" <?php selected( $sort, 'name' ); ?>><?php echo esc_html__( 'Name: A to Z', 'gshoping' ); ?></option>
+				</select>
+				<?php if ( $category_id ) : ?><input type="hidden" name="gshoping_category" value="<?php echo esc_attr( $category_id ); ?>"><?php endif; ?>
+			</form>
+			<h2><?php echo esc_html( $category instanceof WP_Term ? $category->name : ( $brand instanceof WP_Term ? $brand->name : ( '' !== $search ? __( 'Search results', 'gshoping' ) : __( 'Latest products', 'gshoping' ) ) ) ); ?></h2>
 			<?php if ( empty( $products ) ) : ?>
 				<p class="gshoping-storefront__empty"><?php echo esc_html__( 'No products are available for this selection yet.', 'gshoping' ); ?></p>
 			<?php else : ?>
@@ -140,6 +216,32 @@ final class Gshoping_Storefront {
 						</article>
 					<?php endforeach; ?>
 				</div>
+			<?php endif; ?>
+			<?php if ( $product_query->max_num_pages > 1 ) : ?>
+				<nav class="gshoping-storefront__pagination" aria-label="<?php echo esc_attr__( 'Product pages', 'gshoping' ); ?>">
+					<?php
+					$pagination = paginate_links(
+						array(
+							'base'      => add_query_arg( 'gshoping_page', '%#%', $page_url ),
+							'format'    => '',
+							'current'   => $page,
+							'total'     => (int) $product_query->max_num_pages,
+							'type'      => 'list',
+							'prev_text' => __( 'Previous', 'gshoping' ),
+							'next_text' => __( 'Next', 'gshoping' ),
+							'add_args'  => array_filter(
+								array(
+									'gshoping_search'   => $search,
+									'gshoping_category' => $category_id,
+									'gshoping_brand'    => $brand_id,
+									'gshoping_sort'     => $sort,
+								)
+							),
+						)
+					);
+					echo wp_kses_post( $pagination );
+					?>
+				</nav>
 			<?php endif; ?>
 		</section>
 		<?php
