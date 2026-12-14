@@ -287,7 +287,12 @@ final class Gshoping_Receiving {
 			'purchase_goods_received',
 			'purchase_receipt',
 			$receipt_id,
-			array( 'purchase_order_id' => $order_id, 'receipt_number' => $receipt_number, 'branch_id' => (int) $branch_id, 'status' => $new_status )
+			array(
+				'purchase_order_id' => $order_id,
+				'receipt_number' => $receipt_number,
+				'branch_id' => (int) $branch_id,
+				'status' => $new_status,
+			)
 		);
 		return $receipt_id;
 	}
@@ -299,13 +304,22 @@ final class Gshoping_Receiving {
 		check_admin_referer( 'gshoping_receive_purchase_goods' );
 		$order_id = isset( $_POST['purchase_order_id'] ) ? absint( wp_unslash( $_POST['purchase_order_id'] ) ) : 0;
 		$request_key = isset( $_POST['request_key'] ) ? sanitize_text_field( wp_unslash( $_POST['request_key'] ) ) : '';
-		$items = isset( $_POST['received'] ) && is_array( $_POST['received'] ) ? wp_unslash( $_POST['received'] ) : array();
+		$items = array();
+		if ( isset( $_POST['received'] ) && is_array( $_POST['received'] ) ) {
+			$raw_items = wp_unslash( $_POST['received'] );
+			foreach ( $raw_items as $item_id => $quantity ) {
+				$items[ absint( $item_id ) ] = sanitize_text_field( $quantity );
+			}
+		}
 		$notes = isset( $_POST['notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notes'] ) ) : '';
 		$result = self::receive_items( $order_id, $items, $request_key, $notes );
 		$status = is_wp_error( $result ) ? 'error' : 'received';
 		wp_safe_redirect(
 			add_query_arg(
-				array( 'page' => 'gshoping-goods-receiving', 'receiving_result' => $status ),
+				array(
+					'page' => 'gshoping-goods-receiving',
+					'receiving_result' => $status,
+				),
 				admin_url( 'admin.php' )
 			)
 		);
