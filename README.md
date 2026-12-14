@@ -68,7 +68,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 ### Phase 5 — Point of Sale (POS)
 - [x] Responsive cashier screen, exact barcode/SKU lookup and editable cart preview (workflow #248 passed).
 - [x] POS checkout creates WooCommerce orders, recalculates WooCommerce tax totals, records cash/card/bank/other payment method and cash change, and atomically deducts stock from the shared ledger with a unique sale key; insufficient cash and overselling are rejected (real WordPress/WooCommerce integration and PHP 7.4/8.1/8.2/8.3/8.4 checks passed in workflow #252).
-- [~] POS fixed/percentage discounts and split tender recording are implemented with manager-only discount permission, proportional pre-tax allocation, and tender-total reconciliation; integration and PHP quality verification remain pending after earlier coding-standard failures. External payment gateway processing remains pending.
+- [x] POS fixed/percentage discounts and split tender recording are implemented with manager-only discount permission, proportional pre-tax allocation, exact tender-total reconciliation, and cash-change handling (WordPress/WooCommerce integration and PHP 7.4/8.1/8.2/8.3/8.4 checks passed in workflow #261). External payment gateway processing remains pending.
 - [~] POS receipt page now renders order items, discount, tax, totals, payment tenders, cash/change and store details, with a nonce-protected link and 80mm thermal-print CSS. Receipt integration verification is pending; this is a sales receipt, not an IRD/CBMS tax invoice.
 - [ ] Park/resume sale and cashier register sessions.
 - [ ] Returns, exchanges, refunds and credit notes.
