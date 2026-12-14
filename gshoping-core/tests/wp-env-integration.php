@@ -970,7 +970,12 @@ gshoping_integration_assert( 'बारकोड' === $nepali, 'Nepali catalogue
 // Verify POS checkout creates a WooCommerce order, records payment and deducts stock once.
 $pos_stock_before_checkout = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
 $pos_checkout = Gshoping_POS::checkout(
-	array( array( 'product_id' => $product_id, 'quantity' => '0.50' ) ),
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '0.50',
+		),
+	),
 	'cash',
 	'1000.00'
 );
@@ -981,9 +986,27 @@ gshoping_integration_assert( $pos_order && 'cash' === $pos_order->get_meta( '_gs
 gshoping_integration_assert( $pos_order && 'yes' === $pos_order->get_meta( '_gshoping_pos_stock_recorded', true ), 'POS order prevents duplicate stock-ledger deduction' );
 gshoping_integration_assert( abs( ( $pos_stock_before_checkout - 0.50 ) - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ) < 0.00001, 'POS checkout deducts shared stock exactly once' );
 gshoping_integration_assert( abs( (float) $pos_checkout['change'] - ( 1000.00 - (float) $pos_checkout['total'] ) ) < 0.00001, 'POS cash checkout calculates change from the final total' );
-$pos_cash_short = Gshoping_POS::checkout( array( array( 'product_id' => $product_id, 'quantity' => '0.50' ) ), 'cash', '1.00' );
+$pos_cash_short = Gshoping_POS::checkout(
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '0.50',
+		),
+	),
+	'cash',
+	'1.00'
+);
 gshoping_integration_assert( is_wp_error( $pos_cash_short ) && 'gshoping_pos_cash_short' === $pos_cash_short->get_error_code(), 'POS checkout rejects insufficient cash' );
-$pos_oversell = Gshoping_POS::checkout( array( array( 'product_id' => $product_id, 'quantity' => '999999' ) ), 'card', '' );
+$pos_oversell = Gshoping_POS::checkout(
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '999999',
+		),
+	),
+	'card',
+	''
+);
 gshoping_integration_assert( is_wp_error( $pos_oversell ) && 'gshoping_insufficient_stock' === $pos_oversell->get_error_code(), 'POS checkout rejects overselling' );
 $pos_order->delete( true );
 

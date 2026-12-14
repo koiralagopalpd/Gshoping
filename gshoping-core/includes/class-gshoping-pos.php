@@ -196,6 +196,7 @@ final class Gshoping_POS {
 			return $stock_result;
 		}
 
+		/* translators: %s: cashier payment method. */
 		$order->update_status( 'processing', sprintf( __( 'POS sale completed. Payment: %s. Stock ledger updated.', 'gshoping' ), $method_titles[ $payment_method ] ), true );
 		$order = wc_get_order( $order->get_id() );
 		if ( ! $order || 'processing' !== $order->get_status() ) {
@@ -249,7 +250,7 @@ final class Gshoping_POS {
 		$raw_items      = isset( $_POST['items'] ) ? sanitize_text_field( wp_unslash( $_POST['items'] ) ) : '';
 		$items          = json_decode( $raw_items, true );
 		$payment_method = isset( $_POST['payment_method'] ) ? sanitize_key( wp_unslash( $_POST['payment_method'] ) ) : '';
-		$cash_received  = isset( $_POST['cash_received'] ) ? wc_format_decimal( wp_unslash( $_POST['cash_received'] ), 2 ) : '';
+		$cash_received  = isset( $_POST['cash_received'] ) ? wc_format_decimal( sanitize_text_field( wp_unslash( $_POST['cash_received'] ) ), 2 ) : '';
 		$result         = self::checkout( $items, $payment_method, $cash_received );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
