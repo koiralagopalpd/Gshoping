@@ -213,6 +213,21 @@ $valuation = Gshoping_Inventory::get_stock_valuation( 100 );
 gshoping_integration_assert( 1 === count( $valuation['items'] ), 'Stock valuation includes products with private cost prices' );
 gshoping_integration_assert( 490.75 === round( $valuation['total'], 2 ), 'Stock valuation multiplies ledger quantity by internal cost price' );
 
+$product->set_manage_stock( true );
+$product->set_stock_quantity( 8 );
+$product->save();
+$reconciliation = Gshoping_Inventory::get_reconciliation_report( 100 );
+$reconciliation_row = null;
+foreach ( $reconciliation as $row ) {
+	if ( $product_id === $row['stock_item_id'] ) {
+		$reconciliation_row = $row;
+		break;
+	}
+}
+gshoping_integration_assert( is_array( $reconciliation_row ), 'Stock reconciliation includes WooCommerce-managed products' );
+gshoping_integration_assert( 6.5 === $reconciliation_row['ledger_quantity'] && 8.0 === $reconciliation_row['woocommerce_stock'], 'Stock reconciliation reads ledger and WooCommerce quantities' );
+gshoping_integration_assert( -1.5 === $reconciliation_row['difference'] && ! $reconciliation_row['matches'], 'Stock reconciliation reports a precise mismatch without changing stock' );
+
 $movement_history = Gshoping_Inventory::get_movement_history( $main_branch_id, $product_id );
 gshoping_integration_assert( 4 === count( $movement_history ) && 'sale' === $movement_history[0]->movement_type, 'Stock movement history returns newest ledger entries first' );
 

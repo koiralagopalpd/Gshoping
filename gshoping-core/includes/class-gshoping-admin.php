@@ -269,6 +269,34 @@ final class Gshoping_Admin {
 				</table>
 			<?php endif; ?>
 
+			<h2><?php echo esc_html__( 'Stock reconciliation', 'gshoping' ); ?></h2>
+			<p><?php echo esc_html__( 'Compares WooCommerce-managed stock with the combined Gshoping ledger quantity across all stores. Differences need review; this report does not change stock.', 'gshoping' ); ?></p>
+			<?php $reconciliation_items = Gshoping_Inventory::get_reconciliation_report( 1000 ); ?>
+			<table class="widefat striped">
+				<thead><tr>
+					<th><?php echo esc_html__( 'Product', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'WooCommerce stock', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Ledger stock (all stores)', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Difference', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Result', 'gshoping' ); ?></th>
+				</tr></thead>
+				<tbody>
+					<?php if ( empty( $reconciliation_items ) ) : ?>
+						<tr><td colspan="5"><?php echo esc_html__( 'No WooCommerce-managed stock items were found in the inspected products.', 'gshoping' ); ?></td></tr>
+					<?php else : ?>
+						<?php foreach ( $reconciliation_items as $reconciliation_item ) : ?>
+							<tr>
+								<td><?php echo esc_html( $reconciliation_item['product_name'] ); ?></td>
+								<td><?php echo esc_html( number_format_i18n( $reconciliation_item['woocommerce_stock'], 6 ) ); ?></td>
+								<td><?php echo esc_html( number_format_i18n( $reconciliation_item['ledger_quantity'], 6 ) ); ?></td>
+								<td><?php echo esc_html( number_format_i18n( $reconciliation_item['difference'], 6 ) ); ?></td>
+								<td><?php echo esc_html( $reconciliation_item['matches'] ? __( 'Match', 'gshoping' ) : __( 'Review difference', 'gshoping' ) ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</tbody>
+			</table>
+
 			<h2><?php echo esc_html__( 'Recent stock movements', 'gshoping' ); ?></h2>
 			<table class="widefat striped">
 				<thead><tr>

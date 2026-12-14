@@ -391,6 +391,67 @@ final class Gshoping_Inventory {
 	}
 
 	/**
+	 * Compare WooCommerce-managed stock with the combined Gshoping ledger balance.
+	 *
+	 * WooCommerce stock is global, so ledger quantities are summed across branches.
+	 * Managed products with no ledger row are included with a zero ledger balance.
+	 *
+	 * @param int $limit Maximum managed products to inspect, capped at 2000.
+	 * @return array Reconciliation rows.
+	 */
+	public static function get_reconciliation_report( $limit = 1000 ) {
+		global $wpdb;
+
+		$limit = min( 2000, max( 1, absint( $limit ) ) );
+		$ids   = $wpdb->get_col(
+			$wpdb->prepare(
+				' SELECT p.ID FROM %i AS p
+				INNER JOIN %i AS pm ON pm.post_id = p.ID
+				WHERE p.post_type IN ( %s, %s )
+				AND p.post_status IN ( %s, %s, %s )
+				AND pm.meta_key = %s AND pm.meta_value = %s
+				ORDER BY p.ID ASC LIMIT %d',
+				$wpdb->posts, $wpdb->postmeta, 'product', 'product_variation',
+				'publish', 'private', 'draft', '_manage_stock', 'yes', $limit
+			)
+		);
+
+		$balance_table = $wpdb->prefix . 'gshoping_stock_balances';
+		$items         = array();
+		foreach ( $ids as $stock_id ) {
+			$product = wc_get_product( $stock_id );
+			if ( ! $product || ! $product->managing_stock() ) {
+				continue;
+			}
+
+			$variation_id = $product->is_type( 'variation' ) ? $product->get_id() : 0;
+			$product_id   = $variation_id ? $product->get_parent_id() : $product->get_id();
+			$ledger_stock = $wpdb->get_var(
+				$wpdb->prepare(
+					' SELECT COALESCE( SUM( quantity ), 0 ) FROM %i
+					WHERE product_id = %d AND variation_id = %d',
+					$balance_table, $product_id, $variation_id
+				)
+			);
+			$woo_stock = $product->get_stock_quantity();
+			$ledger_stock = (float) $ledger_stock;
+			$woo_stock    = null === $woo_stock ? 0.0 : (float) $woo_stock;
+
+			$items[] = array(
+				'product_id'        => (int) $product_id,
+				'stock_item_id'     => (int) $product->get_id(),
+				'product_name'      => $product->get_name(),
+				'ledger_quantity'   => $ledger_stock,
+				'woocommerce_stock' => $woo_stock,
+				'difference'        => $ledger_stock - $woo_stock,
+				'matches'           => abs( $ledger_stock - $woo_stock ) < 0.0000005,
+			);
+		}
+
+		return $items;
+	}
+
+	/**
 	 * Get the latest stock movements across all branches.
 	 *
 	 * @param int $limit Maximum rows, capped at 100.

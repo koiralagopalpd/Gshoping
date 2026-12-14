@@ -54,7 +54,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [~] Reject insufficient stock atomically; simultaneous multi-request stress testing remains pending.
 - [~] Manual purchase-return, damaged, expired and transfer movements are available in the inventory form; linked return/reversal workflows and POS sale returns remain pending.
 - [~] Ledger-based low-stock report respects product-specific or store-wide WooCommerce thresholds, and stock valuation multiplies ledger quantities by private product/variation cost prices with accounting/manager-only visibility; automatic email/push notifications remain pending.
-- [ ] Reconciliation report comparing ledger and on-hand quantities.
+- [x] Read-only reconciliation report compares WooCommerce-managed stock with the combined ledger quantity, includes managed items with no ledger row, and flags differences without changing either stock source (real WordPress/WooCommerce CI verifies mismatch reporting).
 
 ### Phase 4 — Purchasing and suppliers
 - [ ] Supplier records and contact details.
