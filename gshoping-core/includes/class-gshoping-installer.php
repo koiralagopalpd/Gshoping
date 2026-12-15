@@ -394,6 +394,8 @@ final class Gshoping_Installer {
 		$default_accounts = array(
 			array( '1000', 'Cash on Hand', 'asset', 'debit' ),
 			array( '1010', 'Bank Account', 'asset', 'debit' ),
+			array( '1020', 'Card Clearing', 'asset', 'debit' ),
+			array( '1030', 'Other Payment Clearing', 'asset', 'debit' ),
 			array( '1100', 'Accounts Receivable', 'asset', 'debit' ),
 			array( '1200', 'Inventory', 'asset', 'debit' ),
 			array( '2000', 'Accounts Payable', 'liability', 'credit' ),
@@ -402,6 +404,8 @@ final class Gshoping_Installer {
 			array( '3100', 'Retained Earnings', 'equity', 'credit' ),
 			array( '4000', 'Sales Revenue', 'income', 'credit' ),
 			array( '4100', 'Sales Returns and Allowances', 'income', 'debit' ),
+			array( '4200', 'Shipping Income', 'income', 'credit' ),
+			array( '4300', 'Other Sales Income', 'income', 'credit' ),
 			array( '5000', 'Cost of Goods Sold', 'expense', 'debit' ),
 			array( '6000', 'Operating Expenses', 'expense', 'debit' ),
 			array( '6100', 'Rent Expense', 'expense', 'debit' ),
