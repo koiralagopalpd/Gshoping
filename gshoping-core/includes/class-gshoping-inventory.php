@@ -585,12 +585,11 @@ final class Gshoping_Inventory {
 	 */
 	public static function get_stock_valuation( $limit = 500 ) {
 		global $wpdb;
-
 		$table = $wpdb->prefix . 'gshoping_stock_balances';
 		$limit = min( 1000, max( 1, absint( $limit ) ) );
-		$rows  = $wpdb->get_results(
+		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT branch_id, product_id, variation_id, quantity
+				'SELECT branch_id, product_id, variation_id, quantity, inventory_value, cost_complete
 				FROM %i
 				ORDER BY product_id ASC, variation_id ASC
 				LIMIT %d',
@@ -598,36 +597,33 @@ final class Gshoping_Inventory {
 				$limit
 			)
 		);
-
 		$items = array();
+		$unvalued_items = array();
 		$total = 0.0;
+		$unvalued_quantity = 0.0;
 		foreach ( $rows as $row ) {
 			$stock_product_id = $row->variation_id ? (int) $row->variation_id : (int) $row->product_id;
-			$product          = wc_get_product( $stock_product_id );
+			$product = wc_get_product( $stock_product_id );
 			if ( ! $product ) {
 				continue;
 			}
-
-			$cost_price = $product->get_meta( '_gshoping_cost_price', true );
-			if ( '' === $cost_price && $row->variation_id ) {
-				$parent     = wc_get_product( (int) $row->product_id );
-				$cost_price = $parent ? $parent->get_meta( '_gshoping_cost_price', true ) : '';
-			}
-			if ( '' === $cost_price || ! is_numeric( $cost_price ) || (float) $cost_price < 0 ) {
+			$row->product_name = $product->get_name();
+			$row->unit = $product->get_meta( '_gshoping_unit', true );
+			if ( ! (int) $row->cost_complete ) {
+				$unvalued_items[] = $row;
+				$unvalued_quantity += (float) $row->quantity;
 				continue;
 			}
-
-			$row->product_name = $product->get_name();
-			$row->unit         = $product->get_meta( '_gshoping_unit', true );
-			$row->cost_price   = (float) $cost_price;
-			$row->stock_value  = (float) $row->quantity * (float) $cost_price;
-			$items[]           = $row;
-			$total            += $row->stock_value;
+			$row->stock_value = (float) $row->inventory_value;
+			$row->unit_cost = (float) $row->quantity > 0 ? $row->stock_value / (float) $row->quantity : 0.0;
+			$items[] = $row;
+			$total += $row->stock_value;
 		}
-
 		return array(
-			'items' => $items,
-			'total' => $total,
+			'items'              => $items,
+			'total'              => $total,
+			'unvalued_items'     => $unvalued_items,
+			'unvalued_quantity'  => $unvalued_quantity,
 		);
 	}
 
