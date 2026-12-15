@@ -594,7 +594,8 @@ final class Gshoping_Inventory {
 					COALESCE(SUM(CASE WHEN cost_complete = 0 THEN quantity ELSE 0 END), 0.00) AS unvalued_quantity,
 					COALESCE(SUM(CASE WHEN cost_complete = 0 THEN 1 ELSE 0 END), 0) AS unvalued_count,
 					COUNT(*) AS balance_count
-				FROM %i',
+				FROM %i
+				WHERE quantity > 0',
 				$table
 			)
 		);
@@ -602,6 +603,7 @@ final class Gshoping_Inventory {
 			$wpdb->prepare(
 				'SELECT branch_id, product_id, variation_id, quantity, inventory_value, cost_complete
 				FROM %i
+				WHERE quantity > 0
 				ORDER BY product_id ASC, variation_id ASC, branch_id ASC
 				LIMIT %d',
 				$table,
