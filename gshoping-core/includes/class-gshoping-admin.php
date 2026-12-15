@@ -33,6 +33,15 @@ final class Gshoping_Admin {
 			56
 		);
 
+		add_submenu_page(
+			'gshoping',
+			__( 'Audit log', 'gshoping' ),
+			__( 'Audit log', 'gshoping' ),
+			'gshoping_manage_settings',
+			'gshoping-audit-log',
+			array( __CLASS__, 'render_audit_log_page' )
+		);
+
 		add_menu_page(
 			__( 'Inventory', 'gshoping' ),
 			__( 'Inventory', 'gshoping' ),
@@ -341,6 +350,88 @@ final class Gshoping_Admin {
 					<?php endif; ?>
 				</tbody>
 			</table>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Render a read-only, paginated audit log for shop owners and administrators.
+	 */
+	public static function render_audit_log_page() {
+		if ( ! current_user_can( 'gshoping_manage_settings' ) ) {
+			wp_die( esc_html__( 'You do not have permission to review audit logs.', 'gshoping' ) );
+		}
+
+		global $wpdb;
+		$table        = $wpdb->prefix . 'gshoping_audit_logs';
+		$per_page     = 25;
+		$current_page = isset( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
+		$offset       = ( $current_page - 1 ) * $per_page;
+		$total        = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name uses the trusted WordPress prefix.
+		$rows         = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT logs.id, logs.user_id, logs.action, logs.object_type, logs.object_id, logs.details, logs.created_at, users.display_name
+				FROM {$table} AS logs
+				LEFT JOIN {$wpdb->users} AS users ON users.ID = logs.user_id
+				ORDER BY logs.id DESC
+				LIMIT %d OFFSET %d",
+				$per_page,
+				$offset
+			)
+		);
+		$total_pages = (int) ceil( $total / $per_page );
+		?>
+		<div class="wrap">
+			<h1><?php echo esc_html__( 'Audit log', 'gshoping' ); ?></h1>
+			<p><?php echo esc_html__( 'Read-only history of important shop, stock, accounting, product and staff activity. Network address hashes and secret values are not displayed.', 'gshoping' ); ?></p>
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th><?php echo esc_html__( 'Date (UTC)', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Staff member', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Action', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Record', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Details', 'gshoping' ); ?></th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php if ( empty( $rows ) ) : ?>
+						<tr><td colspan="5"><?php echo esc_html__( 'No audit events have been recorded yet.', 'gshoping' ); ?></td></tr>
+					<?php else : ?>
+						<?php foreach ( $rows as $row ) : ?>
+							<?php
+							$details = json_decode( $row->details, true );
+							$details = is_array( $details ) ? $details : array();
+							?>
+							<tr>
+								<td><?php echo esc_html( $row->created_at ); ?></td>
+								<td><?php echo esc_html( $row->display_name ? $row->display_name : __( 'System', 'gshoping' ) ); ?></td>
+								<td><code><?php echo esc_html( $row->action ); ?></code></td>
+								<td><?php echo esc_html( $row->object_type . ' #' . absint( $row->object_id ) ); ?></td>
+								<td><code><?php echo esc_html( wp_json_encode( $details, JSON_UNESCAPED_UNICODE ) ); ?></code></td>
+							</tr>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</tbody>
+			</table>
+			<?php if ( $total_pages > 1 ) : ?>
+				<div class="tablenav"><div class="tablenav-pages">
+					<?php
+					echo wp_kses_post(
+						paginate_links(
+							array(
+								'base'      => add_query_arg( 'paged', '%#%' ),
+								'format'    => '',
+								'current'   => $current_page,
+								'total'     => $total_pages,
+								'prev_text' => __( 'Previous', 'gshoping' ),
+								'next_text' => __( 'Next', 'gshoping' ),
+							)
+						)
+					);
+					?>
+				</div></div>
+			<?php endif; ?>
 		</div>
 		<?php
 	}

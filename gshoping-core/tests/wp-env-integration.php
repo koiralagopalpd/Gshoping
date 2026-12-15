@@ -42,6 +42,17 @@ foreach ( $readiness_checks as $readiness_key => $readiness_check ) {
 	);
 }
 wp_set_current_user( 1 );
+Gshoping_Admin::init();
+gshoping_integration_assert( has_action( 'admin_menu', array( 'Gshoping_Admin', 'menu' ) ), 'Gshoping admin menu is registered' );
+gshoping_integration_assert( current_user_can( 'gshoping_manage_settings' ), 'Administrator can review shop audit logs' );
+Gshoping_Audit::record( 'integration_audit_screen_test', 'test_object', 987, array( 'safe_field' => 'visible test detail' ) );
+ob_start();
+Gshoping_Admin::render_audit_log_page();
+$audit_screen_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $audit_screen_html, 'Audit log' ), 'Read-only audit log screen renders its heading' );
+gshoping_integration_assert( false !== strpos( $audit_screen_html, 'integration_audit_screen_test' ), 'Audit log screen displays recorded activity' );
+gshoping_integration_assert( false !== strpos( $audit_screen_html, 'visible test detail' ), 'Audit log screen displays safe event details' );
+gshoping_integration_assert( false === strpos( $audit_screen_html, 'ip_hash' ), 'Audit log screen never exposes stored network address hashes' );
 
 global $wpdb;
 $expected_tables = array(

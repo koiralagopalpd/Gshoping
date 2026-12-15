@@ -107,7 +107,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [ ] Add end-to-end reconciliation tests across sales, stock, cash, supplier balances and journal totals.
 ### Phase 8 — Staff, security and audit
 - [ ] Role-based access control for every sensitive action.
-- [~] Audit trail records WooCommerce product price-field changes (field names only, never amounts) and WordPress role changes; existing stock, sale, refund and order-status events are also recorded. Settings-change coverage and an admin audit-log review screen remain pending.
+- [~] Audit trail records WooCommerce product price-field changes (field names only, never amounts) and WordPress role changes; existing stock, sale, refund and order-status events are also recorded. A read-only, paginated admin audit-log screen is now available to shop owners and administrators; settings-change coverage remains pending.
 - [ ] Secure REST/AJAX endpoints, nonce checks and input validation.
 - [ ] Rate limiting and safe session handling where applicable.
 - [ ] Privacy-conscious customer data handling and retention settings.
