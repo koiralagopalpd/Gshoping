@@ -1256,8 +1256,11 @@ final class Gshoping_Accounting {
 						<p class="notice notice-error inline"><?php echo esc_html( $general_ledger->get_error_message() ); ?></p>
 					<?php else : ?>
 						<h4><?php echo esc_html( $general_ledger['account']->account_code . ' — ' . $general_ledger['account']->name ); ?></h4>
-						<?php /* translators: %s: Opening account balance. */ ?>
-						<p><?php echo esc_html( sprintf( __( 'Opening balance: %s', 'gshoping' ), $general_ledger['opening_balance'] ) ); ?></p>
+						<?php
+						/* translators: %s: Opening account balance. */
+						$opening_balance_text = sprintf( __( 'Opening balance: %s', 'gshoping' ), $general_ledger['opening_balance'] );
+						?>
+						<p><?php echo esc_html( $opening_balance_text ); ?></p>
 						<table class="widefat striped">
 							<thead>
 								<tr>
@@ -1285,8 +1288,11 @@ final class Gshoping_Accounting {
 							<?php endif; ?>
 							</tbody>
 						</table>
-						<?php /* translators: %s: Closing account balance. */ ?>
-						<p><strong><?php echo esc_html( sprintf( __( 'Closing balance: %s', 'gshoping' ), $general_ledger['closing_balance'] ) ); ?></strong></p>
+						<?php
+						/* translators: %s: Closing account balance. */
+						$closing_balance_text = sprintf( __( 'Closing balance: %s', 'gshoping' ), $general_ledger['closing_balance'] );
+						?>
+						<p><strong><?php echo esc_html( $closing_balance_text ); ?></strong></p>
 					<?php endif; ?>
 				<?php endif; ?>
 
@@ -1323,8 +1329,11 @@ final class Gshoping_Accounting {
 							<tr><th><?php echo esc_html__( 'Total expenses', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $income_statement['expense_total'], 2 ) ); ?></th></tr>
 							</tbody>
 						</table>
-						<?php /* translators: %s: Net income or loss for the selected period. */ ?>
-						<p><strong><?php echo esc_html( sprintf( __( 'Net income: %s', 'gshoping' ), $income_statement['net_income'] ) ); ?></strong></p>
+						<?php
+						/* translators: %s: Net income or loss for the selected period. */
+						$net_income_text = sprintf( __( 'Net income: %s', 'gshoping' ), $income_statement['net_income'] );
+						?>
+						<p><strong><?php echo esc_html( $net_income_text ); ?></strong></p>
 					<?php endif; ?>
 				<?php endif; ?>
 
