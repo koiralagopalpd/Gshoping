@@ -1389,6 +1389,10 @@ $invoice_id = Gshoping_Supplier_Finance::create_invoice(
 	)
 );
 gshoping_integration_assert( is_int( $invoice_id ) && $invoice_id > 0, 'Supplier invoice is created and persisted' );
+$invoice_journal_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE source_type = %s AND source_id = %d', $wpdb->prefix . 'gshoping_journal_entries', 'supplier_invoice', $invoice_id ) );
+$invoice_journal = Gshoping_Accounting::get_entry( $invoice_journal_id );
+gshoping_integration_assert( $invoice_journal && '1000.00' === $invoice_journal->total_debit && '1000.00' === $invoice_journal->total_credit, 'Supplier invoice posts a balanced inventory and payable journal' );
+gshoping_integration_assert( 2 === count( $invoice_journal->lines ) && '1200' === $invoice_journal->lines[0]->account_code && '2000' === $invoice_journal->lines[1]->account_code, 'Supplier invoice journal debits inventory and credits accounts payable' );
 $invoice_duplicate = Gshoping_Supplier_Finance::create_invoice(
 	array(
 		'supplier_id' => $purchase_supplier_id,
@@ -1400,6 +1404,10 @@ $invoice_duplicate = Gshoping_Supplier_Finance::create_invoice(
 gshoping_integration_assert( is_wp_error( $invoice_duplicate ), 'Duplicate supplier invoice number is rejected' );
 $partial_payment = Gshoping_Supplier_Finance::record_payment( $invoice_id, '400.00', 'bank', 'integration-payment-001' );
 gshoping_integration_assert( is_int( $partial_payment ) && $partial_payment > 0, 'Partial supplier payment is recorded' );
+$payment_journal_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE source_type = %s AND source_id = %d', $wpdb->prefix . 'gshoping_journal_entries', 'supplier_payment', $partial_payment ) );
+$payment_journal = Gshoping_Accounting::get_entry( $payment_journal_id );
+gshoping_integration_assert( $payment_journal && '400.00' === $payment_journal->total_debit && '400.00' === $payment_journal->total_credit, 'Supplier partial payment posts a balanced journal' );
+gshoping_integration_assert( 2 === count( $payment_journal->lines ) && '2000' === $payment_journal->lines[0]->account_code && '1010' === $payment_journal->lines[1]->account_code, 'Bank supplier payment debits payables and credits bank' );
 $invoice_balance = $wpdb->get_row( $wpdb->prepare( 'SELECT amount, paid_amount, status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_supplier_invoices', $invoice_id ) );
 gshoping_integration_assert( '400.00' === $invoice_balance->paid_amount && 'partial' === $invoice_balance->status, 'Partial payment updates paid amount and outstanding status' );
 $payment_replay = Gshoping_Supplier_Finance::record_payment( $invoice_id, '400.00', 'bank', 'integration-payment-001' );
