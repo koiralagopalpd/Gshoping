@@ -1828,7 +1828,39 @@ final class Gshoping_Accounting {
 				'posted',
 				$to_date,
 				'asset',
-				'^10[0-9]{2}
+				'^10[0-9]{2}$'
+			)
+		);
+		$opening = 0;
+		$inflows = 0;
+		$outflows = 0;
+		foreach ( $rows as $row ) {
+			$opening_debit = self::parse_amount( $row->opening_debit );
+			$opening_credit = self::parse_amount( $row->opening_credit );
+			$in = self::parse_amount( $row->period_in );
+			$out = self::parse_amount( $row->period_out );
+			$row->opening_balance = self::cents_to_decimal( $opening_debit['cents'] - $opening_credit['cents'] );
+			$row->inflows = self::cents_to_decimal( $in['cents'] );
+			$row->outflows = self::cents_to_decimal( $out['cents'] );
+			$row->closing_balance = self::cents_to_decimal( $opening_debit['cents'] - $opening_credit['cents'] + $in['cents'] - $out['cents'] );
+			$opening += $opening_debit['cents'] - $opening_credit['cents'];
+			$inflows += $in['cents'];
+			$outflows += $out['cents'];
+		}
+		return array(
+			'from_date' => $from_date,
+			'to_date' => $to_date,
+			'accounts' => $rows,
+			'opening_balance' => self::cents_to_decimal( $opening ),
+			'inflows' => self::cents_to_decimal( $inflows ),
+			'outflows' => self::cents_to_decimal( $outflows ),
+			'net_change' => self::cents_to_decimal( $inflows - $outflows ),
+			'closing_balance' => self::cents_to_decimal( $opening + $inflows - $outflows ),
+		);
+	}
+
+	/**
+	 * Build an income statement for a date range.
 	 *
 	 * @param string $from_date Inclusive start date.
 	 * @param string $to_date Inclusive end date.
