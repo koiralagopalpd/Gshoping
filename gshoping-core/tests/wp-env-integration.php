@@ -1692,6 +1692,75 @@ gshoping_integration_assert( is_wp_error( $forbidden_supplier ) && 'gshoping_sup
 wp_set_current_user( 1 );
 wp_delete_user( $cashier_user_id );
 
+// Verify manual bank statement matching and period locking.
+$bank_test_account = Gshoping_Accounting::create_account(
+	array(
+		'account_code' => '1099',
+		'name' => 'Integration Test Bank',
+		'account_type' => 'asset',
+		'normal_balance' => 'debit',
+	)
+);
+gshoping_integration_assert( is_int( $bank_test_account ) && $bank_test_account > 0, 'Bank reconciliation test account can be created' );
+$bank_test_income = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $wpdb->prefix . 'gshoping_accounts', '4000' ) );
+$bank_test_entry = Gshoping_Accounting::post_entry(
+	array(
+		'entry_date' => '2026-12-15',
+		'description' => 'Integration bank deposit',
+		'idempotency_key' => 'integration-bank-reconciliation-deposit-001',
+		'source_type' => 'integration_test',
+		'source_id' => 1099,
+		'lines' => array(
+			array( 'account_id' => $bank_test_account, 'debit' => '25.00', 'credit' => '0' ),
+			array( 'account_id' => $bank_test_income, 'debit' => '0', 'credit' => '25.00' ),
+		),
+	)
+);
+gshoping_integration_assert( is_int( $bank_test_entry ) && $bank_test_entry > 0, 'Bank reconciliation fixture posts a balanced bank deposit' );
+$bank_test_line = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE entry_id = %d AND account_id = %d',
+		$wpdb->prefix . 'gshoping_journal_lines',
+		$bank_test_entry,
+		$bank_test_account
+	)
+);
+$bank_reconciliation_id = Gshoping_Bank_Reconciliation::create_reconciliation(
+	array(
+		'account_id' => $bank_test_account,
+		'start_date' => '2026-12-01',
+		'end_date' => '2026-12-31',
+		'opening_balance' => '100.00',
+		'statement_closing_balance' => '125.00',
+	)
+);
+gshoping_integration_assert( is_int( $bank_reconciliation_id ) && $bank_reconciliation_id > 0, 'Bank statement period is created for an active bank account' );
+$bank_match = Gshoping_Bank_Reconciliation::set_match( $bank_reconciliation_id, $bank_test_line, true );
+gshoping_integration_assert( true === $bank_match, 'Bank ledger deposit can be matched to the statement' );
+$bank_summary = Gshoping_Bank_Reconciliation::get_summary( $bank_reconciliation_id );
+gshoping_integration_assert(
+	$bank_summary && '125.00' === $bank_summary['book_closing_balance'] && '0.00' === $bank_summary['difference'] && 1 === $bank_summary['matched_count'],
+	'Bank reconciliation calculates the matched closing balance and zero difference'
+);
+$bank_overlap = Gshoping_Bank_Reconciliation::create_reconciliation(
+	array(
+		'account_id' => $bank_test_account,
+		'start_date' => '2026-12-15',
+		'end_date' => '2027-01-15',
+		'opening_balance' => '125.00',
+		'statement_closing_balance' => '125.00',
+	)
+);
+gshoping_integration_assert( is_wp_error( $bank_overlap ) && 'gshoping_bank_reconciliation_overlap' === $bank_overlap->get_error_code(), 'Overlapping bank statement periods are rejected' );
+$bank_finalized = Gshoping_Bank_Reconciliation::finalize( $bank_reconciliation_id );
+gshoping_integration_assert( true === $bank_finalized, 'Bank statement reconciliation can be finalized when balances agree' );
+$bank_locked_match = Gshoping_Bank_Reconciliation::set_match( $bank_reconciliation_id, $bank_test_line, false );
+gshoping_integration_assert( is_wp_error( $bank_locked_match ) && 'gshoping_bank_reconciliation_locked' === $bank_locked_match->get_error_code(), 'Finalized bank statement periods cannot be changed' );
+ob_start();
+Gshoping_Bank_Reconciliation::render_page();
+$bank_reconciliation_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $bank_reconciliation_html, 'Bank statement reconciliation' ) && false !== strpos( $bank_reconciliation_html, 'Create statement period' ), 'Bank reconciliation admin page renders the statement form' );
+
 // Render the inventory admin page with live WooCommerce products and ledger entries.
 include_once ABSPATH . 'wp-admin/includes/template.php';
 ob_start();
