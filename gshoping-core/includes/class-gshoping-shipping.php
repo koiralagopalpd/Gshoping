@@ -88,23 +88,33 @@ final class Gshoping_Shipping {
 			'tracking_number' => $tracking_number,
 			'tracking_url'    => $tracking_url,
 			'note'            => $note,
-			'updated_at'      => current_time( 'mysql', true ),
-			'updated_by'      => get_current_user_id(),
 		);
-
-		$changed = $previous !== $shipment;
-		$order->update_meta_data( '_gshoping_shipment', $shipment );
-		if ( $changed ) {
-			$history = $order->get_meta( '_gshoping_shipment_history', true );
-			$history = is_array( $history ) ? $history : array();
-			$history[] = array(
-				'status'     => $status,
-				'note'       => $note,
-				'changed_at' => $shipment['updated_at'],
-				'changed_by' => get_current_user_id(),
-			);
-			$order->update_meta_data( '_gshoping_shipment_history', array_slice( $history, -50 ) );
+		$changed = false;
+		foreach ( $shipment as $key => $value ) {
+			if ( ! isset( $previous[ $key ] ) || $previous[ $key ] !== $value ) {
+				$changed = true;
+				break;
+			}
 		}
+		if ( ! $changed ) {
+			return $previous;
+		}
+
+		$shipment['updated_at'] = current_time( 'mysql', true );
+		$shipment['updated_by'] = get_current_user_id();
+		$order->update_meta_data( '_gshoping_shipment', $shipment );
+
+		$history = $order->get_meta( '_gshoping_shipment_history', true );
+		$history = is_array( $history ) ? $history : array();
+		$history[] = array(
+			'status'          => $status,
+			'carrier'         => $carrier,
+			'tracking_number' => $tracking_number,
+			'note'            => $note,
+			'changed_at'      => $shipment['updated_at'],
+			'changed_by'      => get_current_user_id(),
+		);
+		$order->update_meta_data( '_gshoping_shipment_history', array_slice( $history, -50 ) );
 		$order->save();
 
 		if ( $changed ) {
