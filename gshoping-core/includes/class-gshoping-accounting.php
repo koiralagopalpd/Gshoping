@@ -1232,6 +1232,140 @@ final class Gshoping_Accounting {
 				</tfoot>
 			</table>
 
+			<h2><?php echo esc_html__( 'Financial reports', 'gshoping' ); ?></h2>
+			<div class="gshoping-accounting-reports">
+				<h3><?php echo esc_html__( 'General ledger', 'gshoping' ); ?></h3>
+				<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+					<input type="hidden" name="page" value="gshoping-accounting">
+					<input type="hidden" name="report" value="general_ledger">
+					<label for="gshoping-ledger-account"><?php echo esc_html__( 'Account', 'gshoping' ); ?></label>
+					<select id="gshoping-ledger-account" name="ledger_account">
+						<option value="0"><?php echo esc_html__( 'Select account', 'gshoping' ); ?></option>
+						<?php foreach ( $accounts as $account ) : ?>
+							<option value="<?php echo esc_attr( $account->id ); ?>" <?php selected( $ledger_account_id, (int) $account->id ); ?>><?php echo esc_html( $account->account_code . ' — ' . $account->name ); ?></option>
+						<?php endforeach; ?>
+					</select>
+					<label for="gshoping-ledger-from"><?php echo esc_html__( 'From', 'gshoping' ); ?></label>
+					<input type="date" id="gshoping-ledger-from" name="report_from" value="<?php echo esc_attr( $report_from ); ?>">
+					<label for="gshoping-ledger-to"><?php echo esc_html__( 'To', 'gshoping' ); ?></label>
+					<input type="date" id="gshoping-ledger-to" name="report_to" value="<?php echo esc_attr( $report_to ); ?>">
+					<?php submit_button( __( 'View general ledger', 'gshoping' ), 'secondary', 'submit', false ); ?>
+				</form>
+				<?php if ( 'general_ledger' === $report_type ) : ?>
+					<?php if ( is_wp_error( $general_ledger ) ) : ?>
+						<p class="notice notice-error inline"><?php echo esc_html( $general_ledger->get_error_message() ); ?></p>
+					<?php else : ?>
+						<h4><?php echo esc_html( $general_ledger['account']->account_code . ' — ' . $general_ledger['account']->name ); ?></h4>
+						<p><?php echo esc_html( sprintf( __( 'Opening balance: %s', 'gshoping' ), $general_ledger['opening_balance'] ) ); ?></p>
+						<table class="widefat striped">
+							<thead>
+								<tr>
+									<th><?php echo esc_html__( 'Date', 'gshoping' ); ?></th>
+									<th><?php echo esc_html__( 'Entry', 'gshoping' ); ?></th>
+									<th><?php echo esc_html__( 'Description / memo', 'gshoping' ); ?></th>
+									<th><?php echo esc_html__( 'Debit', 'gshoping' ); ?></th>
+									<th><?php echo esc_html__( 'Credit', 'gshoping' ); ?></th>
+									<th><?php echo esc_html__( 'Running balance', 'gshoping' ); ?></th>
+								</tr>
+							</thead>
+							<tbody>
+							<?php foreach ( $general_ledger['lines'] as $ledger_line ) : ?>
+								<tr>
+									<td><?php echo esc_html( $ledger_line->entry_date ); ?></td>
+									<td><?php echo esc_html( $ledger_line->entry_number ); ?></td>
+									<td><?php echo esc_html( $ledger_line->description . ( $ledger_line->memo ? ' — ' . $ledger_line->memo : '' ) ); ?></td>
+									<td><?php echo esc_html( number_format_i18n( (float) $ledger_line->debit, 2 ) ); ?></td>
+									<td><?php echo esc_html( number_format_i18n( (float) $ledger_line->credit, 2 ) ); ?></td>
+									<td><?php echo esc_html( number_format_i18n( (float) $ledger_line->running_balance, 2 ) ); ?></td>
+								</tr>
+							<?php endforeach; ?>
+							<?php if ( empty( $general_ledger['lines'] ) ) : ?>
+								<tr><td colspan="6"><?php echo esc_html__( 'No activity in this date range.', 'gshoping' ); ?></td></tr>
+							<?php endif; ?>
+							</tbody>
+						</table>
+						<p><strong><?php echo esc_html( sprintf( __( 'Closing balance: %s', 'gshoping' ), $general_ledger['closing_balance'] ) ); ?></strong></p>
+					<?php endif; ?>
+				<?php endif; ?>
+
+				<h3><?php echo esc_html__( 'Income statement', 'gshoping' ); ?></h3>
+				<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+					<input type="hidden" name="page" value="gshoping-accounting">
+					<input type="hidden" name="report" value="income_statement">
+					<label for="gshoping-income-from"><?php echo esc_html__( 'From', 'gshoping' ); ?></label>
+					<input type="date" id="gshoping-income-from" name="report_from" value="<?php echo esc_attr( $report_from ); ?>">
+					<label for="gshoping-income-to"><?php echo esc_html__( 'To', 'gshoping' ); ?></label>
+					<input type="date" id="gshoping-income-to" name="report_to" value="<?php echo esc_attr( $report_to ); ?>">
+					<?php submit_button( __( 'View income statement', 'gshoping' ), 'secondary', 'submit', false ); ?>
+				</form>
+				<?php if ( 'income_statement' === $report_type ) : ?>
+					<?php if ( is_wp_error( $income_statement ) ) : ?>
+						<p class="notice notice-error inline"><?php echo esc_html( $income_statement->get_error_message() ); ?></p>
+					<?php else : ?>
+						<h4><?php echo esc_html( $income_statement['from_date'] . ' — ' . $income_statement['to_date'] ); ?></h4>
+						<table class="widefat striped">
+							<thead><tr><th><?php echo esc_html__( 'Income account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th></tr></thead>
+							<tbody>
+							<?php foreach ( $income_statement['income'] as $income_row ) : ?>
+								<tr><td><?php echo esc_html( $income_row->account_code . ' — ' . $income_row->name ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $income_row->amount, 2 ) ); ?></td></tr>
+							<?php endforeach; ?>
+							<tr><th><?php echo esc_html__( 'Total income', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $income_statement['income_total'], 2 ) ); ?></th></tr>
+							</tbody>
+						</table>
+						<table class="widefat striped">
+							<thead><tr><th><?php echo esc_html__( 'Expense account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th></tr></thead>
+							<tbody>
+							<?php foreach ( $income_statement['expenses'] as $expense_row ) : ?>
+								<tr><td><?php echo esc_html( $expense_row->account_code . ' — ' . $expense_row->name ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $expense_row->amount, 2 ) ); ?></td></tr>
+							<?php endforeach; ?>
+							<tr><th><?php echo esc_html__( 'Total expenses', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $income_statement['expense_total'], 2 ) ); ?></th></tr>
+							</tbody>
+						</table>
+						<p><strong><?php echo esc_html( sprintf( __( 'Net income: %s', 'gshoping' ), $income_statement['net_income'] ) ); ?></strong></p>
+					<?php endif; ?>
+				<?php endif; ?>
+
+				<h3><?php echo esc_html__( 'Balance sheet', 'gshoping' ); ?></h3>
+				<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+					<input type="hidden" name="page" value="gshoping-accounting">
+					<input type="hidden" name="report" value="balance_sheet">
+					<label for="gshoping-balance-date"><?php echo esc_html__( 'As of', 'gshoping' ); ?></label>
+					<input type="date" id="gshoping-balance-date" name="balance_as_of" value="<?php echo esc_attr( $balance_as_of ); ?>">
+					<?php submit_button( __( 'View balance sheet', 'gshoping' ), 'secondary', 'submit', false ); ?>
+				</form>
+				<?php if ( 'balance_sheet' === $report_type ) : ?>
+					<?php if ( is_wp_error( $balance_sheet ) ) : ?>
+						<p class="notice notice-error inline"><?php echo esc_html( $balance_sheet->get_error_message() ); ?></p>
+					<?php else : ?>
+						<h4><?php echo esc_html( $balance_sheet['as_of_date'] ); ?></h4>
+						<table class="widefat striped">
+							<thead><tr><th><?php echo esc_html__( 'Asset', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Balance', 'gshoping' ); ?></th></tr></thead>
+							<tbody>
+							<?php foreach ( $balance_sheet['assets'] as $asset_row ) : ?>
+								<tr><td><?php echo esc_html( $asset_row->account_code . ' — ' . $asset_row->name ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $asset_row->amount, 2 ) ); ?></td></tr>
+							<?php endforeach; ?>
+							<tr><th><?php echo esc_html__( 'Total assets', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $balance_sheet['asset_total'], 2 ) ); ?></th></tr>
+							</tbody>
+						</table>
+						<table class="widefat striped">
+							<thead><tr><th><?php echo esc_html__( 'Liabilities and equity', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Balance', 'gshoping' ); ?></th></tr></thead>
+							<tbody>
+							<?php foreach ( $balance_sheet['liabilities'] as $liability_row ) : ?>
+								<tr><td><?php echo esc_html( $liability_row->account_code . ' — ' . $liability_row->name ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $liability_row->amount, 2 ) ); ?></td></tr>
+							<?php endforeach; ?>
+							<tr><th><?php echo esc_html__( 'Total liabilities', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $balance_sheet['liability_total'], 2 ) ); ?></th></tr>
+							<?php foreach ( $balance_sheet['equity'] as $equity_row ) : ?>
+								<tr><td><?php echo esc_html( $equity_row->account_code . ' — ' . $equity_row->name ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $equity_row->amount, 2 ) ); ?></td></tr>
+							<?php endforeach; ?>
+							<tr><td><?php echo esc_html__( 'Unclosed earnings', 'gshoping' ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $balance_sheet['unclosed_earnings'], 2 ) ); ?></td></tr>
+							<tr><th><?php echo esc_html__( 'Total liabilities and equity', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $balance_sheet['liabilities_and_equity'], 2 ) ); ?></th></tr>
+							</tbody>
+						</table>
+						<p><strong><?php echo esc_html( $balance_sheet['is_balanced'] ? __( 'Balanced', 'gshoping' ) : __( 'Out of balance', 'gshoping' ) ); ?></strong></p>
+					<?php endif; ?>
+				<?php endif; ?>
+			</div>
+
 			<h2><?php echo esc_html__( 'Recent journal entries', 'gshoping' ); ?></h2>
 			<table class="widefat striped">
 				<thead>
