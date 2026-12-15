@@ -261,7 +261,8 @@ $accounting_accounts = Gshoping_Accounting::get_accounts();
 gshoping_integration_assert( count( $accounting_accounts ) >= 20, 'Default chart of accounts is seeded on schema installation' );
 $cash_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '1000' ) );
 $sales_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '4000' ) );
-gshoping_integration_assert( $cash_account_id > 0 && $sales_account_id > 0, 'Default cash and sales accounts are available' );
+$inventory_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '1200' ) );
+gshoping_integration_assert( $cash_account_id > 0 && $sales_account_id > 0 && $inventory_account_id > 0, 'Default cash, sales and inventory accounts are available' );
 
 $custom_account_id = Gshoping_Accounting::create_account(
 	array(
@@ -368,6 +369,19 @@ $invalid_quick_expense = Gshoping_Accounting::post_expense_or_income(
 	)
 );
 gshoping_integration_assert( is_wp_error( $invalid_quick_expense ) && 'gshoping_transaction_category_invalid' === $invalid_quick_expense->get_error_code(), 'Expense transaction rejects income-category accounts' );
+
+$invalid_payment_account = Gshoping_Accounting::post_expense_or_income(
+	array(
+		'type'                => 'expense',
+		'entry_date'          => '2026-12-15',
+		'description'         => 'Invalid inventory payment account',
+		'amount'              => '10.00',
+		'category_account_id' => $custom_account_id,
+		'payment_account_id'  => $inventory_account_id,
+		'idempotency_key'     => 'integration-quick-expense-invalid-payment-001',
+	)
+);
+gshoping_integration_assert( is_wp_error( $invalid_payment_account ) && 'gshoping_transaction_payment_invalid' === $invalid_payment_account->get_error_code(), 'Expense transaction rejects inventory and receivable accounts as payment accounts' );
 
 $temporary_account_id = Gshoping_Accounting::create_account(
 	array(
