@@ -309,6 +309,8 @@ final class Gshoping_Installer {
 			product_id bigint(20) unsigned NOT NULL,
 			variation_id bigint(20) unsigned NOT NULL DEFAULT 0,
 			quantity decimal(20,6) NOT NULL,
+			net_amount decimal(20,2) NOT NULL DEFAULT 0.00,
+			tax_amount decimal(20,2) NOT NULL DEFAULT 0.00,
 			line_amount decimal(20,2) NOT NULL DEFAULT 0.00,
 			created_at datetime NOT NULL,
 			PRIMARY KEY  (id),
