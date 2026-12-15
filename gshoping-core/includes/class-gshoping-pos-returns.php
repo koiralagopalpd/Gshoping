@@ -65,7 +65,8 @@ final class Gshoping_POS_Returns {
 					'product_id' => (int) $order_item->get_product_id(),
 					'variation_id' => (int) $order_item->get_variation_id(),
 					'quantity' => 0.0,
-					'unit_value' => ( (float) $order_item->get_total() + (float) $order_item->get_total_tax() ) / max( 0.000001, (float) $order_item->get_quantity() ),
+					'unit_net' => (float) $order_item->get_total() / max( 0.000001, (float) $order_item->get_quantity() ),
+					'unit_tax' => (float) $order_item->get_total_tax() / max( 0.000001, (float) $order_item->get_quantity() ),
 				);
 			}
 			$normalized[ $item_id ]['quantity'] += (float) $quantity;
@@ -103,7 +104,9 @@ final class Gshoping_POS_Returns {
 		}
 
 		$total = 0.0;
-		foreach ( $normalized as $line ) {
+		$total_net = 0.0;
+		$total_tax = 0.0;
+		foreach ( $normalized as $line_key => &$line ) {
 			$sold_item = $order->get_item( $line['order_item_id'] );
 			$returned = (float) $wpdb->get_var(
 				$wpdb->prepare(
@@ -119,8 +122,32 @@ final class Gshoping_POS_Returns {
 				$message = sprintf( __( 'Return quantity exceeds the remaining sold quantity (item %1$d, sold %2$s, previously returned %3$s, requested %4$s).', 'gshoping' ), (int) $line['order_item_id'], (string) $sold_item->get_quantity(), (string) $returned, (string) $line['quantity'] );
 				return new WP_Error( 'gshoping_pos_return_exceeds_sold', $message );
 			}
-			$total += $line['quantity'] * $line['unit_value'];
+			$previous_amounts = $wpdb->get_row(
+				$wpdb->prepare(
+					'SELECT COALESCE(SUM(net_amount), 0.00) AS net_total, COALESCE(SUM(tax_amount), 0.00) AS tax_total
+					FROM %i WHERE order_item_id = %d',
+					$items_table,
+					$line['order_item_id']
+				)
+			);
+			$previous_net = $previous_amounts ? (float) $previous_amounts->net_total : 0.0;
+			$previous_tax = $previous_amounts ? (float) $previous_amounts->tax_total : 0.0;
+			$is_final_return = abs( (float) $line['quantity'] - $available ) <= 0.0000005;
+			if ( $is_final_return ) {
+				$line_net = round( (float) $sold_item->get_total() - $previous_net, 2 );
+				$line_tax = round( (float) $sold_item->get_total_tax() - $previous_tax, 2 );
+			} else {
+				$line_net = round( (float) $line['quantity'] * $line['unit_net'], 2 );
+				$line_tax = round( (float) $line['quantity'] * $line['unit_tax'], 2 );
+			}
+			$line['net_amount'] = wc_format_decimal( $line_net, 2 );
+			$line['tax_amount'] = wc_format_decimal( $line_tax, 2 );
+			$line['line_amount'] = wc_format_decimal( $line_net + $line_tax, 2 );
+			$total_net += (float) $line['net_amount'];
+			$total_tax += (float) $line['tax_amount'];
+			$total += (float) $line['line_amount'];
 		}
+		unset( $line );
 		$now = current_time( 'mysql', true );
 		$inserted = $wpdb->insert(
 			$returns_table,
@@ -131,10 +158,14 @@ final class Gshoping_POS_Returns {
 				'credit_note_number' => 'PENDING-' . wp_generate_password( 12, false, false ),
 				'refund_method' => $refund_method,
 				'amount' => wc_format_decimal( $total, 2 ),
+				'net_amount' => wc_format_decimal( $total_net, 2 ),
+				'tax_amount' => wc_format_decimal( $total_tax, 2 ),
+				'journal_entry_id' => 0,
+				'accounting_error' => '',
 				'created_by' => get_current_user_id(),
 				'created_at' => $now,
 			),
-			array( '%d', '%d', '%s', '%s', '%s', '%s', '%d', '%s' )
+			array( '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s' )
 		);
 		if ( false === $inserted ) {
 			$wpdb->query( 'ROLLBACK' );
@@ -184,10 +215,12 @@ final class Gshoping_POS_Returns {
 					'product_id' => $line['product_id'],
 					'variation_id' => $line['variation_id'],
 					'quantity' => $quantity,
-					'line_amount' => wc_format_decimal( $line['quantity'] * $line['unit_value'], 2 ),
+					'net_amount' => $line['net_amount'],
+					'tax_amount' => $line['tax_amount'],
+					'line_amount' => $line['line_amount'],
 					'created_at' => $now,
 				),
-				array( '%d', '%d', '%d', '%d', '%s', '%s', '%s' )
+				array( '%d', '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s' )
 			);
 			if ( ! $wpdb->insert_id ) {
 				$wpdb->query( 'ROLLBACK' );
@@ -219,7 +252,36 @@ final class Gshoping_POS_Returns {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_pos_return_commit_failed', __( 'Could not commit the return.', 'gshoping' ) );
 		}
-		$order->add_order_note( sprintf( 'Gshoping POS return %s recorded for %s. %s refund amount: %s. Money must be paid manually if cash was selected; store credit is a credit note, not a cash payment.', $credit_note, $order->get_order_number(), $refund_method, wc_format_decimal( $total, 2 ) ) );
+		$journal_id = Gshoping_Accounting::post_pos_return( $return_id );
+		$accounting_warning = is_wp_error( $journal_id );
+		if ( $accounting_warning ) {
+			$accounting_error_code = $journal_id->get_error_code();
+			$wpdb->update(
+				$returns_table,
+				array( 'accounting_error' => $accounting_error_code ),
+				array( 'id' => $return_id ),
+				array( '%s' ),
+				array( '%d' )
+			);
+			/* translators: %s: Accounting posting error code. */
+			$order->add_order_note( sprintf( __( 'POS return %1$s was recorded, but its accounting journal needs review. Error code: %2$s', 'gshoping' ), $credit_note, $accounting_error_code ) );
+		} else {
+			$journal_id = absint( $journal_id );
+		}
+		$refund_instruction = 'cash' === $refund_method
+			? __( 'Cash payout is a manual step; confirm that cash was physically paid.', 'gshoping' )
+			: __( 'The credit note is recorded as a liability; wallet redemption is not yet available.', 'gshoping' );
+		/* translators: 1: Credit note number, 2: Original order number, 3: Refund method, 4: Refund amount, 5: Manual refund instruction. */
+		$order->add_order_note(
+			sprintf(
+				__( 'Gshoping POS return %1$s recorded for order %2$s. Method: %3$s. Amount: %4$s. %5$s', 'gshoping' ),
+				$credit_note,
+				$order->get_order_number(),
+				$refund_method,
+				wc_format_decimal( $total, 2 ),
+				$refund_instruction
+			)
+		);
 		Gshoping_Audit::record(
 			'pos_return_recorded',
 			'pos_return',
@@ -228,6 +290,8 @@ final class Gshoping_POS_Returns {
 				'order_id' => $order->get_id(),
 				'amount' => wc_format_decimal( $total, 2 ),
 				'method' => $refund_method,
+				'journal_entry_id' => $accounting_warning ? 0 : $journal_id,
+				'accounting_warning' => $accounting_warning,
 				'movement_ids' => $movement_ids,
 			)
 		);
@@ -236,6 +300,8 @@ final class Gshoping_POS_Returns {
 			'credit_note_number' => $credit_note,
 			'amount' => wc_format_decimal( $total, 2 ),
 			'refund_method' => $refund_method,
+			'journal_entry_id' => $accounting_warning ? 0 : $journal_id,
+			'accounting_warning' => $accounting_warning,
 		);
 	}
 
