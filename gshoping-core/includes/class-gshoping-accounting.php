@@ -289,10 +289,10 @@ final class Gshoping_Accounting {
 				'memo'       => $line->memo,
 			);
 		}
-		/* translators: %s: The original journal entry number. */
 		return self::post_entry(
 			array(
 				'entry_date'      => $date,
+				/* translators: %s: The original journal entry number. */
 				'description'     => sprintf( __( 'Reversal of %s', 'gshoping' ), $entry->entry_number ),
 				'idempotency_key' => $request_key,
 				'source_type'     => 'reversal',
