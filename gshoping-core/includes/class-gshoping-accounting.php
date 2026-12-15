@@ -54,6 +54,16 @@ final class Gshoping_Accounting {
 	}
 
 	/**
+	 * Sanitize a scalar text value and reject arrays or objects.
+	 *
+	 * @param mixed $value Untrusted value.
+	 * @return string
+	 */
+	private static function text_value( $value ) {
+		return is_scalar( $value ) ? sanitize_text_field( (string) $value ) : '';
+	}
+
+	/**
 	 * Format integer cents without floating-point rounding.
 	 *
 	 * @param int $cents Amount in cents.
@@ -78,18 +88,18 @@ final class Gshoping_Accounting {
 			return new WP_Error( 'gshoping_journal_input_invalid', __( 'Journal entry data is invalid.', 'gshoping' ) );
 		}
 
-		$entry_date = isset( $input['entry_date'] ) ? sanitize_text_field( $input['entry_date'] ) : '';
+		$entry_date = isset( $input['entry_date'] ) ? self::text_value( $input['entry_date'] ) : '';
 		$date = DateTime::createFromFormat( '!Y-m-d', $entry_date );
 		if ( ! $date || $date->format( 'Y-m-d' ) !== $entry_date ) {
 			return new WP_Error( 'gshoping_journal_date_invalid', __( 'Enter a valid journal date in YYYY-MM-DD format.', 'gshoping' ) );
 		}
-		$description = isset( $input['description'] ) ? sanitize_text_field( $input['description'] ) : '';
+		$description = isset( $input['description'] ) ? self::text_value( $input['description'] ) : '';
 		$description = substr( $description, 0, 255 );
-		$idempotency_key = isset( $input['idempotency_key'] ) ? sanitize_text_field( $input['idempotency_key'] ) : '';
+		$idempotency_key = isset( $input['idempotency_key'] ) ? self::text_value( $input['idempotency_key'] ) : '';
 		if ( '' === $description || '' === $idempotency_key || strlen( $idempotency_key ) > 191 ) {
 			return new WP_Error( 'gshoping_journal_header_invalid', __( 'A description and unique request key are required.', 'gshoping' ) );
 		}
-		$source_type = isset( $input['source_type'] ) ? sanitize_key( $input['source_type'] ) : 'manual';
+		$source_type = isset( $input['source_type'] ) ? sanitize_key( self::text_value( $input['source_type'] ) ) : 'manual';
 		$source_type = '' !== $source_type ? substr( $source_type, 0, 40 ) : 'manual';
 		$source_id = isset( $input['source_id'] ) ? absint( $input['source_id'] ) : 0;
 		$reversal_of = isset( $input['reversal_of'] ) && $input['reversal_of'] ? absint( $input['reversal_of'] ) : 0;
@@ -119,7 +129,7 @@ final class Gshoping_Accounting {
 			if ( ! $account_id || ( $debit['cents'] > 0 && $credit['cents'] > 0 ) || ( 0 === $debit['cents'] && 0 === $credit['cents'] ) ) {
 				return new WP_Error( 'gshoping_journal_line_invalid', __( 'Each line needs an account and exactly one positive debit or credit amount.', 'gshoping' ) );
 			}
-			$memo = isset( $raw_line['memo'] ) ? substr( sanitize_text_field( $raw_line['memo'] ), 0, 255 ) : '';
+			$memo = isset( $raw_line['memo'] ) ? substr( self::text_value( $raw_line['memo'] ), 0, 255 ) : '';
 			$lines[] = array(
 				'account_id' => $account_id,
 				'line_number' => $index + 1,
