@@ -287,7 +287,7 @@ final class Gshoping_Accounting {
 		if ( ! $category || ! (int) $category->is_active || $expected_type !== $category->account_type ) {
 			return new WP_Error( 'gshoping_transaction_category_invalid', __( 'Choose an active expense or income category matching the transaction type.', 'gshoping' ) );
 		}
-		if ( ! $payment || ! (int) $payment->is_active || 'asset' !== $payment->account_type ) {
+		if ( ! $payment || ! (int) $payment->is_active || 'asset' !== $payment->account_type || ! preg_match( '/^10[0-9]{2}$/', $payment->account_code ) ) {
 			return new WP_Error( 'gshoping_transaction_payment_invalid', __( 'Choose an active cash, bank or other asset account.', 'gshoping' ) );
 		}
 		$amount = self::parse_amount( isset( $input['amount'] ) ? $input['amount'] : '' );
@@ -2229,7 +2229,7 @@ final class Gshoping_Accounting {
 								<select id="gshoping-simple-payment" name="payment_account_id" required>
 									<option value=""><?php echo esc_html__( 'Select payment account', 'gshoping' ); ?></option>
 									<?php foreach ( $active_accounts as $account ) : ?>
-										<?php if ( 'asset' === $account->account_type ) : ?>
+										<?php if ( 'asset' === $account->account_type && preg_match( '/^10[0-9]{2}$/', $account->account_code ) ) : ?>
 											<option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name ); ?></option>
 										<?php endif; ?>
 									<?php endforeach; ?>
