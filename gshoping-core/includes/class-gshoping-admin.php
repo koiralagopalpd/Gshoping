@@ -240,9 +240,12 @@ final class Gshoping_Admin {
 			</table>
 
 			<?php if ( $can_view_valuation ) : ?>
-				<h2><?php echo esc_html__( 'Stock valuation (cost price)', 'gshoping' ); ?></h2>
-				<p><?php echo esc_html__( 'Valuation uses ledger quantities multiplied by private internal cost prices. Items without a saved cost price are excluded.', 'gshoping' ); ?></p>
-				<p><strong><?php echo esc_html__( 'Total stock value:', 'gshoping' ); ?></strong> <?php echo wp_kses_post( wc_price( $stock_valuation['total'] ) ); ?></p>
+				<h2><?php echo esc_html__( 'Stock valuation (weighted-average cost)', 'gshoping' ); ?></h2>
+				<p><?php echo esc_html__( 'Valuation uses the moving weighted-average cost stored with stock movements. Balances with incomplete historical cost are excluded and shown separately until reconciled.', 'gshoping' ); ?></p>
+				<p><strong><?php echo esc_html__( 'Total valued stock:', 'gshoping' ); ?></strong> <?php echo wp_kses_post( wc_price( $stock_valuation['total'] ) ); ?></p>
+				<?php if ( ! empty( $stock_valuation['unvalued_items'] ) ) : ?>
+					<div class="notice notice-warning inline"><p><?php echo esc_html( sprintf( __( '%1$d stock balances (%2$s total quantity) have incomplete cost history and are excluded from this valuation.', 'gshoping' ), count( $stock_valuation['unvalued_items'] ), $stock_valuation['unvalued_quantity'] ) ); ?></p></div>
+				<?php endif; ?>
 				<table class="widefat striped">
 					<thead><tr>
 						<th><?php echo esc_html__( 'Store ID', 'gshoping' ); ?></th>
@@ -253,14 +256,14 @@ final class Gshoping_Admin {
 					</tr></thead>
 					<tbody>
 						<?php if ( empty( $stock_valuation['items'] ) ) : ?>
-							<tr><td colspan="5"><?php echo esc_html__( 'No ledger items with an internal cost price were found.', 'gshoping' ); ?></td></tr>
+							<tr><td colspan="5"><?php echo esc_html__( 'No stock balances with complete cost history were found.', 'gshoping' ); ?></td></tr>
 						<?php else : ?>
 							<?php foreach ( $stock_valuation['items'] as $valuation_item ) : ?>
 								<tr>
 									<td><?php echo esc_html( $valuation_item->branch_id ); ?></td>
 									<td><?php echo esc_html( $valuation_item->product_name ); ?></td>
 									<td><?php echo esc_html( $valuation_item->quantity ); ?></td>
-									<td><?php echo wp_kses_post( wc_price( $valuation_item->cost_price ) ); ?></td>
+									<td><?php echo wp_kses_post( wc_price( $valuation_item->unit_cost ) ); ?></td>
 									<td><?php echo wp_kses_post( wc_price( $valuation_item->stock_value ) ); ?></td>
 								</tr>
 							<?php endforeach; ?>
