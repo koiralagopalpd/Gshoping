@@ -555,7 +555,8 @@ final class Gshoping_Accounting {
 			return new WP_Error( 'gshoping_pos_totals_invalid', __( 'POS shipping or tax totals are invalid.', 'gshoping' ) );
 		}
 		$order_total = self::parse_amount( $order->get_total() );
-		if ( is_wp_error( $order_total ) || $tender_total !== $order_total['cents'] || $tender_total !== ( $line_revenue + $shipping_total['cents'] + $fee_total + $tax_total['cents'] ) ) {
+		$calculated_order_total = $line_revenue + $shipping_total['cents'] + $fee_total + $tax_total['cents'];
+		if ( is_wp_error( $order_total ) || $tender_total !== $order_total['cents'] || $tender_total !== $calculated_order_total ) {
 			return new WP_Error( 'gshoping_pos_total_mismatch', __( 'POS tenders, sales, shipping and tax do not reconcile to the order total.', 'gshoping' ) );
 		}
 
