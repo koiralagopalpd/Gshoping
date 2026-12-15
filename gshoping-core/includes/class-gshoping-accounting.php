@@ -884,31 +884,31 @@ final class Gshoping_Accounting {
 	 * @param array  $movement_ids Immutable return movement IDs.
 	 * @return int|WP_Error Journal ID, zero when no known cost is available, or error.
 	 */
-	public static function post_woocommerce_return_cogs( $order_id, $kind, $event_id, $movement_ids ) {
+	public static function post_woocommerce_return_cogs( $order_id, $kind, $event_id ) {
 		$order = wc_get_order( absint( $order_id ) );
 		$kind = sanitize_key( $kind );
-		if ( ! $order instanceof WC_Order || 'gshoping_pos' === $order->get_created_via() || ! in_array( $kind, array( 'refund', 'cancellation' ), true ) || ! is_array( $movement_ids ) ) {
+		if ( ! $order instanceof WC_Order || 'gshoping_pos' === $order->get_created_via() || ! in_array( $kind, array( 'refund', 'cancellation' ), true ) ) {
 			return new WP_Error( 'gshoping_wc_return_cogs_invalid', __( 'WooCommerce return cost data is invalid.', 'gshoping' ) );
-		}
-		$movement_ids = array_values( array_unique( array_filter( array_map( 'absint', $movement_ids ) ) ) );
-		if ( empty( $movement_ids ) ) {
-			return 0;
 		}
 
 		global $wpdb;
 		$movement_table = $wpdb->prefix . 'gshoping_stock_movements';
-		$movement_ids_sql = implode( ',', $movement_ids );
+		$source_id = absint( $event_id );
+		$return_note = 'refund' === $kind ? 'Refund #' . $source_id : 'Cancel #' . $source_id;
 		$cost_data = $wpdb->get_row(
 			$wpdb->prepare(
 				'SELECT
 					COALESCE(SUM(CASE WHEN cost_status = %s THEN total_cost ELSE 0 END), 0.00) AS known_cost,
 					COALESCE(SUM(CASE WHEN cost_status <> %s THEN 1 ELSE 0 END), 0) AS unknown_count
 				FROM %i
-				WHERE id IN (' . $movement_ids_sql . ') AND movement_type = %s',
+				WHERE reference_type = %s AND reference_id = %d AND movement_type = %s AND note = %s',
 				'known',
 				'known',
 				$movement_table,
-				'sale_return'
+				'wc_return',
+				$order->get_id(),
+				'sale_return',
+				$return_note
 			)
 		);
 		if ( ! $cost_data ) {
@@ -916,7 +916,6 @@ final class Gshoping_Accounting {
 		}
 
 		$source_type = 'refund' === $kind ? 'wc_refund_cogs' : 'wc_cancel_cogs';
-		$source_id = absint( $event_id );
 		if ( 'refund' === $kind ) {
 			/* translators: %s: WooCommerce refund ID. */
 			$description = sprintf( __( 'WooCommerce refund COGS reversal #%s', 'gshoping' ), $source_id );

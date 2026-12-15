@@ -141,6 +141,7 @@ final class Gshoping_WooCommerce {
 			if ( 'gshoping_duplicate_sale_batch' === $result->get_error_code() ) {
 				$cost_journal = Gshoping_Accounting::post_woocommerce_order_cogs( $order_id );
 				if ( is_wp_error( $cost_journal ) ) {
+					/* translators: %s: accounting posting error. */
 					$wc_order->add_order_note( sprintf( __( 'Gshoping COGS posting needs review: %s', 'gshoping' ), $cost_journal->get_error_message() ) );
 				}
 				return;
@@ -166,6 +167,7 @@ final class Gshoping_WooCommerce {
 		$wc_order->add_order_note( __( 'Gshoping stock ledger updated for this WooCommerce order.', 'gshoping' ) );
 		$cost_journal = Gshoping_Accounting::post_woocommerce_order_cogs( $order_id );
 		if ( is_wp_error( $cost_journal ) ) {
+			/* translators: %s: accounting posting error. */
 			$wc_order->add_order_note( sprintf( __( 'Gshoping COGS posting needs review: %s', 'gshoping' ), $cost_journal->get_error_message() ) );
 		}
 	}

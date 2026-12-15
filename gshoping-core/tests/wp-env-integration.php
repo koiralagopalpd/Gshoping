@@ -969,6 +969,7 @@ $online_order->save();
 wp_set_current_user( 0 );
 Gshoping_WooCommerce::order_status_changed( $online_order->get_id(), 'pending', 'processing', $online_order );
 gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $order_product_id ), 'Paid WooCommerce order deducts stock from the shared ledger' );
+$online_order = wc_get_order( $online_order->get_id() );
 $order_cogs_id = absint( $online_order->get_meta( '_gshoping_accounting_cogs_journal_id', true ) );
 $order_cogs_entry = $order_cogs_id ? Gshoping_Accounting::get_entry( $order_cogs_id ) : false;
 gshoping_integration_assert( $order_cogs_entry && 'wc_order_cogs' === $order_cogs_entry->source_type && 2 === count( $order_cogs_entry->lines ), 'Online WooCommerce sale posts a balanced COGS and inventory journal' );
@@ -981,6 +982,8 @@ $order_cogs_codes = array_map(
 gshoping_integration_assert( in_array( '5000', $order_cogs_codes, true ) && in_array( '1200', $order_cogs_codes, true ), 'Online order COGS journal debits COGS and credits inventory' );
 Gshoping_WooCommerce::order_status_changed( $online_order->get_id(), 'processing', 'completed', $online_order );
 gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $order_product_id ), 'Processing-to-completed transition does not deduct online order stock twice' );
+$online_order = wc_get_order( $online_order->get_id() );
+gshoping_integration_assert( $order_cogs_id === absint( $online_order->get_meta( '_gshoping_accounting_cogs_journal_id', true ) ), 'Processing-to-completed transition does not duplicate the online COGS journal' );
 // Refunds restore only quantities sold and are idempotent per refund.
 wp_set_current_user( 1 );
 $return_product = new WC_Product_Simple();
