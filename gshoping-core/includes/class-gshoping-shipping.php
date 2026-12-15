@@ -150,23 +150,20 @@ final class Gshoping_Shipping {
 	 */
 	public static function handle_save() {
 		if ( ! current_user_can( 'gshoping_manage_orders' ) ) {
-			wp_die( esc_html__( 'You do not have permission to update shipments.', 'gshoping' ), 403 );
+			wp_die( esc_html__( 'You do not have permission to update shipments.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			wp_die( esc_html__( 'WooCommerce must be active to manage shipments.', 'gshoping' ) );
 		}
 		$order_id = isset( $_POST['order_id'] ) ? absint( wp_unslash( $_POST['order_id'] ) ) : 0;
 		check_admin_referer( 'gshoping_save_shipment_' . $order_id );
-		$input = array();
-		foreach ( array( 'status', 'carrier', 'tracking_number', 'tracking_url', 'note' ) as $key ) {
-			$value = isset( $_POST[ $key ] ) ? wp_unslash( $_POST[ $key ] ) : '';
-			if ( 'status' === $key ) {
-				$input[ $key ] = sanitize_key( $value );
-			} elseif ( 'tracking_url' === $key ) {
-				$input[ $key ] = esc_url_raw( $value, array( 'http', 'https' ) );
-			} elseif ( 'note' === $key ) {
-				$input[ $key ] = sanitize_textarea_field( $value );
-			} else {
-				$input[ $key ] = sanitize_text_field( $value );
-			}
-		}
+		$input = array(
+			'status'          => isset( $_POST['status'] ) ? sanitize_key( wp_unslash( $_POST['status'] ) ) : '',
+			'carrier'         => isset( $_POST['carrier'] ) ? sanitize_text_field( wp_unslash( $_POST['carrier'] ) ) : '',
+			'tracking_number' => isset( $_POST['tracking_number'] ) ? sanitize_text_field( wp_unslash( $_POST['tracking_number'] ) ) : '',
+			'tracking_url'    => isset( $_POST['tracking_url'] ) ? esc_url_raw( wp_unslash( $_POST['tracking_url'] ), array( 'http', 'https' ) ) : '',
+			'note'            => isset( $_POST['note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['note'] ) ) : '',
+		);
 		$result = self::save_shipment( $order_id, $input );
 		$redirect = add_query_arg(
 			array(
@@ -188,7 +185,10 @@ final class Gshoping_Shipping {
 		if ( ! current_user_can( 'gshoping_manage_orders' ) ) {
 			wp_die( esc_html__( 'You do not have permission to view order fulfilment.', 'gshoping' ) );
 		}
-		$selected_id = isset( $_GET['order_id'] ) ? absint( $_GET['order_id'] ) : 0;
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			wp_die( esc_html__( 'WooCommerce must be active to manage shipments.', 'gshoping' ) );
+		}
+		$selected_id = isset( $_GET['order_id'] ) ? absint( wp_unslash( $_GET['order_id'] ) ) : 0;
 		$selected = $selected_id ? wc_get_order( $selected_id ) : false;
 		$orders = wc_get_orders(
 			array(
@@ -297,7 +297,13 @@ final class Gshoping_Shipping {
 						<td><?php echo esc_html( $order->get_date_created() ? wc_format_datetime( $order->get_date_created() ) : '' ); ?></td>
 						<td><?php echo esc_html( wc_get_order_status_name( $order->get_status() ) ); ?></td>
 						<td><?php echo esc_html( isset( $shipment_statuses[ $current_status ] ) ? $shipment_statuses[ $current_status ] : __( 'Not updated', 'gshoping' ) ); ?></td>
-						<td><a class="button button-small" href="<?php echo esc_url( add_query_arg( array( 'page' => 'gshoping-fulfilment', 'order_id' => $order->get_id() ), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html__( 'Manage shipment', 'gshoping' ); ?></a></td>
+						<td><a class="button button-small" href="<?php echo esc_url( add_query_arg(
+								array(
+									'page'     => 'gshoping-fulfilment',
+									'order_id' => $order->get_id(),
+								),
+								admin_url( 'admin.php' )
+							) ); ?>"><?php echo esc_html__( 'Manage shipment', 'gshoping' ); ?></a></td>
 					</tr>
 				<?php endforeach; ?>
 				<?php if ( empty( $orders ) ) : ?>
