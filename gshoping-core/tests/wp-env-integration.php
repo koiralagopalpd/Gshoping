@@ -1744,7 +1744,7 @@ $bank_export_rows = array_values(
 	array_filter(
 		$journal_export_rows,
 		static function ( $row ) {
-			return 'integration-bank-reconciliation-deposit-001' === $row->source_type;
+			return 'Integration bank deposit' === $row->description;
 		}
 	)
 );
