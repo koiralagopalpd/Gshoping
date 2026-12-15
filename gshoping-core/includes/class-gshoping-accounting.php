@@ -675,7 +675,7 @@ final class Gshoping_Accounting {
 				INNER JOIN %i l ON l.account_id = a.id
 				INNER JOIN %i e ON e.id = l.entry_id
 				WHERE e.status = %s AND e.entry_date <= %s
-					AND ( %s = '' OR e.entry_date >= %s )
+					AND ( %s = \'\' OR e.entry_date >= %s )
 					AND a.account_type IN (%s, %s, %s, %s, %s)
 				GROUP BY a.id ORDER BY a.account_code ASC',
 				array_merge(
