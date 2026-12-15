@@ -322,7 +322,13 @@ final class Gshoping_Accounting {
 	public static function post_supplier_payment( $payment_id, $invoice_id, $entry_date, $amount, $method ) {
 		global $wpdb;
 		$method = sanitize_key( $method );
-		$payment_codes = array( 'cash' => '1000', 'bank' => '1010', 'cheque' => '1010', 'card' => '1020', 'other' => '1030' );
+		$payment_codes = array(
+			'cash'   => '1000',
+			'bank'   => '1010',
+			'cheque' => '1010',
+			'card'   => '1020',
+			'other'  => '1030',
+		);
 		if ( ! $payment_id || ! $invoice_id || ! isset( $payment_codes[ $method ] ) ) {
 			return new WP_Error( 'gshoping_supplier_payment_invalid', __( 'Supplier payment details are invalid.', 'gshoping' ) );
 		}
