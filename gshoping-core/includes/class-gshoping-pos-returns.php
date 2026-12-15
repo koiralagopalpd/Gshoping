@@ -299,16 +299,16 @@ final class Gshoping_POS_Returns {
 			? __( 'Cash payout is a manual step; confirm that cash was physically paid.', 'gshoping' )
 			: __( 'The credit note is recorded as a liability; wallet redemption is not yet available.', 'gshoping' );
 		/* translators: 1: Credit note number, 2: Original order number, 3: Refund method, 4: Refund amount, 5: Manual refund instruction. */
-		$order->add_order_note(
-			sprintf(
-				__( 'Gshoping POS return %1$s recorded for order %2$s. Method: %3$s. Amount: %4$s. %5$s', 'gshoping' ),
-				$credit_note,
-				$order->get_order_number(),
-				$refund_method,
-				wc_format_decimal( $total, 2 ),
-				$refund_instruction
-			)
+		$return_note_template = __( 'Gshoping POS return %1$s recorded for order %2$s. Method: %3$s. Amount: %4$s. %5$s', 'gshoping' );
+		$return_note = sprintf(
+			$return_note_template,
+			$credit_note,
+			$order->get_order_number(),
+			$refund_method,
+			wc_format_decimal( $total, 2 ),
+			$refund_instruction
 		);
+		$order->add_order_note( $return_note );
 		Gshoping_Audit::record(
 			'pos_return_recorded',
 			'pos_return',
