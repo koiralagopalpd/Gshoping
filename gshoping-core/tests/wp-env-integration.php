@@ -1373,7 +1373,7 @@ $inventory_page_html = ob_get_clean();
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'gshoping_record_stock_movement' ), 'Inventory admin page renders the protected stock movement form' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Recent stock movements' ) && false !== strpos( $inventory_page_html, 'Gshoping Integration Sample' ), 'Inventory admin page renders recent product movement history' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Low stock alerts' ), 'Inventory admin page renders the low-stock report' );
-gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Stock valuation (cost price)' ), 'Inventory admin page renders stock valuation for authorized managers' );
+gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Stock valuation (weighted-average cost)' ), 'Inventory admin page renders stock valuation for authorized managers' );
 ob_start();
 Gshoping_Suppliers::render_page();
 $supplier_page_html = ob_get_clean();
