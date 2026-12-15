@@ -661,6 +661,24 @@ final class Gshoping_POS {
 			return new WP_Error( 'gshoping_pos_finalize_failed', __( 'The sale could not be finalized. Review the order and stock movements.', 'gshoping' ) );
 		}
 
+		$accounting_journal_id = Gshoping_Accounting::post_pos_sale( $order->get_id() );
+		$accounting_warning = is_wp_error( $accounting_journal_id );
+		if ( $accounting_warning ) {
+			$accounting_error_code = $accounting_journal_id->get_error_code();
+			$order->update_meta_data( '_gshoping_accounting_post_error', $accounting_error_code );
+			/* translators: %s: Accounting posting error code. */
+			$order->add_order_note( sprintf( __( 'POS sale completed, but its accounting journal needs review. Error code: %s', 'gshoping' ), $accounting_error_code ) );
+			$order->save();
+			Gshoping_Audit::record(
+				'pos_accounting_post_failed',
+				'order',
+				$order->get_id(),
+				array( 'error_code' => $accounting_error_code )
+			);
+		} else {
+			$accounting_journal_id = (int) $accounting_journal_id;
+		}
+
 		Gshoping_Audit::record(
 			'pos_sale_completed',
 			'order',
@@ -681,8 +699,10 @@ final class Gshoping_POS {
 			'total'          => wc_format_decimal( $order->get_total(), 2 ),
 			'change'         => wc_format_decimal( $change, 2 ),
 			'currency'       => get_woocommerce_currency(),
-			'payment_method' => $payment_method,
-			'discount'       => wc_format_decimal( $discount_amount, 2 ),
+			'payment_method'        => $payment_method,
+			'accounting_journal_id' => $accounting_warning ? 0 : $accounting_journal_id,
+			'accounting_warning'    => $accounting_warning,
+			'discount'              => wc_format_decimal( $discount_amount, 2 ),
 			'tenders'        => $normalized_tenders,
 			'receipt_url'    => wp_nonce_url(
 				add_query_arg(
