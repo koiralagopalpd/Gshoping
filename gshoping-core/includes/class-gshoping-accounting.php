@@ -2675,6 +2675,7 @@ final class Gshoping_Accounting {
 						</tbody>
 						<tfoot><tr><th><?php echo esc_html__( 'Total cash and cash equivalents', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $cash_flow['opening_balance'], 2 ) ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $cash_flow['inflows'], 2 ) ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $cash_flow['outflows'], 2 ) ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $cash_flow['closing_balance'], 2 ) ); ?></th></tr></tfoot>
 					</table>
+					<?php /* translators: %s: Net cash movement amount. */ ?>
 					<p><strong><?php echo esc_html( sprintf( __( 'Net cash movement: %s', 'gshoping' ), number_format_i18n( (float) $cash_flow['net_change'], 2 ) ) ); ?></strong></p>
 					<p><?php echo esc_html__( 'Includes posted ledger movements in active 10xx cash, bank and clearing accounts only. It does not reconcile bank statements or classify operating, investing and financing activities.', 'gshoping' ); ?></p>
 				<?php endif; ?>

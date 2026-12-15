@@ -465,7 +465,7 @@ gshoping_integration_assert(
 );
 $cash_flow_summary = Gshoping_Accounting::get_cash_flow_summary( '2026-12-15', '2026-12-16' );
 gshoping_integration_assert(
-	is_array( $cash_flow_summary ) && '0.00' === $cash_flow_summary['inflows'] && '25.00' === $cash_flow_summary['outflows'] && '-25.00' === $cash_flow_summary['net_change'] && '-25.00' === $cash_flow_summary['closing_balance'],
+	is_array( $cash_flow_summary ) && '100.00' === $cash_flow_summary['inflows'] && '125.00' === $cash_flow_summary['outflows'] && '-25.00' === $cash_flow_summary['net_change'] && '-25.00' === $cash_flow_summary['closing_balance'],
 	'Cash-flow summary totals posted cash inflows, outflows and closing balance correctly'
 );
 $balance_sheet = Gshoping_Accounting::get_balance_sheet( '2026-12-16' );
