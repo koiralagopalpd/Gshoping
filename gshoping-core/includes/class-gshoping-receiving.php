@@ -237,7 +237,7 @@ final class Gshoping_Receiving {
 					'created_by'    => get_current_user_id(),
 					'created_at'    => $now,
 				),
-				array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s' )
+				array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s' )
 			);
 			if ( false === $movement_inserted ) {
 				$wpdb->query( 'ROLLBACK' );

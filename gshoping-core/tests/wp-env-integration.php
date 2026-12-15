@@ -999,6 +999,16 @@ $return_order->save();
 wp_set_current_user( 0 );
 $return_order->update_status( 'processing' );
 gshoping_integration_assert( 5.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Refund test order deducts its original sold quantity' );
+$refund_sale_reference = $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT reference_type FROM %i WHERE reference_id = %d AND movement_type = %s AND product_id = %d ORDER BY id DESC LIMIT 1',
+		$wpdb->prefix . 'gshoping_stock_movements',
+		$return_order->get_id(),
+		'sale',
+		$return_product_id
+	)
+);
+gshoping_integration_assert( 'wc_order' === $refund_sale_reference, 'WooCommerce sale movement stores its reference type for refund matching' );
 $return_refund = wc_create_refund(
 	array(
 		'order_id'       => $return_order->get_id(),
@@ -1016,7 +1026,7 @@ $return_refund = wc_create_refund(
 	)
 );
 gshoping_integration_assert( $return_refund instanceof WC_Order_Refund, 'WooCommerce partial refund record is created' );
-Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $return_refund->get_id(), 10 );
+Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $return_refund->get_id() );
 $partial_refund_balance = Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id );
 $return_notes = wc_get_order_notes(
 	array(
@@ -1026,7 +1036,7 @@ $return_notes = wc_get_order_notes(
 );
 $return_note_text = implode( ' | ', array_map( 'wp_strip_all_tags', wp_list_pluck( $return_notes, 'content' ) ) );
 gshoping_integration_assert( 6.0 === $partial_refund_balance, sprintf( 'Partial refund restores exactly one item to the ledger (actual balance: %s; notes: %s)', $partial_refund_balance, $return_note_text ) );
-Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $return_refund->get_id(), 10 );
+Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $return_refund->get_id() );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Replayed refund does not restore stock twice' );
 $cancel_order = wc_create_order();
 $cancel_line = new WC_Order_Item_Product();
