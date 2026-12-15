@@ -182,8 +182,16 @@ $unbalanced_entry = Gshoping_Accounting::post_entry(
 		'description'     => 'Rejected unbalanced test',
 		'idempotency_key' => 'integration-journal-unbalanced-001',
 		'lines'           => array(
-			array( 'account_id' => $cash_account_id, 'debit' => '100.00', 'credit' => '0' ),
-			array( 'account_id' => $sales_account_id, 'debit' => '0', 'credit' => '90.00' ),
+			array(
+				'account_id' => $cash_account_id,
+				'debit'      => '100.00',
+				'credit'     => '0',
+			),
+			array(
+				'account_id' => $sales_account_id,
+				'debit'      => '0',
+				'credit'     => '90.00',
+			),
 		),
 	)
 );
@@ -194,8 +202,18 @@ $journal_input = array(
 	'description'     => 'Integration test cash sale journal',
 	'idempotency_key' => 'integration-journal-balanced-001',
 	'lines'           => array(
-		array( 'account_id' => $cash_account_id, 'debit' => '100.00', 'credit' => '0', 'memo' => 'Cash received' ),
-		array( 'account_id' => $sales_account_id, 'debit' => '0', 'credit' => '100.00', 'memo' => 'Sales income' ),
+		array(
+				'account_id' => $cash_account_id,
+				'debit'      => '100.00',
+				'credit'     => '0',
+				'memo'       => 'Cash received',
+			),
+		array(
+				'account_id' => $sales_account_id,
+				'debit'      => '0',
+				'credit'     => '100.00',
+				'memo'       => 'Sales income',
+			),
 	),
 );
 $journal_id = Gshoping_Accounting::post_entry( $journal_input );
@@ -212,8 +230,16 @@ $invalid_account_entry = Gshoping_Accounting::post_entry(
 		'description'     => 'Invalid account test',
 		'idempotency_key' => 'integration-journal-invalid-account-001',
 		'lines'           => array(
-			array( 'account_id' => 999999, 'debit' => '10.00', 'credit' => '0' ),
-			array( 'account_id' => $sales_account_id, 'debit' => '0', 'credit' => '10.00' ),
+			array(
+				'account_id' => 999999,
+				'debit'      => '10.00',
+				'credit'     => '0',
+			),
+			array(
+				'account_id' => $sales_account_id,
+				'debit'      => '0',
+				'credit'     => '10.00',
+			),
 		),
 	)
 );
