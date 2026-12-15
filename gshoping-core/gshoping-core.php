@@ -19,12 +19,13 @@ define( 'GSHOPING_VERSION', '0.1.0' );
 define( 'GSHOPING_FILE', __FILE__ );
 define( 'GSHOPING_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GSHOPING_URL', plugin_dir_url( __FILE__ ) );
-define( 'GSHOPING_DB_VERSION', '11' );
+define( 'GSHOPING_DB_VERSION', '12' );
 
 require_once GSHOPING_DIR . 'includes/class-gshoping-installer.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-audit.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-admin.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-readiness.php';
+require_once GSHOPING_DIR . 'includes/class-gshoping-shipping.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-woocommerce.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-catalogue.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-inventory.php';
@@ -73,6 +74,7 @@ function gshoping_init_admin() {
 	if ( is_admin() ) {
 		Gshoping_Admin::init();
 		Gshoping_Readiness::init();
+		Gshoping_Shipping::init();
 		Gshoping_Suppliers::init();
 		Gshoping_Purchases::init();
 		Gshoping_Receiving::init();
