@@ -2056,6 +2056,14 @@ gshoping_integration_assert(
 	$price_audit && array( 'regular_price', 'sale_price' ) === $price_audit_details['changed_fields'],
 	'Product price audit records only changed price-field names, not price values'
 );
+$price_audit_count_before_non_price_edit = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		"SELECT COUNT(*) FROM {$wpdb->prefix}gshoping_audit_logs WHERE action = %s AND object_type = %s AND object_id = %d",
+		'woocommerce_product_price_changed',
+		'product',
+		$product_id
+	)
+);
 do_action( 'woocommerce_product_object_updated_props', wc_get_product( $product_id ), array( 'description', 'short_description' ) );
 $price_audit_count = (int) $wpdb->get_var(
 	$wpdb->prepare(
@@ -2065,7 +2073,7 @@ $price_audit_count = (int) $wpdb->get_var(
 		$product_id
 	)
 );
-gshoping_integration_assert( 1 === $price_audit_count, 'Non-price product edits do not create price-change audit events' );
+gshoping_integration_assert( $price_audit_count_before_non_price_edit === $price_audit_count, 'Non-price product edits do not create price-change audit events' );
 
 $role_test_user_id = wp_insert_user(
 	array(
