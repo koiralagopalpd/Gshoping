@@ -203,17 +203,17 @@ $journal_input = array(
 	'idempotency_key' => 'integration-journal-balanced-001',
 	'lines'           => array(
 		array(
-				'account_id' => $cash_account_id,
-				'debit'      => '100.00',
-				'credit'     => '0',
-				'memo'       => 'Cash received',
-			),
+			'account_id' => $cash_account_id,
+			'debit'      => '100.00',
+			'credit'     => '0',
+			'memo'       => 'Cash received',
+		),
 		array(
-				'account_id' => $sales_account_id,
-				'debit'      => '0',
-				'credit'     => '100.00',
-				'memo'       => 'Sales income',
-			),
+			'account_id' => $sales_account_id,
+			'debit'      => '0',
+			'credit'     => '100.00',
+			'memo'       => 'Sales income',
+		),
 	),
 );
 $journal_id = Gshoping_Accounting::post_entry( $journal_input );
