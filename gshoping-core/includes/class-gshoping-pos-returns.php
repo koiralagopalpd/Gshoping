@@ -106,7 +106,7 @@ final class Gshoping_POS_Returns {
 		$total = 0.0;
 		$total_net = 0.0;
 		$total_tax = 0.0;
-		foreach ( $normalized as $line_key => &$line ) {
+		foreach ( $normalized as &$line ) {
 			$sold_item = $order->get_item( $line['order_item_id'] );
 			$returned = (float) $wpdb->get_var(
 				$wpdb->prepare(
@@ -290,7 +290,7 @@ final class Gshoping_POS_Returns {
 				array( '%s' ),
 				array( '%d' )
 			);
-			/* translators: %s: Accounting posting error code. */
+			/* translators: 1: Credit note number, 2: Accounting posting error code. */
 			$order->add_order_note( sprintf( __( 'POS return %1$s was recorded, but its accounting journal needs review. Error code: %2$s', 'gshoping' ), $credit_note, $accounting_error_code ) );
 		} else {
 			$journal_id = absint( $journal_id );
