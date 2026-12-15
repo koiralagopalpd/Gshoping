@@ -170,6 +170,16 @@ gshoping_integration_assert( taxonomy_exists( 'product_brand' ), 'Product brand 
 $user_id = get_current_user_id();
 gshoping_integration_assert( user_can( $user_id, 'manage_woocommerce' ), 'Integration runner has WooCommerce manager capability' );
 
+$invalid_journal_header = Gshoping_Accounting::post_entry(
+	array(
+		'entry_date'      => array( '2026-12-15' ),
+		'description'     => 'Invalid array header test',
+		'idempotency_key' => 'integration-journal-invalid-header-001',
+		'lines'           => array(),
+	)
+);
+gshoping_integration_assert( is_wp_error( $invalid_journal_header ) && 'gshoping_journal_date_invalid' === $invalid_journal_header->get_error_code(), 'Journal header rejects array values instead of triggering a type error' );
+
 $accounting_accounts = Gshoping_Accounting::get_accounts();
 gshoping_integration_assert( count( $accounting_accounts ) >= 15, 'Default chart of accounts is seeded on schema installation' );
 $cash_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '1000' ) );
