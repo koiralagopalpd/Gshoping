@@ -14,8 +14,9 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Gshoping_Accounting {
 	/**
-	 * List active chart-of-account records.
+	 * List chart-of-account records.
 	 *
+	 * @param bool $include_inactive Include inactive records.
 	 * @return array
 	 */
 	public static function get_accounts( $include_inactive = false ) {
@@ -103,7 +104,15 @@ final class Gshoping_Accounting {
 			return new WP_Error( 'gshoping_account_save_failed', __( 'The account could not be saved.', 'gshoping' ) );
 		}
 		$account_id = (int) $wpdb->insert_id;
-		Gshoping_Audit::record( 'account_created', 'account', $account_id, array( 'account_code' => $code, 'account_type' => $type ) );
+		Gshoping_Audit::record(
+			'account_created',
+			'account',
+			$account_id,
+			array(
+				'account_code' => $code,
+				'account_type' => $type,
+			)
+		);
 		return $account_id;
 	}
 
@@ -177,7 +186,9 @@ final class Gshoping_Accounting {
 				'is_active'      => $is_active,
 				'updated_at'     => current_time( 'mysql', true ),
 			),
-			array( 'id' => absint( $account_id ) ),
+			array(
+				'id' => absint( $account_id ),
+			),
 			array( '%s', '%s', '%s', '%s', '%d', '%s' ),
 			array( '%d' )
 		);
@@ -735,6 +746,7 @@ final class Gshoping_Accounting {
 		}
 		$accounts = self::get_accounts( true );
 		$active_accounts = self::get_accounts();
+		$account_types = array( 'asset', 'liability', 'equity', 'income', 'expense' );
 		$entries = self::get_recent_entries( 25 );
 		$trial_balance = self::get_trial_balance();
 		$selected_id = isset( $_GET['entry_id'] ) ? absint( wp_unslash( $_GET['entry_id'] ) ) : 0;
@@ -874,11 +886,13 @@ final class Gshoping_Accounting {
 								<th><label for="gshoping-edit-account-type"><?php echo esc_html__( 'Account type', 'gshoping' ); ?></label></th>
 								<td>
 									<select id="gshoping-edit-account-type" name="account_type" <?php disabled( $account_has_entries ); ?>>
-										<?php foreach ( array( 'asset', 'liability', 'equity', 'income', 'expense' ) as $type ) : ?>
+										<?php foreach ( $account_types as $type ) : ?>
 											<option value="<?php echo esc_attr( $type ); ?>" <?php selected( $selected_account->account_type, $type ); ?>><?php echo esc_html( ucfirst( $type ) ); ?></option>
 										<?php endforeach; ?>
 									</select>
-									<?php if ( $account_has_entries ) : ?><input type="hidden" name="account_type" value="<?php echo esc_attr( $selected_account->account_type ); ?>"><?php endif; ?>
+									<?php if ( $account_has_entries ) : ?>
+										<input type="hidden" name="account_type" value="<?php echo esc_attr( $selected_account->account_type ); ?>">
+									<?php endif; ?>
 								</td>
 							</tr>
 							<tr>
@@ -888,7 +902,9 @@ final class Gshoping_Accounting {
 										<option value="debit" <?php selected( $selected_account->normal_balance, 'debit' ); ?>><?php echo esc_html__( 'Debit', 'gshoping' ); ?></option>
 										<option value="credit" <?php selected( $selected_account->normal_balance, 'credit' ); ?>><?php echo esc_html__( 'Credit', 'gshoping' ); ?></option>
 									</select>
-									<?php if ( $account_has_entries ) : ?><input type="hidden" name="normal_balance" value="<?php echo esc_attr( $selected_account->normal_balance ); ?>"><?php endif; ?>
+									<?php if ( $account_has_entries ) : ?>
+										<input type="hidden" name="normal_balance" value="<?php echo esc_attr( $selected_account->normal_balance ); ?>">
+									<?php endif; ?>
 								</td>
 							</tr>
 							<tr>
@@ -898,7 +914,9 @@ final class Gshoping_Accounting {
 										<option value="1" <?php selected( (int) $selected_account->is_active, 1 ); ?>><?php echo esc_html__( 'Active', 'gshoping' ); ?></option>
 										<option value="0" <?php selected( (int) $selected_account->is_active, 0 ); ?>><?php echo esc_html__( 'Inactive', 'gshoping' ); ?></option>
 									</select>
-									<?php if ( $account_has_entries ) : ?><input type="hidden" name="is_active" value="1"><?php endif; ?>
+									<?php if ( $account_has_entries ) : ?>
+										<input type="hidden" name="is_active" value="1">
+									<?php endif; ?>
 								</td>
 							</tr>
 						</tbody>
@@ -1050,8 +1068,10 @@ final class Gshoping_Accounting {
 					</tbody>
 				</table>
 				<?php if ( $selected_entry->reversal_of ) : ?>
+					<?php /* translators: %d: Original journal entry ID. */ ?>
 					<p><?php echo esc_html( sprintf( __( 'This is a reversal of journal entry #%d.', 'gshoping' ), (int) $selected_entry->reversal_of ) ); ?></p>
 				<?php elseif ( $selected_entry->reversed_by_id ) : ?>
+					<?php /* translators: %d: Reversal journal entry ID. */ ?>
 					<p><?php echo esc_html( sprintf( __( 'This entry has been reversed by journal entry #%d.', 'gshoping' ), $selected_entry->reversed_by_id ) ); ?></p>
 				<?php else : ?>
 					<h3><?php echo esc_html__( 'Reverse this posted entry', 'gshoping' ); ?></h3>
