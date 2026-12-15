@@ -99,7 +99,8 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] Record immediate cash/bank income and expense transactions using balanced, idempotent double-entry journals, validated income/expense categories and active cash/bank asset accounts. Integration tests cover balanced entries, replay protection and invalid-account rejection (workflow #476).
 - [x] Automatically post supplier stock invoices to Inventory and Accounts Payable, and partial/full cash, bank, cheque, card or other payments to Accounts Payable and the matching payment asset account. Posting is idempotent and supplier records are rolled back if journal posting fails. This basic invoice posting assumes the full invoice is stock cost; tax and non-stock charges need separate workflows.
 - [ ] Reconcile supplier subledger balances, credits and purchase returns with accounting.
-- [ ] Build dedicated cash/bank reconciliation and cash-flow reporting.
+- [x] Add a direct cash-flow summary from posted 10xx cash, bank and clearing ledger activity, including opening balance, period inflows/outflows, net movement and closing balance. This is a direct ledger-movement summary only; bank statement matching and operating/investing/financing classification remain pending.
+- [ ] Build dedicated cash/bank statement reconciliation.
 - [ ] Add customer receivables and supplier payables accounting integration.
 - [ ] Add tax summaries and exportable accounting records; verify treatment with a Nepal tax professional.
 - [ ] Add period closing and correction/reversal audit trail for operational transactions.
