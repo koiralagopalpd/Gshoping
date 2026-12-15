@@ -145,7 +145,7 @@ gshoping_integration_assert( $manager_role && $manager_role->has_cap( 'gshoping_
 // Existing schema-v11 stores receive the new fulfilment capability without destructive changes.
 update_option( 'gshoping_db_version', '11' );
 gshoping_maybe_upgrade();
-gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema-v11 upgrade advances safely to version 12' );
+gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema-v11 upgrade advances safely to version 13' );
 $manager_role = get_role( 'gshoping_manager' );
 gshoping_integration_assert( $manager_role && $manager_role->has_cap( 'gshoping_manage_orders' ), 'Schema-v11 upgrade grants order fulfilment permission to managers' );
 
@@ -1567,6 +1567,6 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v12 after additive install' );
+gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v13 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
