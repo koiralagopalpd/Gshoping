@@ -269,8 +269,17 @@ final class Gshoping_Order_Returns {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_return_lock_failed', __( 'Could not lock returned stock balance.', 'gshoping' ) );
 			}
-			$sale_line = isset( $sold[ $line['product_id'] . ':' . $line['variation_id'] ] ) ? $sold[ $line['product_id'] . ':' . $line['variation_id'] ] : array( 'quantity' => 0.0, 'total_cost' => 0.0, 'cost_known' => false );
-			$previous_return = isset( $returned[ $line['product_id'] . ':' . $line['variation_id'] ] ) ? $returned[ $line['product_id'] . ':' . $line['variation_id'] ] : array( 'quantity' => 0.0, 'total_cost' => 0.0, 'cost_known' => true );
+			$sale_key = $line['product_id'] . ':' . $line['variation_id'];
+			$sale_line = isset( $sold[ $sale_key ] ) ? $sold[ $sale_key ] : array(
+				'quantity'   => 0.0,
+				'total_cost' => 0.0,
+				'cost_known' => false,
+			);
+			$previous_return = isset( $returned[ $sale_key ] ) ? $returned[ $sale_key ] : array(
+				'quantity'   => 0.0,
+				'total_cost' => 0.0,
+				'cost_known' => true,
+			);
 			$unit_cost = 0.0;
 			$total_cost = 0.0;
 			$cost_status = 'unknown';
