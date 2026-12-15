@@ -122,6 +122,33 @@ final class Gshoping_POS_Returns {
 				$message = sprintf( __( 'Return quantity exceeds the remaining sold quantity (item %1$d, sold %2$s, previously returned %3$s, requested %4$s).', 'gshoping' ), (int) $line['order_item_id'], (string) $sold_item->get_quantity(), (string) $returned, (string) $line['quantity'] );
 				return new WP_Error( 'gshoping_pos_return_exceeds_sold', $message );
 			}
+			$legacy_items = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT id, quantity, line_amount FROM %i
+					WHERE order_item_id = %d AND net_amount = 0 AND tax_amount = 0 AND line_amount > 0',
+					$items_table,
+					$line['order_item_id']
+				)
+			);
+			$sold_quantity = max( 0.000001, (float) $sold_item->get_quantity() );
+			foreach ( $legacy_items as $legacy_item ) {
+				$legacy_net = round( (float) $sold_item->get_total() * ( (float) $legacy_item->quantity / $sold_quantity ), 2 );
+				$legacy_tax = round( (float) $legacy_item->line_amount - $legacy_net, 2 );
+				$legacy_updated = $wpdb->update(
+					$items_table,
+					array(
+						'net_amount' => wc_format_decimal( $legacy_net, 2 ),
+						'tax_amount' => wc_format_decimal( $legacy_tax, 2 ),
+					),
+					array( 'id' => (int) $legacy_item->id ),
+					array( '%s', '%s' ),
+					array( '%d' )
+				);
+				if ( false === $legacy_updated ) {
+					$wpdb->query( 'ROLLBACK' );
+					return new WP_Error( 'gshoping_pos_return_legacy_amount_failed', __( 'Could not reconcile an earlier return amount.', 'gshoping' ) );
+				}
+			}
 			$previous_amounts = $wpdb->get_row(
 				$wpdb->prepare(
 					'SELECT COALESCE(SUM(net_amount), 0.00) AS net_total, COALESCE(SUM(tax_amount), 0.00) AS tax_total
