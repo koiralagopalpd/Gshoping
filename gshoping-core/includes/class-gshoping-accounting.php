@@ -54,6 +54,16 @@ final class Gshoping_Accounting {
 	}
 
 	/**
+	 * Format integer cents without floating-point rounding.
+	 *
+	 * @param int $cents Amount in cents.
+	 * @return string
+	 */
+	private static function cents_to_decimal( $cents ) {
+		return (string) intdiv( $cents, 100 ) . '.' . str_pad( (string) ( $cents % 100 ), 2, '0', STR_PAD_LEFT );
+	}
+
+	/**
 	 * Validate and atomically post one balanced journal entry.
 	 *
 	 * @param array $input Journal header and lines.
@@ -200,8 +210,8 @@ final class Gshoping_Accounting {
 				'source_id'       => $source_id,
 				'reversal_of'     => $reversal_of ? $reversal_of : null,
 				'status'          => 'posted',
-				'total_debit'     => number_format( $total_debit / 100, 2, '.', '' ),
-				'total_credit'    => number_format( $total_credit / 100, 2, '.', '' ),
+				'total_debit'     => self::cents_to_decimal( $total_debit ),
+				'total_credit'    => self::cents_to_decimal( $total_credit ),
 				'created_by'      => get_current_user_id(),
 				'created_at'      => $now,
 			),
@@ -248,7 +258,7 @@ final class Gshoping_Accounting {
 			array(
 				'entry_number' => $entry_number,
 				'entry_date'   => $entry_date,
-				'total'        => number_format( $total_debit / 100, 2, '.', '' ),
+				'total'        => self::cents_to_decimal( $total_debit ),
 				'line_count'   => count( $lines ),
 				'reversal_of'  => $reversal_of,
 			)
