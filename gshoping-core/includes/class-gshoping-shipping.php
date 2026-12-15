@@ -372,8 +372,12 @@ final class Gshoping_Shipping {
 						?>
 						<li>
 							<strong><?php echo esc_html( $history_statuses[ $event_status ] ); ?></strong>
-							<?php if ( $event_date ) : ?><time datetime="<?php echo esc_attr( $event_date ); ?>"><?php echo esc_html( $event_date ); ?></time><?php endif; ?>
-							<?php if ( ! empty( $event['note'] ) ) : ?><p><?php echo esc_html( $event['note'] ); ?></p><?php endif; ?>
+							<?php if ( $event_date ) : ?>
+								<time datetime="<?php echo esc_attr( $event_date ); ?>"><?php echo esc_html( $event_date ); ?></time>
+							<?php endif; ?>
+							<?php if ( ! empty( $event['note'] ) ) : ?>
+								<p><?php echo esc_html( $event['note'] ); ?></p>
+							<?php endif; ?>
 						</li>
 					<?php endforeach; ?>
 				</ol>
