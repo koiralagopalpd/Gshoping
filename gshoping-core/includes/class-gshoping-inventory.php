@@ -36,7 +36,6 @@ final class Gshoping_Inventory {
 	 */
 	public static function record_movement( $args ) {
 		global $wpdb;
-
 		$args = wp_parse_args(
 			$args,
 			array(
@@ -45,56 +44,58 @@ final class Gshoping_Inventory {
 				'variation_id'  => 0,
 				'movement_type' => '',
 				'quantity'      => '',
+				'unit_cost'     => '',
 				'reference_type' => '',
 				'reference_id'  => 0,
 				'note'          => '',
 			)
 		);
-
-		$branch_id     = absint( $args['branch_id'] );
-		$product_id    = absint( $args['product_id'] );
-		$variation_id  = absint( $args['variation_id'] );
-		$movement_type = sanitize_key( $args['movement_type'] );
-		$quantity      = wc_format_decimal( $args['quantity'], 6 );
+		$branch_id      = absint( $args['branch_id'] );
+		$product_id     = absint( $args['product_id'] );
+		$variation_id   = absint( $args['variation_id'] );
+		$movement_type  = sanitize_key( $args['movement_type'] );
+		$quantity       = wc_format_decimal( $args['quantity'], 6 );
 		$reference_type = sanitize_key( $args['reference_type'] );
-		$reference_id  = absint( $args['reference_id'] );
-		$note          = sanitize_textarea_field( $args['note'] );
-
+		$reference_id   = absint( $args['reference_id'] );
+		$note            = sanitize_textarea_field( $args['note'] );
 		if ( ! $branch_id || ! $product_id || ! is_numeric( $quantity ) || (float) $quantity <= 0 ) {
 			return new WP_Error( 'gshoping_invalid_movement', __( 'A branch, product and positive quantity are required.', 'gshoping' ) );
 		}
-
 		$is_inbound  = in_array( $movement_type, self::INBOUND_TYPES, true );
 		$is_outbound = in_array( $movement_type, self::OUTBOUND_TYPES, true );
 		if ( ! $is_inbound && ! $is_outbound ) {
 			return new WP_Error( 'gshoping_invalid_movement_type', __( 'Unsupported stock movement type.', 'gshoping' ) );
 		}
-
 		if ( in_array( $movement_type, array( 'opening', 'adjustment_in', 'adjustment_out', 'damaged', 'expired' ), true ) && '' === trim( $note ) ) {
 			return new WP_Error( 'gshoping_movement_reason_required', __( 'A reason is required for opening stock, adjustments, damage and expiry movements.', 'gshoping' ) );
 		}
-
 		$required_capability = in_array( $movement_type, array( 'sale', 'sale_return' ), true ) ? 'gshoping_use_pos' : 'gshoping_manage_inventory';
 		if ( ! current_user_can( $required_capability ) ) {
 			return new WP_Error( 'gshoping_forbidden_movement', __( 'You are not allowed to record this stock movement.', 'gshoping' ) );
 		}
-
 		$product = wc_get_product( $product_id );
 		if ( ! $product || $product->is_type( 'variation' ) ) {
 			return new WP_Error( 'gshoping_invalid_product', __( 'The selected product does not exist.', 'gshoping' ) );
 		}
-
+		$cost_product = $product;
 		if ( $variation_id ) {
 			$variation = wc_get_product( $variation_id );
 			if ( ! $variation || ! $variation->is_type( 'variation' ) || (int) $variation->get_parent_id() !== $product_id ) {
 				return new WP_Error( 'gshoping_invalid_variation', __( 'The selected variation does not belong to this product.', 'gshoping' ) );
 			}
+			$cost_product = $variation;
 		}
-
+		$unit_cost_input = wc_format_decimal( $args['unit_cost'], 6 );
+		if ( '' === $unit_cost_input ) {
+			$unit_cost_input = $cost_product->get_meta( '_gshoping_cost_price', true );
+			if ( '' === $unit_cost_input && $variation_id ) {
+				$unit_cost_input = $product->get_meta( '_gshoping_cost_price', true );
+			}
+		}
+		$inbound_cost_known = is_numeric( $unit_cost_input ) && (float) $unit_cost_input >= 0;
 		$branch_table  = $wpdb->prefix . 'gshoping_branches';
 		$balance_table = $wpdb->prefix . 'gshoping_stock_balances';
 		$movement_table = $wpdb->prefix . 'gshoping_stock_movements';
-
 		$active_branch = $wpdb->get_var(
 			$wpdb->prepare(
 				'SELECT id FROM %i WHERE id = %d AND is_active = 1',
@@ -105,16 +106,14 @@ final class Gshoping_Inventory {
 		if ( ! $active_branch ) {
 			return new WP_Error( 'gshoping_inactive_branch', __( 'The selected store is missing or inactive.', 'gshoping' ) );
 		}
-
 		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 			return new WP_Error( 'gshoping_transaction_failed', __( 'Could not start the stock transaction.', 'gshoping' ) );
 		}
-
 		$now = current_time( 'mysql', true );
 		$created_balance = $wpdb->query(
 			$wpdb->prepare(
-				'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, updated_at)
-				VALUES (%d, %d, %d, 0, %s)',
+				'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, inventory_value, cost_complete, updated_at)
+				VALUES (%d, %d, %d, 0, 0.00, 1, %s)',
 				$balance_table,
 				$branch_id,
 				$product_id,
@@ -122,71 +121,95 @@ final class Gshoping_Inventory {
 				$now
 			)
 		);
-
 		if ( false === $created_balance ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_balance_create_failed', __( 'Could not initialize the stock balance.', 'gshoping' ) );
 		}
-
-		$current_balance = $wpdb->get_var(
+		$current = $wpdb->get_row(
 			$wpdb->prepare(
-				'SELECT quantity FROM %i
-				WHERE branch_id = %d AND product_id = %d AND variation_id = %d
-				FOR UPDATE',
+				'SELECT quantity, inventory_value, cost_complete FROM %i
+				WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE',
 				$balance_table,
 				$branch_id,
 				$product_id,
 				$variation_id
 			)
 		);
-
-		if ( null === $current_balance ) {
+		if ( ! $current ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_balance_lock_failed', __( 'Could not lock the stock balance.', 'gshoping' ) );
 		}
-
+		$current_quantity = (float) $current->quantity;
+		$current_value = (float) $current->inventory_value;
+		$cost_complete = (int) $current->cost_complete;
+		if ( $current_quantity <= 0.0000005 ) {
+			$current_value = 0.0;
+			$cost_complete = 1;
+		}
+		$unit_cost = 0.0;
+		$total_cost = 0.0;
+		$cost_status = 'unknown';
 		if ( $is_outbound ) {
-			$updated = $wpdb->query(
-				$wpdb->prepare(
-					'UPDATE %i
-					SET quantity = quantity - %s, updated_at = %s
-					WHERE branch_id = %d AND product_id = %d AND variation_id = %d
-					AND quantity >= %s',
-					$balance_table,
-					$quantity,
-					$now,
-					$branch_id,
-					$product_id,
-					$variation_id,
-					$quantity
-				)
-			);
-
-			if ( 0 === $updated ) {
+			if ( $cost_complete && $current_quantity > 0 ) {
+				$unit_cost = $current_value / $current_quantity;
+				$total_cost = abs( $current_quantity - (float) $quantity ) <= 0.0000005 ? round( $current_value, 2 ) : round( $unit_cost * (float) $quantity, 2 );
+				$total_cost = min( $current_value, $total_cost );
+				$cost_status = 'known';
+			}
+			$new_quantity = $current_quantity - (float) $quantity;
+			if ( $new_quantity < -0.0000005 ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_insufficient_stock', __( 'There is not enough stock for this movement.', 'gshoping' ) );
 			}
+			$new_value = max( 0, round( $current_value - $total_cost, 2 ) );
+			$new_cost_complete = $new_quantity <= 0.0000005 ? 1 : $cost_complete;
+			if ( $new_quantity <= 0.0000005 ) {
+				$new_value = 0.0;
+			}
+			$updated = $wpdb->update(
+				$balance_table,
+				array(
+					'quantity'        => wc_format_decimal( max( 0, $new_quantity ), 6 ),
+					'inventory_value' => wc_format_decimal( $new_value, 2 ),
+					'cost_complete'   => $new_cost_complete,
+					'updated_at'      => $now,
+				),
+				array(
+					'branch_id'    => $branch_id,
+					'product_id'   => $product_id,
+					'variation_id' => $variation_id,
+				),
+				array( '%s', '%s', '%d', '%s' ),
+				array( '%d', '%d', '%d' )
+			);
 		} else {
-			$updated = $wpdb->query(
-				$wpdb->prepare(
-					'UPDATE %i
-					SET quantity = quantity + %s, updated_at = %s
-					WHERE branch_id = %d AND product_id = %d AND variation_id = %d',
-					$balance_table,
-					$quantity,
-					$now,
-					$branch_id,
-					$product_id,
-					$variation_id
-				)
+			$unit_cost = $inbound_cost_known ? (float) $unit_cost_input : 0.0;
+			$total_cost = $inbound_cost_known ? round( $unit_cost * (float) $quantity, 2 ) : 0.0;
+			$new_quantity = $current_quantity + (float) $quantity;
+			$new_value = round( $current_value + $total_cost, 2 );
+			$new_cost_complete = $inbound_cost_known && $cost_complete ? 1 : 0;
+			$cost_status = $inbound_cost_known ? 'known' : 'unknown';
+			$updated = $wpdb->update(
+				$balance_table,
+				array(
+					'quantity'        => wc_format_decimal( $new_quantity, 6 ),
+					'inventory_value' => wc_format_decimal( $new_value, 2 ),
+					'cost_complete'   => $new_cost_complete,
+					'updated_at'      => $now,
+				),
+				array(
+					'branch_id'    => $branch_id,
+					'product_id'   => $product_id,
+					'variation_id' => $variation_id,
+				),
+				array( '%s', '%s', '%d', '%s' ),
+				array( '%d', '%d', '%d' )
 			);
 		}
-
 		if ( false === $updated ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_balance_update_failed', __( 'Could not update the stock balance.', 'gshoping' ) );
 		}
-
 		$inserted = $wpdb->insert(
 			$movement_table,
 			array(
@@ -195,26 +218,26 @@ final class Gshoping_Inventory {
 				'variation_id'  => $variation_id,
 				'movement_type' => $movement_type,
 				'quantity'      => $quantity,
+				'unit_cost'     => wc_format_decimal( $unit_cost, 6 ),
+				'total_cost'    => wc_format_decimal( $total_cost, 2 ),
+				'cost_status'   => $cost_status,
 				'reference_type' => $reference_type,
 				'reference_id'  => $reference_id,
 				'note'          => $note,
 				'created_by'    => get_current_user_id(),
 				'created_at'    => $now,
 			),
-			array( '%d', '%d', '%d', '%s', '%f', '%s', '%d', '%s', '%d', '%s' )
+			array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s' )
 		);
-
 		if ( false === $inserted || ! $wpdb->insert_id ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_movement_insert_failed', __( 'Could not save the stock movement.', 'gshoping' ) );
 		}
-
 		$movement_id = (int) $wpdb->insert_id;
 		if ( false === $wpdb->query( 'COMMIT' ) ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_transaction_commit_failed', __( 'Could not commit the stock movement.', 'gshoping' ) );
 		}
-
 		Gshoping_Audit::record(
 			'stock_movement_recorded',
 			'stock_movement',
@@ -225,9 +248,11 @@ final class Gshoping_Inventory {
 				'variation_id'  => $variation_id,
 				'movement_type' => $movement_type,
 				'quantity'      => $quantity,
+				'unit_cost'     => wc_format_decimal( $unit_cost, 6 ),
+				'total_cost'    => wc_format_decimal( $total_cost, 2 ),
+				'cost_status'   => $cost_status,
 			)
 		);
-
 		return $movement_id;
 	}
 
