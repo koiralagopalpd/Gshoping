@@ -26,6 +26,7 @@ gshoping_integration_assert( class_exists( 'WooCommerce' ), 'WooCommerce is acti
 gshoping_integration_assert( class_exists( 'Gshoping_Installer' ), 'Gshoping plugin is loaded' );
 gshoping_integration_assert( class_exists( 'Gshoping_Shipping' ), 'Order fulfilment service is loaded' );
 gshoping_integration_assert( class_exists( 'Gshoping_Accounting' ), 'Double-entry accounting service is loaded' );
+Gshoping_Accounting::init();
 gshoping_integration_assert( has_action( 'admin_post_gshoping_record_simple_transaction', array( 'Gshoping_Accounting', 'handle_simple_transaction' ) ), 'Accountant income and expense form handler is registered' );
 gshoping_integration_assert( has_action( 'woocommerce_order_details_after_order_table', array( 'Gshoping_Shipping', 'render_customer_tracking' ) ), 'Customer shipment tracking is hooked into authorized WooCommerce order details' );
 
