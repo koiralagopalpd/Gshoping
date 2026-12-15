@@ -28,7 +28,7 @@ final class Gshoping_Supplier_Finance {
 	 */
 	public static function create_invoice( $input ) {
 		global $wpdb;
-		if ( ! current_user_can( 'gshoping_manage_purchases' ) || ! current_user_can( 'gshoping_manage_accounting' ) ) {
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) ) {
 			return new WP_Error( 'gshoping_invoice_forbidden', __( 'You cannot manage supplier invoices.', 'gshoping' ) );
 		}
 		$supplier_id = isset( $input['supplier_id'] ) ? absint( $input['supplier_id'] ) : 0;
@@ -226,6 +226,7 @@ final class Gshoping_Supplier_Finance {
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Supplier invoices & payments', 'gshoping' ); ?></h1>
+			<div class="notice notice-info inline"><p><?php echo esc_html__( 'Supplier invoices are posted as Inventory debit and Accounts Payable credit. This entry assumes the full invoice amount is for stock purchases; record services, tax and other charges separately only after their accounting treatment is configured.', 'gshoping' ); ?></p></div>
 			<h2><?php echo esc_html__( 'Record supplier invoice', 'gshoping' ); ?></h2>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="gshoping_record_supplier_invoice">
