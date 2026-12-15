@@ -1783,6 +1783,12 @@ foreach ( $pos_cash_tenders as $pos_tender ) {
 		$pos_cash_tender_total += (float) $pos_tender['amount'];
 	}
 }
+$pos_split_cash_tenders = $pos_split_order->get_meta( '_gshoping_pos_tenders', true );
+foreach ( $pos_split_cash_tenders as $pos_split_tender ) {
+	if ( 'cash' === $pos_split_tender['method'] ) {
+		$pos_cash_tender_total += (float) $pos_split_tender['amount'];
+	}
+}
 $pos_expected_cash = 100.00 + $pos_cash_tender_total;
 $closed_pos_session = Gshoping_POS::close_register_session( wc_format_decimal( $pos_expected_cash, 2 ), 'Integration close' );
 gshoping_integration_assert( is_array( $closed_pos_session ) && '0.00' === $closed_pos_session['cash_difference'], 'Register close reconciles expected and counted cash exactly' );
