@@ -288,22 +288,23 @@ final class Gshoping_Shipping {
 				<tbody>
 				<?php foreach ( $orders as $order ) : ?>
 					<?php
-					$current_shipment = self::get_shipment( $order );
+					$current_shipment  = self::get_shipment( $order );
 					$shipment_statuses = self::statuses();
-					$current_status = isset( $current_shipment['status'] ) ? $current_shipment['status'] : '';
+					$current_status    = isset( $current_shipment['status'] ) ? $current_shipment['status'] : '';
+					$manage_url        = add_query_arg(
+						array(
+							'page'     => 'gshoping-fulfilment',
+							'order_id' => $order->get_id(),
+						),
+						admin_url( 'admin.php' )
+					);
 					?>
 					<tr>
 						<td><?php echo esc_html( '#' . $order->get_order_number() ); ?></td>
 						<td><?php echo esc_html( $order->get_date_created() ? wc_format_datetime( $order->get_date_created() ) : '' ); ?></td>
 						<td><?php echo esc_html( wc_get_order_status_name( $order->get_status() ) ); ?></td>
 						<td><?php echo esc_html( isset( $shipment_statuses[ $current_status ] ) ? $shipment_statuses[ $current_status ] : __( 'Not updated', 'gshoping' ) ); ?></td>
-						<td><a class="button button-small" href="<?php echo esc_url( add_query_arg(
-								array(
-									'page'     => 'gshoping-fulfilment',
-									'order_id' => $order->get_id(),
-								),
-								admin_url( 'admin.php' )
-							) ); ?>"><?php echo esc_html__( 'Manage shipment', 'gshoping' ); ?></a></td>
+						<td><a class="button button-small" href="<?php echo esc_url( $manage_url ); ?>"><?php echo esc_html__( 'Manage shipment', 'gshoping' ); ?></a></td>
 					</tr>
 				<?php endforeach; ?>
 				<?php if ( empty( $orders ) ) : ?>
