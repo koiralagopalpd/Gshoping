@@ -2197,6 +2197,14 @@ gshoping_integration_assert(
 );
 $sales_report_monthly = Gshoping_Accounting::get_sales_report( current_time( 'Y-01-01' ), current_time( 'Y-m-d' ), 'month' );
 gshoping_integration_assert( is_array( $sales_report_monthly ) && 'month' === $sales_report_monthly['group_by'], 'Sales report supports monthly aggregation' );
+$performance_invalid = Gshoping_Accounting::get_product_performance_report( '2026-02-30', '2026-03-01' );
+gshoping_integration_assert( is_wp_error( $performance_invalid ) && 'gshoping_performance_report_date_invalid' === $performance_invalid->get_error_code(), 'Performance report rejects impossible calendar dates' );
+$performance_report = Gshoping_Accounting::get_product_performance_report( current_time( 'Y-m-d' ), current_time( 'Y-m-d' ) );
+$performance_product_ids = is_array( $performance_report ) ? array_column( $performance_report['products'], 'product_id' ) : array();
+$performance_staff_ids = is_array( $performance_report ) ? array_column( $performance_report['staff'], 'staff_id' ) : array();
+gshoping_integration_assert( is_array( $performance_report ) && in_array( $product_id, $performance_product_ids, true ), 'Performance report includes POS product line items' );
+gshoping_integration_assert( is_array( $performance_report ) && in_array( get_current_user_id(), $performance_staff_ids, true ), 'Performance report attributes POS sales to the register cashier' );
+
 
 $pos_journal_id = absint( $pos_order ? $pos_order->get_meta( '_gshoping_accounting_journal_id', true ) : 0 );
 gshoping_integration_assert( $pos_journal_id > 0 && $pos_checkout['accounting_journal_id'] === $pos_journal_id && empty( $pos_checkout['accounting_warning'] ), 'Successful POS checkout automatically posts its accounting journal' );

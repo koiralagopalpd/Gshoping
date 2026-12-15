@@ -2247,6 +2247,174 @@ final class Gshoping_Accounting {
 		);
 	}
 
+
+	/**
+	 * Build product, category and cashier performance summaries from WooCommerce orders.
+	 *
+	 * Product line totals exclude tax, shipping and refunds. Category totals are split
+	 * evenly across a product's assigned categories to prevent category double-counting.
+	 * POS cashier attribution comes only from the linked register session.
+	 *
+	 * @param string $from_date Inclusive start date.
+	 * @param string $to_date Inclusive end date.
+	 * @return array|WP_Error
+	 */
+	public static function get_product_performance_report( $from_date, $to_date ) {
+		global $wpdb;
+		$from_date = self::text_value( $from_date );
+		$to_date   = self::text_value( $to_date );
+		$from      = DateTime::createFromFormat( '!Y-m-d', $from_date );
+		$to        = DateTime::createFromFormat( '!Y-m-d', $to_date );
+		if ( ! $from || $from->format( 'Y-m-d' ) !== $from_date || ! $to || $to->format( 'Y-m-d' ) !== $to_date || $from_date > $to_date ) {
+			return new WP_Error( 'gshoping_performance_report_date_invalid', __( 'Choose a valid performance report date range.', 'gshoping' ) );
+		}
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return new WP_Error( 'gshoping_performance_report_woocommerce_missing', __( 'WooCommerce is required to build this report.', 'gshoping' ) );
+		}
+		$statuses   = array_values( array_diff( array_keys( wc_get_order_statuses() ), array( 'wc-cancelled', 'wc-failed', 'wc-trash' ) ) );
+		$products   = array();
+		$categories = array();
+		$staff      = array();
+		$to_cents   = static function ( $amount ) {
+			$parsed = self::parse_amount( wc_format_decimal( $amount, 2 ) );
+			return is_wp_error( $parsed ) ? 0 : $parsed['cents'];
+		};
+		$page = 1;
+		do {
+			$orders = wc_get_orders(
+				array(
+					'type'         => 'shop_order',
+					'status'       => $statuses,
+					'date_created' => $from_date . '...' . $to_date,
+					'limit'        => 100,
+					'page'         => $page,
+					'orderby'      => 'date',
+					'order'        => 'ASC',
+					'return'       => 'objects',
+				)
+			);
+			foreach ( $orders as $order ) {
+				if ( ! $order instanceof WC_Order || ! $order->get_date_created() ) {
+					continue;
+				}
+				$order_date = $order->get_date_created()->date( 'Y-m-d' );
+				if ( $order_date < $from_date || $order_date > $to_date ) {
+					continue;
+				}
+				$session_id = absint( $order->get_meta( '_gshoping_pos_register_session_id', true ) );
+				$cashier_id = 0;
+				if ( $session_id ) {
+					$cashier_id = (int) $wpdb->get_var(
+						$wpdb->prepare(
+							'SELECT user_id FROM %i WHERE id = %d',
+							$wpdb->prefix . 'gshoping_pos_register_sessions',
+							$session_id
+						)
+					);
+				}
+				$staff_key = $cashier_id ? 'user-' . $cashier_id : 'unassigned';
+				if ( ! isset( $staff[ $staff_key ] ) ) {
+					$user = $cashier_id ? get_userdata( $cashier_id ) : false;
+					$staff[ $staff_key ] = array(
+						'staff_id'   => $cashier_id,
+						'staff_name' => $user ? $user->display_name : __( 'Online / unassigned', 'gshoping' ),
+						'orders'     => 0,
+						'quantity'   => 0.0,
+						'net_sales'  => 0,
+					);
+				}
+				$staff[ $staff_key ]['orders']++;
+				foreach ( $order->get_items( 'line_item' ) as $item ) {
+					if ( ! $item instanceof WC_Order_Item_Product ) {
+						continue;
+					}
+					$product_id = absint( $item->get_product_id() );
+					if ( ! $product_id ) {
+						continue;
+					}
+					$product  = wc_get_product( $item->get_variation_id() ? $item->get_variation_id() : $product_id );
+					$name     = $product ? $product->get_name() : $item->get_name();
+					$quantity = (float) $item->get_quantity();
+					$gross    = $to_cents( $item->get_subtotal() );
+					$net      = $to_cents( $item->get_total() );
+					$discount = max( 0, $gross - $net );
+					if ( ! isset( $products[ $product_id ] ) ) {
+						$products[ $product_id ] = array(
+							'product_id' => $product_id,
+							'name'       => $name,
+							'quantity'   => 0.0,
+							'gross'      => 0,
+							'discounts'  => 0,
+							'net_sales'  => 0,
+						);
+					}
+					$products[ $product_id ]['quantity'] += $quantity;
+					$products[ $product_id ]['gross'] += $gross;
+					$products[ $product_id ]['discounts'] += $discount;
+					$products[ $product_id ]['net_sales'] += $net;
+					$staff[ $staff_key ]['quantity'] += $quantity;
+					$staff[ $staff_key ]['net_sales'] += $net;
+
+					$terms = get_the_terms( $product_id, 'product_cat' );
+					$valid_terms = is_array( $terms ) ? $terms : array();
+					if ( empty( $valid_terms ) ) {
+						$valid_terms = array( (object) array( 'term_id' => 0, 'name' => __( 'Uncategorized', 'gshoping' ) ) );
+					}
+					$category_count = count( $valid_terms );
+					$base_share = intdiv( $net, $category_count );
+					$remainder = $net % $category_count;
+					foreach ( array_values( $valid_terms ) as $index => $term ) {
+						$category_id = absint( $term->term_id );
+						$category_key = 'category-' . $category_id;
+						if ( ! isset( $categories[ $category_key ] ) ) {
+							$categories[ $category_key ] = array(
+								'category_id' => $category_id,
+								'name'        => $term->name,
+								'net_sales'   => 0,
+							);
+						}
+						$categories[ $category_key ]['net_sales'] += $base_share + ( $index < $remainder ? 1 : 0 );
+					}
+				}
+			}
+			$page++;
+		} while ( 100 === count( $orders ) );
+
+		foreach ( $products as &$row ) {
+			$row['quantity'] = wc_format_decimal( $row['quantity'], 6 );
+			foreach ( array( 'gross', 'discounts', 'net_sales' ) as $field ) {
+				$row[ $field ] = self::cents_to_decimal( $row[ $field ] );
+			}
+		}
+		unset( $row );
+		foreach ( $categories as &$row ) {
+			$row['net_sales'] = self::cents_to_decimal( $row['net_sales'] );
+		}
+		unset( $row );
+		foreach ( $staff as &$row ) {
+			$row['quantity'] = wc_format_decimal( $row['quantity'], 6 );
+			$row['net_sales'] = self::cents_to_decimal( $row['net_sales'] );
+		}
+		unset( $row );
+		uasort( $products, static function ( $left, $right ) {
+			return (float) $right['net_sales'] <=> (float) $left['net_sales'];
+		} );
+		uasort( $categories, static function ( $left, $right ) {
+			return (float) $right['net_sales'] <=> (float) $left['net_sales'];
+		} );
+		uasort( $staff, static function ( $left, $right ) {
+			return (float) $right['net_sales'] <=> (float) $left['net_sales'];
+		} );
+		return array(
+			'from_date'  => $from_date,
+			'to_date'    => $to_date,
+			'products'   => array_values( $products ),
+			'categories' => array_values( $categories ),
+			'staff'      => array_values( $staff ),
+		);
+	}
+
+
 	/**
 	 * Build a cash-flow summary from posted cash and cash-equivalent ledger activity.
 	 *
@@ -2701,6 +2869,7 @@ final class Gshoping_Accounting {
 		$balance_sheet = 'balance_sheet' === $report_type ? self::get_balance_sheet( $balance_as_of ) : null;
 		$cash_flow = 'cash_flow' === $report_type ? self::get_cash_flow_summary( $report_from, $report_to ) : null;
 		$sales_report = 'sales_report' === $report_type ? self::get_sales_report( $report_from, $report_to, isset( $_GET['report_group'] ) ? sanitize_key( wp_unslash( $_GET['report_group'] ) ) : 'day' ) : null;
+		$performance_report = 'performance_report' === $report_type ? self::get_product_performance_report( $report_from, $report_to ) : null;
 		$supplier_reconciliation = self::get_supplier_reconciliation();
 		$customer_receivables = self::get_customer_receivables_reconciliation();
 		$account_has_entries = false;
@@ -3287,6 +3456,48 @@ final class Gshoping_Accounting {
 					</tbody></table>
 				<?php endif; ?>
 			<?php endif; ?>
+
+
+			<h3><?php echo esc_html__( 'Product, category and staff performance', 'gshoping' ); ?></h3>
+			<p><?php echo esc_html__( 'Uses WooCommerce order line totals excluding tax, shipping and refunds. Products in multiple categories are split evenly between categories. POS sales are assigned to the cashier who owned the linked register session; online orders are unassigned.', 'gshoping' ); ?></p>
+			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+				<input type="hidden" name="page" value="gshoping-accounting">
+				<input type="hidden" name="report" value="performance_report">
+				<label for="gshoping-performance-from"><?php echo esc_html__( 'From', 'gshoping' ); ?></label>
+				<input type="date" id="gshoping-performance-from" name="report_from" value="<?php echo esc_attr( $report_from ); ?>" required>
+				<label for="gshoping-performance-to"><?php echo esc_html__( 'To', 'gshoping' ); ?></label>
+				<input type="date" id="gshoping-performance-to" name="report_to" value="<?php echo esc_attr( $report_to ); ?>" required>
+				<?php submit_button( __( 'View performance report', 'gshoping' ), 'secondary', 'submit', false ); ?>
+			</form>
+			<?php if ( 'performance_report' === $report_type ) : ?>
+				<?php if ( is_wp_error( $performance_report ) ) : ?>
+					<p class="notice notice-error inline"><?php echo esc_html( $performance_report->get_error_message() ); ?></p>
+				<?php else : ?>
+					<h4><?php echo esc_html( $performance_report['from_date'] . ' — ' . $performance_report['to_date'] ); ?></h4>
+					<h4><?php echo esc_html__( 'Top products', 'gshoping' ); ?></h4>
+					<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Product', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Quantity sold', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Gross', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Discounts', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Net sales', 'gshoping' ); ?></th></tr></thead><tbody>
+						<?php foreach ( $performance_report['products'] as $performance_row ) : ?>
+							<tr><td><?php echo esc_html( $performance_row['name'] ); ?></td><td><?php echo esc_html( $performance_row['quantity'] ); ?></td><td><?php echo esc_html( $performance_row['gross'] ); ?></td><td><?php echo esc_html( $performance_row['discounts'] ); ?></td><td><?php echo esc_html( $performance_row['net_sales'] ); ?></td></tr>
+						<?php endforeach; ?>
+						<?php if ( empty( $performance_report['products'] ) ) : ?><tr><td colspan="5"><?php echo esc_html__( 'No product sales found.', 'gshoping' ); ?></td></tr><?php endif; ?>
+					</tbody></table>
+					<h4><?php echo esc_html__( 'Sales by category', 'gshoping' ); ?></h4>
+					<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Category', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Net sales (allocated)', 'gshoping' ); ?></th></tr></thead><tbody>
+						<?php foreach ( $performance_report['categories'] as $performance_row ) : ?>
+							<tr><td><?php echo esc_html( $performance_row['name'] ); ?></td><td><?php echo esc_html( $performance_row['net_sales'] ); ?></td></tr>
+						<?php endforeach; ?>
+						<?php if ( empty( $performance_report['categories'] ) ) : ?><tr><td colspan="2"><?php echo esc_html__( 'No category sales found.', 'gshoping' ); ?></td></tr><?php endif; ?>
+					</tbody></table>
+					<h4><?php echo esc_html__( 'Sales by cashier / staff', 'gshoping' ); ?></h4>
+					<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Staff', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Orders', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Quantity sold', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Net sales', 'gshoping' ); ?></th></tr></thead><tbody>
+						<?php foreach ( $performance_report['staff'] as $performance_row ) : ?>
+							<tr><td><?php echo esc_html( $performance_row['staff_name'] ); ?></td><td><?php echo esc_html( $performance_row['orders'] ); ?></td><td><?php echo esc_html( $performance_row['quantity'] ); ?></td><td><?php echo esc_html( $performance_row['net_sales'] ); ?></td></tr>
+						<?php endforeach; ?>
+						<?php if ( empty( $performance_report['staff'] ) ) : ?><tr><td colspan="4"><?php echo esc_html__( 'No staff sales found.', 'gshoping' ); ?></td></tr><?php endif; ?>
+					</tbody></table>
+				<?php endif; ?>
+			<?php endif; ?>
+
 
 			<h3><?php echo esc_html__( 'Cash-flow summary', 'gshoping' ); ?></h3>
 			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
