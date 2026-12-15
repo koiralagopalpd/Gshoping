@@ -607,6 +607,116 @@ final class Gshoping_Accounting {
 	}
 
 	/**
+	 * Automatically post the accounting side of a POS return or credit note.
+	 *
+	 * @param int $return_id POS return record ID.
+	 * @return int|WP_Error Journal entry ID or error.
+	 */
+	public static function post_pos_return( $return_id ) {
+		global $wpdb;
+		$return_table = $wpdb->prefix . 'gshoping_pos_returns';
+		$return = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE id = %d',
+				$return_table,
+				absint( $return_id )
+			)
+		);
+		if ( ! $return ) {
+			return new WP_Error( 'gshoping_pos_return_missing', __( 'The POS return record was not found.', 'gshoping' ) );
+		}
+		if ( absint( $return->journal_entry_id ) ) {
+			return absint( $return->journal_entry_id );
+		}
+		$net = self::parse_amount( $return->net_amount );
+		$tax = self::parse_amount( $return->tax_amount );
+		$gross = self::parse_amount( $return->amount );
+		if ( is_wp_error( $net ) || is_wp_error( $tax ) || is_wp_error( $gross ) || $net['cents'] + $tax['cents'] !== $gross['cents'] || $gross['cents'] <= 0 ) {
+			return new WP_Error( 'gshoping_pos_return_amounts_invalid', __( 'POS return net, tax and gross amounts do not reconcile.', 'gshoping' ) );
+		}
+		$credit_code = 'cash' === $return->refund_method ? '1000' : ( 'store_credit' === $return->refund_method ? '2200' : '' );
+		if ( '' === $credit_code ) {
+			return new WP_Error( 'gshoping_pos_return_method_invalid', __( 'The POS return method is not supported for accounting.', 'gshoping' ) );
+		}
+		$account_table = $wpdb->prefix . 'gshoping_accounts';
+		$lines = array();
+		$debit_codes = array(
+			'4100' => $net['cents'],
+			'2100' => $tax['cents'],
+		);
+		foreach ( $debit_codes as $code => $cents ) {
+			if ( $cents <= 0 ) {
+				continue;
+			}
+			$account_id = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE account_code = %s AND is_active = 1',
+					$account_table,
+					$code
+				)
+			);
+			if ( ! $account_id ) {
+				return new WP_Error( 'gshoping_pos_return_account_missing', __( 'A required POS return or tax account is missing or inactive.', 'gshoping' ) );
+			}
+			$lines[] = array(
+				'account_id' => (int) $account_id,
+				'debit'      => self::cents_to_decimal( $cents ),
+				'credit'     => '0.00',
+				'memo'       => 'POS return debit ' . $code,
+			);
+		}
+		$credit_account_id = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE account_code = %s AND is_active = 1',
+				$account_table,
+				$credit_code
+			)
+		);
+		if ( ! $credit_account_id ) {
+			return new WP_Error( 'gshoping_pos_return_account_missing', __( 'The POS refund or credit-note account is missing or inactive.', 'gshoping' ) );
+		}
+		$lines[] = array(
+			'account_id' => (int) $credit_account_id,
+			'debit'      => '0.00',
+			'credit'     => $gross['amount'],
+			'memo'       => 'POS return credit ' . $credit_code,
+		);
+		$entry_date = substr( $return->created_at, 0, 10 );
+		$journal_id = self::create_entry(
+			array(
+				'entry_date'      => $entry_date,
+				'description'     => 'POS return ' . $return->credit_note_number,
+				'idempotency_key' => 'gshoping-pos-return-' . absint( $return_id ),
+				'source_type'     => 'pos_return',
+				'source_id'       => absint( $return_id ),
+				'lines'           => $lines,
+			),
+			true
+		);
+		if ( is_wp_error( $journal_id ) ) {
+			$wpdb->update(
+				$return_table,
+				array( 'accounting_error' => $journal_id->get_error_code() ),
+				array( 'id' => absint( $return_id ) ),
+				array( '%s' ),
+				array( '%d' )
+			);
+			return $journal_id;
+		}
+		$wpdb->update(
+			$return_table,
+			array(
+				'journal_entry_id' => absint( $journal_id ),
+				'accounting_error' => '',
+			),
+			array( 'id' => absint( $return_id ) ),
+			array( '%d', '%s' ),
+			array( '%d' )
+		);
+		return absint( $journal_id );
+	}
+
+	/**
 	 * Reverse a posted entry once, using opposite debit/credit lines.
 	 *
 	 * @param int    $entry_id Original journal ID.
