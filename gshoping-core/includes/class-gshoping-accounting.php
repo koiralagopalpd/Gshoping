@@ -593,7 +593,8 @@ final class Gshoping_Accounting {
 			$wpdb->prepare(
 				'SELECT
 					COALESCE(SUM(CASE WHEN cost_status = %s THEN total_cost ELSE 0 END), 0.00) AS known_cost,
-					COALESCE(SUM(CASE WHEN cost_status <> %s THEN 1 ELSE 0 END), 0) AS unknown_count
+					COALESCE(SUM(CASE WHEN cost_status <> %s THEN 1 ELSE 0 END), 0) AS unknown_count,
+					MIN(created_at) AS movement_date
 				FROM %i
 				WHERE reference_type = %s AND reference_id = %d AND movement_type = %s',
 				'known',
@@ -642,8 +643,11 @@ final class Gshoping_Accounting {
 		}
 		$order->save();
 
-		$created = $order->get_date_created();
-		$entry_date = $created ? $created->date( 'Y-m-d' ) : current_time( 'Y-m-d' );
+		$movement_date = isset( $cost_data->movement_date ) ? $cost_data->movement_date : '';
+		$entry_date = $movement_date ? get_date_from_gmt( $movement_date, 'Y-m-d' ) : current_time( 'Y-m-d' );
+		if ( ! $entry_date ) {
+			$entry_date = current_time( 'Y-m-d' );
+		}
 		/* translators: %s: WooCommerce order number. */
 		$description_template = __( 'POS sale #%s', 'gshoping' );
 		$description = sprintf( $description_template, $order->get_order_number() );
@@ -898,7 +902,8 @@ final class Gshoping_Accounting {
 			$wpdb->prepare(
 				'SELECT
 					COALESCE(SUM(CASE WHEN cost_status = %s THEN total_cost ELSE 0 END), 0.00) AS known_cost,
-					COALESCE(SUM(CASE WHEN cost_status <> %s THEN 1 ELSE 0 END), 0) AS unknown_count
+					COALESCE(SUM(CASE WHEN cost_status <> %s THEN 1 ELSE 0 END), 0) AS unknown_count,
+					MIN(created_at) AS movement_date
 				FROM %i
 				WHERE reference_type = %s AND reference_id = %d AND movement_type = %s AND note = %s',
 				'known',

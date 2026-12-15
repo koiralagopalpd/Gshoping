@@ -1081,7 +1081,26 @@ $refund_cogs_entry_id = (int) $wpdb->get_var(
 );
 $refund_cogs_entry = $refund_cogs_entry_id ? Gshoping_Accounting::get_entry( $refund_cogs_entry_id ) : false;
 gshoping_integration_assert( $refund_cogs_entry && 2 === count( $refund_cogs_entry->lines ), 'Partial online refund posts a balanced COGS reversal and inventory restoration' );
+$wpdb->delete(
+	$wpdb->prefix . 'gshoping_journal_lines',
+	array( 'entry_id' => $refund_cogs_entry_id ),
+	array( '%d' )
+);
+$wpdb->delete(
+	$wpdb->prefix . 'gshoping_journal_entries',
+	array( 'id' => $refund_cogs_entry_id ),
+	array( '%d' )
+);
 Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $return_refund->get_id() );
+$refund_cogs_retry_id = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE source_type = %s AND source_id = %d',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'wc_refund_cogs',
+		$return_refund->get_id()
+	)
+);
+gshoping_integration_assert( $refund_cogs_retry_id > 0, 'Duplicate refund callback retries a missing COGS journal' );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Replayed refund does not restore stock twice' );
 $cancel_order = wc_create_order();
 $cancel_line = new WC_Order_Item_Product();

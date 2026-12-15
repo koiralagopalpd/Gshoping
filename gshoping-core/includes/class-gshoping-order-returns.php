@@ -50,7 +50,7 @@ final class Gshoping_Order_Returns {
 		}
 		$result = self::record_return( $order, $items, 'refund', $refund_id );
 		self::add_order_note( $order, $result, 'refund' );
-		if ( ! is_wp_error( $result ) ) {
+		if ( ! is_wp_error( $result ) || 'gshoping_duplicate_return' === $result->get_error_code() ) {
 			$cost_journal = Gshoping_Accounting::post_woocommerce_return_cogs( $order->get_id(), 'refund', $refund_id );
 			if ( is_wp_error( $cost_journal ) ) {
 				/* translators: %s: refund accounting posting error. */
@@ -79,7 +79,7 @@ final class Gshoping_Order_Returns {
 		}
 		$result = self::record_return( $order, $items, 'cancel', $order->get_id() );
 		self::add_order_note( $order, $result, 'cancellation' );
-		if ( ! is_wp_error( $result ) ) {
+		if ( ! is_wp_error( $result ) || 'gshoping_duplicate_return' === $result->get_error_code() ) {
 			$cost_journal = Gshoping_Accounting::post_woocommerce_return_cogs( $order->get_id(), 'cancellation', $order->get_id() );
 			if ( is_wp_error( $cost_journal ) ) {
 				/* translators: %s: cancellation accounting posting error. */
