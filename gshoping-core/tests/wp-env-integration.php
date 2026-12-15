@@ -186,6 +186,60 @@ $cash_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHER
 $sales_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '4000' ) );
 gshoping_integration_assert( $cash_account_id > 0 && $sales_account_id > 0, 'Default cash and sales accounts are available' );
 
+$custom_account_id = Gshoping_Accounting::create_account(
+	array(
+		'account_code'   => '7000',
+		'name'           => 'Advertising Expense',
+		'account_type'   => 'expense',
+		'normal_balance' => 'debit',
+	)
+);
+gshoping_integration_assert( is_int( $custom_account_id ) && $custom_account_id > 0, 'Accountant can create a custom chart account' );
+$duplicate_account = Gshoping_Accounting::create_account(
+	array(
+		'account_code'   => '7000',
+		'name'           => 'Duplicate Account',
+		'account_type'   => 'expense',
+		'normal_balance' => 'debit',
+	)
+);
+gshoping_integration_assert( is_wp_error( $duplicate_account ) && 'gshoping_account_code_exists' === $duplicate_account->get_error_code(), 'Duplicate account codes are rejected' );
+$system_account_update = Gshoping_Accounting::update_account(
+	$cash_account_id,
+	array( 'name' => 'Renamed System Cash Account' )
+);
+gshoping_integration_assert( is_wp_error( $system_account_update ) && 'gshoping_account_locked' === $system_account_update->get_error_code(), 'System chart accounts cannot be edited' );
+$custom_account_update = Gshoping_Accounting::update_account(
+	$custom_account_id,
+	array(
+		'account_code'   => '7000',
+		'name'           => 'Marketing and Advertising',
+		'account_type'   => 'expense',
+		'normal_balance' => 'debit',
+		'is_active'      => '1',
+	)
+);
+gshoping_integration_assert( true === $custom_account_update && 'Marketing and Advertising' === Gshoping_Accounting::get_account( $custom_account_id )->name, 'Custom account details can be updated before journal activity' );
+
+$temporary_account_id = Gshoping_Accounting::create_account(
+	array(
+		'account_code'   => '7990',
+		'name'           => 'Temporary Clearing',
+		'account_type'   => 'asset',
+		'normal_balance' => 'debit',
+	)
+);
+$deactivate_temporary = Gshoping_Accounting::update_account(
+	$temporary_account_id,
+	array( 'is_active' => '0' )
+);
+gshoping_integration_assert( true === $deactivate_temporary && 0 === (int) Gshoping_Accounting::get_account( $temporary_account_id )->is_active, 'Unused custom accounts can be deactivated' );
+$reactivate_temporary = Gshoping_Accounting::update_account(
+	$temporary_account_id,
+	array( 'is_active' => '1' )
+);
+gshoping_integration_assert( true === $reactivate_temporary, 'Inactive custom accounts can be reactivated' );
+
 $unbalanced_entry = Gshoping_Accounting::post_entry(
 	array(
 		'entry_date'      => '2026-12-15',
@@ -234,6 +288,49 @@ gshoping_integration_assert( '100.00' === $journal->total_debit && '100.00' === 
 $journal_replay = Gshoping_Accounting::post_entry( $journal_input );
 gshoping_integration_assert( $journal_id === $journal_replay, 'Repeating a journal request key returns the original entry without duplicating it' );
 
+$expense_journal_id = Gshoping_Accounting::post_entry(
+	array(
+		'entry_date'      => '2026-12-15',
+		'description'     => 'Integration test expense journal',
+		'idempotency_key' => 'integration-journal-expense-001',
+		'lines'           => array(
+			array(
+				'account_id' => $custom_account_id,
+				'debit'      => '25.00',
+				'credit'     => '0',
+			),
+			array(
+				'account_id' => $cash_account_id,
+				'debit'      => '0',
+				'credit'     => '25.00',
+			),
+		),
+	)
+);
+gshoping_integration_assert( is_int( $expense_journal_id ) && $expense_journal_id > 0, 'Custom accounts can be used in balanced journal entries' );
+$locked_account_type = Gshoping_Accounting::update_account(
+	$custom_account_id,
+	array(
+		'account_code'   => '7001',
+		'name'           => 'Marketing and Advertising',
+		'account_type'   => 'asset',
+		'normal_balance' => 'debit',
+		'is_active'      => '1',
+	)
+);
+gshoping_integration_assert( is_wp_error( $locked_account_type ) && 'gshoping_account_history_locked' === $locked_account_type->get_error_code(), 'Account code and type are locked after journal activity' );
+$deactivate_used_account = Gshoping_Accounting::update_account(
+	$custom_account_id,
+	array(
+		'account_code'   => '7000',
+		'name'           => 'Marketing and Advertising',
+		'account_type'   => 'expense',
+		'normal_balance' => 'debit',
+		'is_active'      => '0',
+	)
+);
+gshoping_integration_assert( is_wp_error( $deactivate_used_account ) && 'gshoping_account_has_activity' === $deactivate_used_account->get_error_code(), 'Accounts with journal activity cannot be deactivated' );
+
 $invalid_account_entry = Gshoping_Accounting::post_entry(
 	array(
 		'entry_date'      => '2026-12-15',
@@ -254,6 +351,18 @@ $invalid_account_entry = Gshoping_Accounting::post_entry(
 	)
 );
 gshoping_integration_assert( is_wp_error( $invalid_account_entry ) && 'gshoping_journal_account_invalid' === $invalid_account_entry->get_error_code(), 'Journal entries reject unknown or inactive accounts' );
+
+$previous_entry_get = isset( $_GET['entry_id'] ) ? $_GET['entry_id'] : null;
+$_GET['entry_id'] = (string) $journal_id;
+ob_start();
+Gshoping_Accounting::render_page();
+$reversal_form_html = ob_get_clean();
+if ( null === $previous_entry_get ) {
+	unset( $_GET['entry_id'] );
+} else {
+	$_GET['entry_id'] = $previous_entry_get;
+}
+gshoping_integration_assert( false !== strpos( $reversal_form_html, 'Reverse this posted entry' ) && false !== strpos( $reversal_form_html, 'gshoping_reverse_journal_entry' ), 'Journal details expose a protected full-reversal form' );
 
 $reversal_id = Gshoping_Accounting::reverse_entry( $journal_id, 'integration-journal-reversal-001', '2026-12-16' );
 gshoping_integration_assert( is_int( $reversal_id ) && $reversal_id > 0, 'A posted journal entry can be reversed with a new balanced entry' );
@@ -281,6 +390,30 @@ gshoping_integration_assert(
 	false !== strpos( $accounting_page_html, 'Chart of accounts' ) && false !== strpos( $accounting_page_html, 'Post a manual journal entry' ) && false !== strpos( $accounting_page_html, 'Trial balance' ),
 	'Accounting admin page renders the chart, journal form and trial balance'
 );
+
+$previous_entry_get = isset( $_GET['entry_id'] ) ? $_GET['entry_id'] : null;
+$_GET['entry_id'] = (string) $journal_id;
+ob_start();
+Gshoping_Accounting::render_page();
+$reversed_entry_html = ob_get_clean();
+if ( null === $previous_entry_get ) {
+	unset( $_GET['entry_id'] );
+} else {
+	$_GET['entry_id'] = $previous_entry_get;
+}
+gshoping_integration_assert( false !== strpos( $reversed_entry_html, 'This entry has been reversed by journal entry' ), 'Original journal detail shows its linked reversal entry' );
+
+$previous_account_get = isset( $_GET['account_id'] ) ? $_GET['account_id'] : null;
+$_GET['account_id'] = (string) $custom_account_id;
+ob_start();
+Gshoping_Accounting::render_page();
+$custom_account_html = ob_get_clean();
+if ( null === $previous_account_get ) {
+	unset( $_GET['account_id'] );
+} else {
+	$_GET['account_id'] = $previous_account_get;
+}
+gshoping_integration_assert( false !== strpos( $custom_account_html, 'Edit custom account' ) && false !== strpos( $custom_account_html, 'locked to preserve historical meaning' ), 'Custom account editing page protects posted account history' );
 
 $shipment_order = wc_create_order( array( 'status' => 'processing' ) );
 gshoping_integration_assert( $shipment_order instanceof WC_Order, 'A WooCommerce order can be created for fulfilment tests' );
