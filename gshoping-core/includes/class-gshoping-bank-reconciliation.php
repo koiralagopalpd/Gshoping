@@ -483,7 +483,12 @@ final class Gshoping_Bank_Reconciliation {
 						<td><?php echo esc_html( $row->account_code . ' — ' . $row->account_name ); ?></td>
 						<td><?php echo esc_html( $row->start_date . ' to ' . $row->end_date ); ?></td>
 						<td><?php echo esc_html( ucfirst( $row->status ) ); ?></td>
-						<td><a class="button button-small" href="<?php echo esc_url( add_query_arg( array( 'page' => 'gshoping-bank-reconciliation', 'reconciliation_id' => $row->id ), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html__( 'Open', 'gshoping' ); ?></a></td>
+						<td>
+							<a class="button button-small" href="<?php echo esc_url( add_query_arg( array(
+								'page' => 'gshoping-bank-reconciliation',
+								'reconciliation_id' => $row->id,
+							), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html__( 'Open', 'gshoping' ); ?></a>
+						</td>
 					</tr>
 				<?php endforeach; ?>
 			<?php endif; ?>
