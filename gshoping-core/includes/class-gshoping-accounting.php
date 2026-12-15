@@ -746,6 +746,46 @@ final class Gshoping_Accounting {
 			'credit'     => $gross['amount'],
 			'memo'       => 'POS return credit ' . $credit_code,
 		);
+		$return_items_table = $wpdb->prefix . 'gshoping_pos_return_items';
+		$return_cost = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT COALESCE(SUM(cost_amount), 0.00) FROM %i WHERE return_id = %d AND cost_status = %s',
+				$return_items_table,
+				absint( $return_id ),
+				'known'
+			)
+		);
+		$cost_amount = self::parse_amount( $return_cost ? $return_cost : '0.00' );
+		if ( is_wp_error( $cost_amount ) ) {
+			return new WP_Error( 'gshoping_pos_return_cost_invalid', __( 'POS return inventory cost is invalid.', 'gshoping' ) );
+		}
+		if ( 0 < $cost_amount['cents'] ) {
+			$cost_account_ids = array();
+			foreach ( array( '1200', '5000' ) as $cost_code ) {
+				$cost_account_ids[ $cost_code ] = $wpdb->get_var(
+					$wpdb->prepare(
+						'SELECT id FROM %i WHERE account_code = %s AND is_active = 1',
+						$account_table,
+						$cost_code
+					)
+				);
+				if ( ! $cost_account_ids[ $cost_code ] ) {
+					return new WP_Error( 'gshoping_pos_return_cost_account_missing', __( 'The inventory or cost-of-goods-sold account is missing or inactive.', 'gshoping' ) );
+				}
+			}
+			$lines[] = array(
+				'account_id' => (int) $cost_account_ids['1200'],
+				'debit'      => $cost_amount['amount'],
+				'credit'     => '0.00',
+				'memo'       => 'POS return inventory restoration',
+			);
+			$lines[] = array(
+				'account_id' => (int) $cost_account_ids['5000'],
+				'debit'      => '0.00',
+				'credit'     => $cost_amount['amount'],
+				'memo'       => 'POS return COGS reversal',
+			);
+		}
 		$entry_date = substr( $return->created_at, 0, 10 );
 		$journal_id = self::create_entry(
 			array(
