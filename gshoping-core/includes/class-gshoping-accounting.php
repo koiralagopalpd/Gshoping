@@ -159,7 +159,11 @@ final class Gshoping_Accounting {
 		if ( $has_entries && ( $code !== $account->account_code || $type !== $account->account_type || $normal_balance !== $account->normal_balance ) ) {
 			return new WP_Error( 'gshoping_account_history_locked', __( 'Account code, type and normal balance cannot change after journal activity exists.', 'gshoping' ) );
 		}
-		$is_active = isset( $input['is_active'] ) ? ( '0' !== (string) $input['is_active'] ? 1 : 0 ) : (int) $account->is_active;
+		$active_value = isset( $input['is_active'] ) ? self::text_value( $input['is_active'] ) : (string) (int) $account->is_active;
+		if ( ! in_array( $active_value, array( '0', '1' ), true ) ) {
+			return new WP_Error( 'gshoping_account_status_invalid', __( 'Choose a valid account status.', 'gshoping' ) );
+		}
+		$is_active = (int) $active_value;
 		if ( $has_entries && ! $is_active ) {
 			return new WP_Error( 'gshoping_account_has_activity', __( 'An account with journal activity cannot be deactivated.', 'gshoping' ) );
 		}
