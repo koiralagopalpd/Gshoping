@@ -106,6 +106,7 @@ final class Gshoping_POS_Returns {
 		$total = 0.0;
 		$total_net = 0.0;
 		$total_tax = 0.0;
+		$total_cost = 0.0;
 		foreach ( $normalized as &$line ) {
 			$sold_item = $order->get_item( $line['order_item_id'] );
 			$returned = (float) $wpdb->get_var(
@@ -170,6 +171,37 @@ final class Gshoping_POS_Returns {
 			$line['net_amount'] = wc_format_decimal( $line_net, 2 );
 			$line['tax_amount'] = wc_format_decimal( $line_tax, 2 );
 			$line['line_amount'] = wc_format_decimal( $line_net + $line_tax, 2 );
+			$sale_movement = $wpdb->get_row(
+				$wpdb->prepare(
+					'SELECT quantity, unit_cost, total_cost, cost_status FROM %i
+					WHERE reference_type = %s AND reference_id = %d AND product_id = %d AND variation_id = %d AND movement_type = %s
+					ORDER BY id ASC LIMIT 1',
+					$movement_table,
+					'pos_sale',
+					$order->get_id(),
+					$line['product_id'],
+					$line['variation_id'],
+					'sale'
+				)
+			);
+			$line['unit_cost'] = $sale_movement && 'known' === $sale_movement->cost_status ? wc_format_decimal( $sale_movement->unit_cost, 6 ) : '0.000000';
+			$line['cost_status'] = $sale_movement && 'known' === $sale_movement->cost_status ? 'known' : 'unknown';
+			$line['cost_amount'] = '0.00';
+			if ( 'known' === $line['cost_status'] && (float) $sale_movement->quantity > 0 ) {
+				$previous_cost = (float) $wpdb->get_var(
+					$wpdb->prepare(
+						'SELECT COALESCE(SUM(cost_amount), 0.00) FROM %i WHERE order_item_id = %d',
+					$items_table,
+					$line['order_item_id']
+					)
+				);
+				$remaining_cost_quantity = (float) $sale_movement->quantity - $returned;
+				$line_cost = abs( (float) $line['quantity'] - $remaining_cost_quantity ) <= 0.0000005
+					? round( (float) $sale_movement->total_cost - $previous_cost, 2 )
+					: round( (float) $sale_movement->total_cost * ( (float) $line['quantity'] / (float) $sale_movement->quantity ), 2 );
+				$line['cost_amount'] = wc_format_decimal( max( 0, $line_cost ), 2 );
+				$total_cost += (float) $line['cost_amount'];
+			}
 			$total_net += (float) $line['net_amount'];
 			$total_tax += (float) $line['tax_amount'];
 			$total += (float) $line['line_amount'];
