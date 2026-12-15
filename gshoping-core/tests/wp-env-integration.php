@@ -352,7 +352,7 @@ $invalid_account_entry = Gshoping_Accounting::post_entry(
 );
 gshoping_integration_assert( is_wp_error( $invalid_account_entry ) && 'gshoping_journal_account_invalid' === $invalid_account_entry->get_error_code(), 'Journal entries reject unknown or inactive accounts' );
 
-$previous_entry_get = isset( $_GET['entry_id'] ) ? wp_unslash( $_GET['entry_id'] ) : null;
+$previous_entry_get = isset( $_GET['entry_id'] ) ? sanitize_text_field( wp_unslash( $_GET['entry_id'] ) ) : null;
 $_GET['entry_id'] = (string) $journal_id;
 ob_start();
 Gshoping_Accounting::render_page();
@@ -391,7 +391,7 @@ gshoping_integration_assert(
 	'Accounting admin page renders the chart, journal form and trial balance'
 );
 
-$previous_entry_get = isset( $_GET['entry_id'] ) ? $_GET['entry_id'] : null;
+$previous_entry_get = isset( $_GET['entry_id'] ) ? sanitize_text_field( wp_unslash( $_GET['entry_id'] ) ) : null;
 $_GET['entry_id'] = (string) $journal_id;
 ob_start();
 Gshoping_Accounting::render_page();
@@ -403,7 +403,7 @@ if ( null === $previous_entry_get ) {
 }
 gshoping_integration_assert( false !== strpos( $reversed_entry_html, 'This entry has been reversed by journal entry' ), 'Original journal detail shows its linked reversal entry' );
 
-$previous_account_get = isset( $_GET['account_id'] ) ? wp_unslash( $_GET['account_id'] ) : null;
+$previous_account_get = isset( $_GET['account_id'] ) ? sanitize_text_field( wp_unslash( $_GET['account_id'] ) ) : null;
 $_GET['account_id'] = (string) $custom_account_id;
 ob_start();
 Gshoping_Accounting::render_page();
