@@ -24,6 +24,8 @@ function gshoping_integration_assert( $condition, $message ) {
 
 gshoping_integration_assert( class_exists( 'WooCommerce' ), 'WooCommerce is active' );
 gshoping_integration_assert( class_exists( 'Gshoping_Installer' ), 'Gshoping plugin is loaded' );
+gshoping_integration_assert( class_exists( 'Gshoping_Shipping' ), 'Order fulfilment service is loaded' );
+gshoping_integration_assert( has_action( 'woocommerce_order_details_after_order_table', array( 'Gshoping_Shipping', 'render_customer_tracking' ) ), 'Customer shipment tracking is hooked into authorized WooCommerce order details' );
 
 gshoping_integration_assert( class_exists( 'Gshoping_Readiness' ), 'Store readiness diagnostics class is loaded' );
 $readiness_checks = Gshoping_Readiness::get_checks();
@@ -100,7 +102,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '11' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 11' );
+gshoping_integration_assert( '12' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 11' );
 
 // Simulate a v9 site and verify the v10 POS tables are added without resetting existing data.
 $pos_sessions_table = $wpdb->prefix . 'gshoping_pos_register_sessions';
@@ -113,7 +115,7 @@ $restored_pos_sessions = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', 
 $restored_pos_parked   = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_parked_table ) ) );
 gshoping_integration_assert( $pos_sessions_table === $restored_pos_sessions, 'Schema-v9 upgrade creates the POS register sessions table' );
 gshoping_integration_assert( $pos_parked_table === $restored_pos_parked, 'Schema-v9 upgrade creates the POS parked sales table' );
-gshoping_integration_assert( '11' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 11' );
+gshoping_integration_assert( '12' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 12' );
 
 
 // Simulate a v10 site and verify POS return and credit-note tables are added safely.
@@ -127,15 +129,66 @@ $restored_pos_returns = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $
 $restored_pos_return_items = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_return_items_table ) ) );
 gshoping_integration_assert( $pos_returns_table === $restored_pos_returns, 'Schema-v10 upgrade creates POS return records' );
 gshoping_integration_assert( $pos_return_items_table === $restored_pos_return_items, 'Schema-v10 upgrade creates POS return line records' );
-gshoping_integration_assert( '11' === (string) get_option( 'gshoping_db_version' ), 'Schema-v10 upgrade completes at version 11' );
+gshoping_integration_assert( '12' === (string) get_option( 'gshoping_db_version' ), 'Schema-v10 upgrade completes at version 12' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
 gshoping_integration_assert( ! $cashier->has_cap( 'gshoping_manage_accounting' ), 'Cashier cannot manage accounting' );
+gshoping_integration_assert( ! $cashier->has_cap( 'gshoping_manage_orders' ), 'Cashier cannot manage order fulfilment' );
+$manager_role = get_role( 'gshoping_manager' );
+gshoping_integration_assert( $manager_role && $manager_role->has_cap( 'gshoping_manage_orders' ), 'Shop manager can manage order fulfilment' );
+
+// Existing schema-v11 stores receive the new fulfilment capability without destructive changes.
+update_option( 'gshoping_db_version', '11' );
+gshoping_maybe_upgrade();
+gshoping_integration_assert( '12' === (string) get_option( 'gshoping_db_version' ), 'Schema-v11 upgrade advances safely to version 12' );
+$manager_role = get_role( 'gshoping_manager' );
+gshoping_integration_assert( $manager_role && $manager_role->has_cap( 'gshoping_manage_orders' ), 'Schema-v11 upgrade grants order fulfilment permission to managers' );
 gshoping_integration_assert( taxonomy_exists( 'product_brand' ), 'Product brand taxonomy is registered' );
 
 $user_id = get_current_user_id();
 gshoping_integration_assert( user_can( $user_id, 'manage_woocommerce' ), 'Integration runner has WooCommerce manager capability' );
+
+$shipment_order = wc_create_order( array( 'status' => 'processing' ) );
+gshoping_integration_assert( $shipment_order instanceof WC_Order, 'A WooCommerce order can be created for fulfilment tests' );
+$invalid_dispatch = Gshoping_Shipping::save_shipment(
+	$shipment_order->get_id(),
+	array( 'status' => 'dispatched' )
+);
+gshoping_integration_assert( is_wp_error( $invalid_dispatch ) && 'gshoping_shipment_tracking_required' === $invalid_dispatch->get_error_code(), 'Dispatch cannot be recorded without a tracking number' );
+$packed_shipment = Gshoping_Shipping::save_shipment(
+	$shipment_order->get_id(),
+	array(
+		'status'          => 'packed',
+		'carrier'         => 'Nepal Delivery',
+		'tracking_number' => 'GSHOP-TRACK-001',
+		'tracking_url'    => 'https://tracking.example.test/GSHOP-TRACK-001',
+		'note'            => 'Your parcel has been packed.',
+	)
+);
+gshoping_integration_assert( is_array( $packed_shipment ) && 'packed' === $packed_shipment['status'], 'Packed shipment information saves through WooCommerce order CRUD' );
+$dispatched_shipment = Gshoping_Shipping::save_shipment(
+	$shipment_order->get_id(),
+	array(
+		'status'          => 'dispatched',
+		'carrier'         => 'Nepal Delivery',
+		'tracking_number' => 'GSHOP-TRACK-001',
+		'tracking_url'    => 'https://tracking.example.test/GSHOP-TRACK-001',
+		'note'            => 'Your parcel has been dispatched.',
+	)
+);
+gshoping_integration_assert( is_array( $dispatched_shipment ) && 'dispatched' === $dispatched_shipment['status'], 'Dispatch status and tracking details save successfully' );
+$shipment_order = wc_get_order( $shipment_order->get_id() );
+$shipment_history = $shipment_order->get_meta( '_gshoping_shipment_history', true );
+gshoping_integration_assert( is_array( $shipment_history ) && 2 === count( $shipment_history ), 'Shipment status changes append an order history event' );
+ob_start();
+Gshoping_Shipping::render_customer_tracking( $shipment_order );
+$customer_shipment_html = ob_get_clean();
+gshoping_integration_assert(
+	false !== strpos( $customer_shipment_html, 'Delivery updates' ) && false !== strpos( $customer_shipment_html, 'GSHOP-TRACK-001' ) && false !== strpos( $customer_shipment_html, 'https://tracking.example.test/GSHOP-TRACK-001' ),
+	'Customer order details display shipment status, tracking number and tracking link'
+);
+
 
 $product = new WC_Product_Simple();
 $product->set_name( 'Gshoping Integration Sample' );
@@ -1361,6 +1414,6 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '11' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v11 after additive install' );
+gshoping_integration_assert( '12' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v11 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
