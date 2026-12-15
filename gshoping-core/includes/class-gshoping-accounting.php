@@ -1264,7 +1264,7 @@ final class Gshoping_Accounting {
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Accounting', 'gshoping' ); ?></h1>
 			<div class="notice notice-info inline">
-				<p><?php echo esc_html__( 'This is the first manual double-entry ledger foundation. POS, WooCommerce sales, purchases, supplier payments and tax are not automatically posted. Have your accountant verify the chart and tax treatment before using statutory reports.', 'gshoping' ); ?></p>
+				<p><?php echo esc_html__( 'POS tender and sales revenue, plus POS cash and store-credit returns, are posted automatically. Cost of goods sold and inventory valuation, online WooCommerce orders, purchase invoices, supplier payments and statutory tax treatment are not yet fully automated. These reports are incomplete management views; have an accountant verify the chart and tax treatment before relying on them.', 'gshoping' ); ?></p>
 			</div>
 			<?php if ( isset( $_GET['journal'] ) && 'posted' === sanitize_key( wp_unslash( $_GET['journal'] ) ) ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Balanced journal entry posted.', 'gshoping' ); ?></p></div>
