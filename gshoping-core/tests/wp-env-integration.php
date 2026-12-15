@@ -175,6 +175,18 @@ foreach ( array( 'net_amount', 'tax_amount', 'journal_entry_id', 'accounting_err
 	);
 	gshoping_integration_assert( $return_column_exists, 'Schema-v13 migration adds POS return accounting column ' . $return_column );
 }
+
+$pos_return_items_table = $wpdb->prefix . 'gshoping_pos_return_items';
+foreach ( array( 'net_amount', 'tax_amount' ) as $return_item_column ) {
+	$return_item_column_exists = $wpdb->get_var(
+		$wpdb->prepare(
+			'SHOW COLUMNS FROM %i LIKE %s',
+			$pos_return_items_table,
+			$return_item_column
+		)
+	);
+	gshoping_integration_assert( $return_item_column_exists, 'Schema-v13 migration adds POS return item column ' . $return_item_column );
+}
 update_option( 'gshoping_db_version', '13' );
 gshoping_maybe_upgrade();
 gshoping_integration_assert( '14' === (string) get_option( 'gshoping_db_version' ), 'Schema-v13 upgrade completes at version 14' );
