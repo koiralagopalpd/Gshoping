@@ -881,7 +881,6 @@ final class Gshoping_Accounting {
 	 * @param int    $order_id Parent WooCommerce order ID.
 	 * @param string $kind Return event kind: refund or cancellation.
 	 * @param int    $event_id Refund ID or order ID.
-	 * @param array  $movement_ids Immutable return movement IDs.
 	 * @return int|WP_Error Journal ID, zero when no known cost is available, or error.
 	 */
 	public static function post_woocommerce_return_cogs( $order_id, $kind, $event_id ) {

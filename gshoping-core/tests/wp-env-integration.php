@@ -983,7 +983,7 @@ gshoping_integration_assert( in_array( '5000', $order_cogs_codes, true ) && in_a
 Gshoping_WooCommerce::order_status_changed( $online_order->get_id(), 'processing', 'completed', $online_order );
 gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $order_product_id ), 'Processing-to-completed transition does not deduct online order stock twice' );
 $online_order = wc_get_order( $online_order->get_id() );
-gshoping_integration_assert( $order_cogs_id === absint( $online_order->get_meta( '_gshoping_accounting_cogs_journal_id', true ) ), 'Processing-to-completed transition does not duplicate the online COGS journal' );
+gshoping_integration_assert( absint( $online_order->get_meta( '_gshoping_accounting_cogs_journal_id', true ) ) === $order_cogs_id, 'Processing-to-completed transition does not duplicate the online COGS journal' );
 // Refunds restore only quantities sold and are idempotent per refund.
 wp_set_current_user( 1 );
 $return_product = new WC_Product_Simple();
