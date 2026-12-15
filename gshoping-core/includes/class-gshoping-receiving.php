@@ -132,7 +132,7 @@ final class Gshoping_Receiving {
 		foreach ( $normalized as $item_id => $quantity ) {
 			$po_item = $wpdb->get_row(
 				$wpdb->prepare(
-					'SELECT id, product_id, variation_id, quantity, received_quantity
+					'SELECT id, product_id, variation_id, quantity, received_quantity, unit_cost
 					FROM %i WHERE id = %d AND purchase_order_id = %d FOR UPDATE',
 					$item_table,
 					$item_id,
@@ -164,7 +164,7 @@ final class Gshoping_Receiving {
 
 			$balance_created = $wpdb->query(
 				$wpdb->prepare(
-					'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, updated_at) VALUES (%d, %d, %d, 0, %s)',
+					'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, inventory_value, cost_complete, updated_at) VALUES (%d, %d, %d, 0, 0.00, 1, %s)',
 					$balance_table,
 					(int) $branch_id,
 					(int) $po_item->product_id,
@@ -176,51 +176,68 @@ final class Gshoping_Receiving {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_receiving_balance_failed', __( 'Could not initialize the stock balance.', 'gshoping' ) );
 			}
-			$locked_balance = $wpdb->get_var(
+			$locked_balance = $wpdb->get_row(
 				$wpdb->prepare(
-					'SELECT quantity FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE',
+					'SELECT quantity, inventory_value, cost_complete FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE',
 					$balance_table,
 					(int) $branch_id,
 					(int) $po_item->product_id,
 					(int) $po_item->variation_id
 				)
 			);
-			if ( null === $locked_balance ) {
+			if ( ! $locked_balance ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_receiving_balance_lock_failed', __( 'Could not lock the stock balance.', 'gshoping' ) );
 			}
-
-			$balance_updated = $wpdb->query(
-				$wpdb->prepare(
-					'UPDATE %i SET quantity = quantity + %s, updated_at = %s WHERE branch_id = %d AND product_id = %d AND variation_id = %d',
-					$balance_table,
-					$quantity,
-					$now,
-					(int) $branch_id,
-					(int) $po_item->product_id,
-					(int) $po_item->variation_id
-				)
+			$current_quantity = (float) $locked_balance->quantity;
+			$current_value = (float) $locked_balance->inventory_value;
+			$cost_complete = (int) $locked_balance->cost_complete;
+			if ( $current_quantity <= 0.0000005 ) {
+				$current_value = 0.0;
+				$cost_complete = 1;
+			}
+			$unit_cost = (float) $po_item->unit_cost;
+			$total_cost = round( $unit_cost * (float) $quantity, 2 );
+			$new_inventory_value = round( $current_value + $total_cost, 2 );
+			$balance_updated = $wpdb->update(
+				$balance_table,
+				array(
+					'quantity'        => wc_format_decimal( $current_quantity + (float) $quantity, 6 ),
+					'inventory_value' => wc_format_decimal( $new_inventory_value, 2 ),
+					'cost_complete'   => $cost_complete,
+					'updated_at'      => $now,
+				),
+				array(
+					'branch_id'    => (int) $branch_id,
+					'product_id'   => (int) $po_item->product_id,
+					'variation_id' => (int) $po_item->variation_id,
+				),
+				array( '%s', '%s', '%d', '%s' ),
+				array( '%d', '%d', '%d' )
 			);
 			if ( false === $balance_updated ) {
 				$wpdb->query( 'ROLLBACK' );
-				return new WP_Error( 'gshoping_receiving_balance_update_failed', __( 'Could not update stock for the received item.', 'gshoping' ) );
+				return new WP_Error( 'gshoping_receiving_balance_update_failed', __( 'Could not update stock quantity and inventory value.', 'gshoping' ) );
 			}
 
 			$movement_inserted = $wpdb->insert(
 				$movement_table,
 				array(
-					'branch_id' => (int) $branch_id,
-					'product_id' => (int) $po_item->product_id,
-					'variation_id' => (int) $po_item->variation_id,
+					'branch_id'     => (int) $branch_id,
+					'product_id'    => (int) $po_item->product_id,
+					'variation_id'  => (int) $po_item->variation_id,
 					'movement_type' => 'purchase',
-					'quantity' => $quantity,
+					'quantity'      => $quantity,
+					'unit_cost'     => wc_format_decimal( $unit_cost, 6 ),
+					'total_cost'    => wc_format_decimal( $total_cost, 2 ),
+					'cost_status'   => 'known',
 					'reference_type' => 'purchase_receipt',
-					'reference_id' => $receipt_id,
-					'note' => '',
-					'created_by' => get_current_user_id(),
-					'created_at' => $now,
+					'reference_id'  => $receipt_id,
+					'note'          => '',
+					'created_by'    => get_current_user_id(),
+					'created_at'    => $now,
 				),
-				array( '%d', '%d', '%d', '%s', '%f', '%s', '%d', '%s', '%d', '%s' )
+				array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s' )
 			);
 			if ( false === $movement_inserted ) {
 				$wpdb->query( 'ROLLBACK' );
@@ -235,9 +252,11 @@ final class Gshoping_Receiving {
 					'product_id' => (int) $po_item->product_id,
 					'variation_id' => (int) $po_item->variation_id,
 					'quantity' => $quantity,
+					'unit_cost' => wc_format_decimal( $unit_cost, 6 ),
+					'total_cost' => wc_format_decimal( $total_cost, 2 ),
 					'created_at' => $now,
 				),
-				array( '%d', '%d', '%d', '%d', '%f', '%s' )
+				array( '%d', '%d', '%d', '%d', '%s', '%s', '%s', '%s' )
 			);
 			if ( false === $receipt_line_inserted ) {
 				$wpdb->query( 'ROLLBACK' );
