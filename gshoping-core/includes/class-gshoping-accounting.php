@@ -195,7 +195,15 @@ final class Gshoping_Accounting {
 		if ( false === $updated ) {
 			return new WP_Error( 'gshoping_account_update_failed', __( 'The account could not be updated.', 'gshoping' ) );
 		}
-		Gshoping_Audit::record( 'account_updated', 'account', absint( $account_id ), array( 'account_code' => $code, 'is_active' => $is_active ) );
+		Gshoping_Audit::record(
+			'account_updated',
+			'account',
+			absint( $account_id ),
+			array(
+				'account_code' => $code,
+				'is_active'    => $is_active,
+			)
+		);
 		return true;
 	}
 
