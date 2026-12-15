@@ -26,6 +26,7 @@ gshoping_integration_assert( class_exists( 'WooCommerce' ), 'WooCommerce is acti
 gshoping_integration_assert( class_exists( 'Gshoping_Installer' ), 'Gshoping plugin is loaded' );
 gshoping_integration_assert( class_exists( 'Gshoping_Shipping' ), 'Order fulfilment service is loaded' );
 gshoping_integration_assert( class_exists( 'Gshoping_Accounting' ), 'Double-entry accounting service is loaded' );
+gshoping_integration_assert( has_action( 'admin_post_gshoping_record_simple_transaction', array( 'Gshoping_Accounting', 'handle_simple_transaction' ) ), 'Accountant income and expense form handler is registered' );
 gshoping_integration_assert( has_action( 'woocommerce_order_details_after_order_table', array( 'Gshoping_Shipping', 'render_customer_tracking' ) ), 'Customer shipment tracking is hooked into authorized WooCommerce order details' );
 
 gshoping_integration_assert( class_exists( 'Gshoping_Readiness' ), 'Store readiness diagnostics class is loaded' );
@@ -296,6 +297,77 @@ $custom_account_update = Gshoping_Accounting::update_account(
 );
 gshoping_integration_assert( true === $custom_account_update && 'Marketing and Advertising' === Gshoping_Accounting::get_account( $custom_account_id )->name, 'Custom account details can be updated before journal activity' );
 
+$other_income_account_id = Gshoping_Accounting::create_account(
+	array(
+		'account_code'   => '4900',
+		'name'           => 'Other Operating Income',
+		'account_type'   => 'income',
+		'normal_balance' => 'credit',
+	)
+);
+gshoping_integration_assert( is_int( $other_income_account_id ) && $other_income_account_id > 0, 'Other operating income category can be created' );
+
+$quick_expense_id = Gshoping_Accounting::post_expense_or_income(
+	array(
+		'type'                => 'expense',
+		'entry_date'          => '2026-12-15',
+		'description'         => 'Shop electricity bill',
+		'amount'              => '1250.50',
+		'category_account_id' => $custom_account_id,
+		'payment_account_id'  => $cash_account_id,
+		'memo'                => 'December utility payment',
+		'idempotency_key'     => 'integration-quick-expense-001',
+	)
+);
+$quick_expense_entry = is_int( $quick_expense_id ) ? Gshoping_Accounting::get_entry( $quick_expense_id ) : null;
+gshoping_integration_assert( $quick_expense_entry && 'expense' === $quick_expense_entry->source_type && '1250.50' === $quick_expense_entry->total_debit, 'Cash expense creates a balanced expense and cash journal entry' );
+gshoping_integration_assert(
+	2 === count( $quick_expense_entry->lines ) && (int) $quick_expense_entry->lines[0]->account_id === $custom_account_id && '1250.50' === $quick_expense_entry->lines[0]->debit && (int) $quick_expense_entry->lines[1]->account_id === $cash_account_id && '1250.50' === $quick_expense_entry->lines[1]->credit,
+	'Expense journal debits the expense category and credits the selected cash account'
+);
+$quick_expense_replay = Gshoping_Accounting::post_expense_or_income(
+	array(
+		'type'                => 'expense',
+		'entry_date'          => '2026-12-15',
+		'description'         => 'Shop electricity bill',
+		'amount'              => '1250.50',
+		'category_account_id' => $custom_account_id,
+		'payment_account_id'  => $cash_account_id,
+		'idempotency_key'     => 'integration-quick-expense-001',
+	)
+);
+gshoping_integration_assert( $quick_expense_id === $quick_expense_replay, 'Repeating an expense request key does not duplicate its journal' );
+
+$quick_income_id = Gshoping_Accounting::post_expense_or_income(
+	array(
+		'type'                => 'income',
+		'entry_date'          => '2026-12-15',
+		'description'         => 'Scrap material sale',
+		'amount'              => '300.00',
+		'category_account_id' => $other_income_account_id,
+		'payment_account_id'  => $cash_account_id,
+		'idempotency_key'     => 'integration-quick-income-001',
+	)
+);
+$quick_income_entry = is_int( $quick_income_id ) ? Gshoping_Accounting::get_entry( $quick_income_id ) : null;
+gshoping_integration_assert( $quick_income_entry && 'income' === $quick_income_entry->source_type && '300.00' === $quick_income_entry->total_debit, 'Other income creates a balanced cash and income journal entry' );
+gshoping_integration_assert(
+	2 === count( $quick_income_entry->lines ) && (int) $quick_income_entry->lines[0]->account_id === $other_income_account_id && '300.00' === $quick_income_entry->lines[0]->credit && (int) $quick_income_entry->lines[1]->account_id === $cash_account_id && '300.00' === $quick_income_entry->lines[1]->debit,
+	'Income journal debits the selected cash account and credits the income category'
+);
+$invalid_quick_expense = Gshoping_Accounting::post_expense_or_income(
+	array(
+		'type'                => 'expense',
+		'entry_date'          => '2026-12-15',
+		'description'         => 'Invalid category test',
+		'amount'              => '10.00',
+		'category_account_id' => $sales_account_id,
+		'payment_account_id'  => $cash_account_id,
+		'idempotency_key'     => 'integration-quick-expense-invalid-001',
+	)
+);
+gshoping_integration_assert( is_wp_error( $invalid_quick_expense ) && 'gshoping_transaction_category_invalid' === $invalid_quick_expense->get_error_code(), 'Expense transaction rejects income-category accounts' );
+
 $temporary_account_id = Gshoping_Accounting::create_account(
 	array(
 		'account_code'   => '7990',
@@ -476,7 +548,7 @@ ob_start();
 Gshoping_Accounting::render_page();
 $accounting_page_html = ob_get_clean();
 gshoping_integration_assert(
-	false !== strpos( $accounting_page_html, 'Chart of accounts' ) && false !== strpos( $accounting_page_html, 'Post a manual journal entry' ) && false !== strpos( $accounting_page_html, 'Trial balance' ),
+	false !== strpos( $accounting_page_html, 'Chart of accounts' ) && false !== strpos( $accounting_page_html, 'Record income or expense' ) && false !== strpos( $accounting_page_html, 'Post a manual journal entry' ) && false !== strpos( $accounting_page_html, 'Trial balance' ),
 	'Accounting admin page renders the chart, journal form and trial balance'
 );
 
