@@ -463,6 +463,11 @@ gshoping_integration_assert(
 	is_array( $income_statement ) && '0.00' === $income_statement['income_total'] && '25.00' === $income_statement['expense_total'] && '-25.00' === $income_statement['net_income'],
 	'Income statement reports net income from posted income and expense accounts'
 );
+$cash_flow_summary = Gshoping_Accounting::get_cash_flow_summary( '2026-12-15', '2026-12-16' );
+gshoping_integration_assert(
+	is_array( $cash_flow_summary ) && '0.00' === $cash_flow_summary['inflows'] && '25.00' === $cash_flow_summary['outflows'] && '-25.00' === $cash_flow_summary['net_change'] && '-25.00' === $cash_flow_summary['closing_balance'],
+	'Cash-flow summary totals posted cash inflows, outflows and closing balance correctly'
+);
 $balance_sheet = Gshoping_Accounting::get_balance_sheet( '2026-12-16' );
 gshoping_integration_assert(
 	is_array( $balance_sheet ) && '-25.00' === $balance_sheet['asset_total'] && '-25.00' === $balance_sheet['unclosed_earnings'] && true === $balance_sheet['is_balanced'],
@@ -481,7 +486,7 @@ ob_start();
 Gshoping_Accounting::render_page();
 $accounting_page_html = ob_get_clean();
 gshoping_integration_assert(
-	false !== strpos( $accounting_page_html, 'Chart of accounts' ) && false !== strpos( $accounting_page_html, 'Record income or expense' ) && false !== strpos( $accounting_page_html, 'Post a manual journal entry' ) && false !== strpos( $accounting_page_html, 'Trial balance' ),
+	false !== strpos( $accounting_page_html, 'Chart of accounts' ) && false !== strpos( $accounting_page_html, 'Record income or expense' ) && false !== strpos( $accounting_page_html, 'Post a manual journal entry' ) && false !== strpos( $accounting_page_html, 'Trial balance' ) && false !== strpos( $accounting_page_html, 'Cash-flow summary' ),
 	'Accounting admin page renders the chart, journal form and trial balance'
 );
 
