@@ -199,6 +199,10 @@ gshoping_integration_assert(
 	false !== strpos( $customer_shipment_html, 'Delivery updates' ) && false !== strpos( $customer_shipment_html, 'GSHOP-TRACK-001' ) && false !== strpos( $customer_shipment_html, 'https://tracking.example.test/GSHOP-TRACK-001' ),
 	'Customer order details display shipment status, tracking number and tracking link'
 );
+gshoping_integration_assert(
+	false !== strpos( $customer_shipment_html, 'Delivery history' ) && false !== strpos( $customer_shipment_html, 'Your parcel has been packed.' ) && false !== strpos( $customer_shipment_html, 'Your parcel has been dispatched.' ),
+	'Customer order details display the chronological shipment progress history'
+);
 
 
 $product = new WC_Product_Simple();
