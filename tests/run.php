@@ -111,7 +111,7 @@ check(count($GLOBALS['deltas']) === 23,'twenty-three schema tables passed to dbD
 $branch_inserts = array_filter( $GLOBALS['wpdb']->inserts, function( $insert ) { return 'wp_gshoping_branches' === $insert[0]; } );
 $account_inserts = array_filter( $GLOBALS['wpdb']->inserts, function( $insert ) { return 'wp_gshoping_accounts' === $insert[0]; } );
 check(count($branch_inserts) === 1,'initial store inserted');
-check(count($account_inserts) === 19,'default chart of accounts seeded');
+check(count($account_inserts) === 20,'default chart of accounts seeded');
 $initial_branch = reset( $branch_inserts );
 check($initial_branch[1]['code'] === 'MAIN','initial store code is MAIN');
 check(get_option('gshoping_db_version') === GSHOPING_DB_VERSION,'schema version saved');
