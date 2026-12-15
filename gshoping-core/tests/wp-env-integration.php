@@ -181,7 +181,7 @@ $invalid_journal_header = Gshoping_Accounting::post_entry(
 gshoping_integration_assert( is_wp_error( $invalid_journal_header ) && 'gshoping_journal_date_invalid' === $invalid_journal_header->get_error_code(), 'Journal header rejects array values instead of triggering a type error' );
 
 $accounting_accounts = Gshoping_Accounting::get_accounts();
-gshoping_integration_assert( count( $accounting_accounts ) >= 15, 'Default chart of accounts is seeded on schema installation' );
+gshoping_integration_assert( count( $accounting_accounts ) >= 19, 'Default chart of accounts is seeded on schema installation' );
 $cash_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '1000' ) );
 $sales_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '4000' ) );
 gshoping_integration_assert( $cash_account_id > 0 && $sales_account_id > 0, 'Default cash and sales accounts are available' );
