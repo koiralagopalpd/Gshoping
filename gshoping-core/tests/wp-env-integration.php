@@ -1575,6 +1575,20 @@ $pos_order = wc_get_order( (int) $pos_checkout['order_id'] );
 gshoping_integration_assert( $pos_order instanceof WC_Order && 'processing' === $pos_order->get_status(), 'POS checkout finalizes the order as processing' );
 gshoping_integration_assert( $pos_order && 'cash' === $pos_order->get_meta( '_gshoping_pos_payment_method', true ), 'POS checkout records the payment method' );
 gshoping_integration_assert( $pos_order && 'yes' === $pos_order->get_meta( '_gshoping_pos_stock_recorded', true ), 'POS order prevents duplicate stock-ledger deduction' );
+
+$pos_journal_id = absint( $pos_order ? $pos_order->get_meta( '_gshoping_accounting_journal_id', true ) : 0 );
+gshoping_integration_assert( $pos_journal_id > 0 && $pos_checkout['accounting_journal_id'] === $pos_journal_id && empty( $pos_checkout['accounting_warning'] ), 'Successful POS checkout automatically posts its accounting journal' );
+$pos_journal = Gshoping_Accounting::get_entry( $pos_journal_id );
+gshoping_integration_assert(
+	$pos_journal && 'pos_sale' === $pos_journal->source_type && (int) $pos_order->get_id() === (int) $pos_journal->source_id,
+	'POS accounting journal is linked to its source order'
+);
+gshoping_integration_assert(
+	$pos_journal && 'posted' === $pos_journal->status && $pos_journal->total_debit === $pos_journal->total_credit && 2 === count( $pos_journal->lines ),
+	'Cash POS journal balances cash against sales revenue'
+);
+$pos_journal_replay = Gshoping_Accounting::post_pos_sale( $pos_order->get_id() );
+gshoping_integration_assert( $pos_journal_id === $pos_journal_replay, 'Repeating POS accounting posting returns the same journal without duplicates' );
 gshoping_integration_assert( $pos_order && (int) $pos_session_id === (int) $pos_order->get_meta( '_gshoping_pos_register_session_id', true ), 'POS sale is linked to the active cashier register session' );
 gshoping_integration_assert( abs( ( $pos_stock_before_checkout - 0.50 ) - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ) < 0.00001, 'POS checkout deducts shared stock exactly once' );
 gshoping_integration_assert( abs( (float) $pos_checkout['change'] - ( 1000.00 - (float) $pos_checkout['total'] ) ) < 0.00001, 'POS cash checkout calculates change from the final total' );
