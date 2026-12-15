@@ -26,6 +26,9 @@ class TestDB {
 		if ( false !== strpos( $query, 'SHOW TABLES LIKE' ) ) {
 			return str_replace( chr( 92 ), '', $this->args[0] );
 		}
+		if ( false !== strpos( $query, 'SELECT id FROM %i WHERE account_code' ) ) {
+			return null;
+		}
 		if ( false !== strpos( $query, 'SELECT pm.meta_id' ) ) {
 			foreach ( $GLOBALS['products'] as $candidate ) {
 				if ( $candidate->get_id() !== (int) $this->args[2] && $candidate->get_meta( $this->args[0], true ) === $this->args[1] ) {
@@ -104,9 +107,13 @@ check(isset($GLOBALS['activation']),'activation hook registered');
 check(isset($GLOBALS['deactivation']),'deactivation hook registered');
 check(count($GLOBALS['hooks']['plugins_loaded']) >= 3,'initialization hooks registered');
 call_user_func($GLOBALS['activation']);
-check(count($GLOBALS['deltas']) === 20,'twenty schema tables passed to dbDelta');
-check(count($GLOBALS['wpdb']->inserts) === 1,'initial store inserted');
-check($GLOBALS['wpdb']->inserts[0][1]['code'] === 'MAIN','initial store code is MAIN');
+check(count($GLOBALS['deltas']) === 23,'twenty-three schema tables passed to dbDelta');
+$branch_inserts = array_filter( $GLOBALS['wpdb']->inserts, function( $insert ) { return 'wp_gshoping_branches' === $insert[0]; } );
+$account_inserts = array_filter( $GLOBALS['wpdb']->inserts, function( $insert ) { return 'wp_gshoping_accounts' === $insert[0]; } );
+check(count($branch_inserts) === 1,'initial store inserted');
+check(count($account_inserts) === 15,'default chart of accounts seeded');
+$initial_branch = reset( $branch_inserts );
+check($initial_branch[1]['code'] === 'MAIN','initial store code is MAIN');
 check(get_option('gshoping_db_version') === GSHOPING_DB_VERSION,'schema version saved');
 check(get_role('gshoping_cashier') instanceof TestRole,'cashier role created');
 check(!empty(get_role('gshoping_cashier')->caps['gshoping_use_pos']),'cashier has POS capability');
