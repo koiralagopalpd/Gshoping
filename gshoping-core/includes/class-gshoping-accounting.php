@@ -625,6 +625,10 @@ final class Gshoping_Accounting {
 		if ( ! $return ) {
 			return new WP_Error( 'gshoping_pos_return_missing', __( 'The POS return record was not found.', 'gshoping' ) );
 		}
+		$order = wc_get_order( absint( $return->order_id ) );
+		if ( ! $order instanceof WC_Order || 'gshoping_pos' !== $order->get_created_via() ) {
+			return new WP_Error( 'gshoping_pos_return_order_invalid', __( 'The return does not belong to a Gshoping POS order.', 'gshoping' ) );
+		}
 		if ( absint( $return->journal_entry_id ) ) {
 			return absint( $return->journal_entry_id );
 		}
