@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Provides an append-only, balanced manual journal.
  *
- * Sales, purchases, supplier payments and POS are not automatically posted yet.
+ * POS, supported WooCommerce orders, supplier invoices/payments and cash transactions post through validated journal services.
  */
 final class Gshoping_Accounting {
 	/**
