@@ -975,6 +975,7 @@ wp_set_current_user( 1 );
 $return_product = new WC_Product_Simple();
 $return_product->set_name( 'Gshoping Refund Return Sample' );
 $return_product->set_regular_price( '10' );
+$return_product->update_meta_data( '_gshoping_cost_price', '2.50' );
 $return_product->set_status( 'publish' );
 $return_product_id = $return_product->save();
 $return_opening = Gshoping_Inventory::record_movement(
@@ -999,6 +1000,17 @@ $return_order->save();
 wp_set_current_user( 0 );
 $return_order->update_status( 'processing' );
 gshoping_integration_assert( 5.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Refund test order deducts its original sold quantity' );
+$return_sale_cost = (float) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT total_cost FROM %i WHERE reference_type = %s AND reference_id = %d AND product_id = %d AND movement_type = %s',
+		$wpdb->prefix . 'gshoping_stock_movements',
+		'wc_order',
+		$return_order->get_id(),
+		$return_product_id,
+		'sale'
+	)
+);
+gshoping_integration_assert( 7.5 === $return_sale_cost, 'WooCommerce sale movement snapshots the original weighted-average cost' );
 $refund_sale_reference = $wpdb->get_var(
 	$wpdb->prepare(
 		'SELECT reference_type FROM %i WHERE reference_id = %d AND movement_type = %s AND product_id = %d ORDER BY id DESC LIMIT 1',
@@ -1036,6 +1048,15 @@ $return_notes = wc_get_order_notes(
 );
 $return_note_text = implode( ' | ', array_map( 'wp_strip_all_tags', wp_list_pluck( $return_notes, 'content' ) ) );
 gshoping_integration_assert( 6.0 === $partial_refund_balance, sprintf( 'Partial refund restores exactly one item to the ledger (actual balance: %s; notes: %s)', $partial_refund_balance, $return_note_text ) );
+$return_balance_value = (float) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT inventory_value FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = 0',
+		$wpdb->prefix . 'gshoping_stock_balances',
+		$main_branch_id,
+		$return_product_id
+	)
+);
+gshoping_integration_assert( 15.0 === $return_balance_value, 'Partial refund restores stock at its original cost to inventory value' );
 Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $return_refund->get_id() );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Replayed refund does not restore stock twice' );
 $cancel_order = wc_create_order();
@@ -1051,6 +1072,15 @@ $cancel_order->update_status( 'processing' );
 gshoping_integration_assert( 4.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Second order deducts two items before cancellation' );
 Gshoping_Order_Returns::handle_cancel( $cancel_order->get_id() );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Cancelled order restores its outstanding sold quantity' );
+$return_cancelled_value = (float) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT inventory_value FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = 0',
+		$wpdb->prefix . 'gshoping_stock_balances',
+		$main_branch_id,
+		$return_product_id
+	)
+);
+gshoping_integration_assert( 15.0 === $return_cancelled_value, 'Cancellation restores inventory value at the original sale cost' );
 Gshoping_Order_Returns::handle_cancel( $cancel_order->get_id() );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Repeated cancellation callback does not restore stock twice' );
 wp_set_current_user( 1 );

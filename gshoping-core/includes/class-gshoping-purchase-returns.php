@@ -150,52 +150,78 @@ final class Gshoping_Purchase_Returns {
 				return new WP_Error( 'gshoping_purchase_return_over_quantity', __( 'Return quantity cannot exceed the quantity actually received and not previously returned.', 'gshoping' ) );
 			}
 
-			$balance = $wpdb->get_var(
+			$balance = $wpdb->get_row(
 				$wpdb->prepare(
-					'SELECT quantity FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE',
+					'SELECT quantity, inventory_value, cost_complete FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE',
 					$balances,
 					(int) $receipt->branch_id,
 					(int) $line->product_id,
 					(int) $line->variation_id
 				)
 			);
-			if ( null === $balance || (float) $balance + 0.0000001 < (float) $quantity ) {
+			if ( ! $balance || (float) $balance->quantity + 0.0000001 < (float) $quantity ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_purchase_return_insufficient_stock', __( 'There is not enough current stock to return this quantity to the supplier.', 'gshoping' ) );
 			}
-			$updated = $wpdb->query(
-				$wpdb->prepare(
-					'UPDATE %i SET quantity = quantity - %s, updated_at = %s
-					WHERE branch_id = %d AND product_id = %d AND variation_id = %d AND quantity >= %s',
-					$balances,
-					$quantity,
-					$now,
-					(int) $receipt->branch_id,
-					(int) $line->product_id,
-					(int) $line->variation_id,
-					$quantity
-				)
+			$current_quantity = (float) $balance->quantity;
+			$current_value = (float) $balance->inventory_value;
+			$cost_complete = (int) $balance->cost_complete;
+			$unit_cost = $cost_complete && $current_quantity > 0 ? $current_value / $current_quantity : 0.0;
+			$total_cost = 0.0;
+			$cost_status = 'unknown';
+			if ( $cost_complete && $current_quantity > 0 ) {
+				$total_cost = abs( $current_quantity - (float) $quantity ) <= 0.0000005
+					? round( $current_value, 2 )
+					: round( $unit_cost * (float) $quantity, 2 );
+				$total_cost = min( $current_value, max( 0, $total_cost ) );
+				$cost_status = 'known';
+			}
+			$new_quantity = max( 0, $current_quantity - (float) $quantity );
+			$new_value = max( 0, round( $current_value - $total_cost, 2 ) );
+			if ( $new_quantity <= 0.0000005 ) {
+				$new_quantity = 0.0;
+				$new_value = 0.0;
+				$cost_complete = 1;
+			}
+			$updated = $wpdb->update(
+				$balances,
+				array(
+					'quantity'        => wc_format_decimal( $new_quantity, 6 ),
+					'inventory_value' => wc_format_decimal( $new_value, 2 ),
+					'cost_complete'   => $cost_complete,
+					'updated_at'      => $now,
+				),
+				array(
+					'branch_id'    => (int) $receipt->branch_id,
+					'product_id'   => (int) $line->product_id,
+					'variation_id' => (int) $line->variation_id,
+				),
+				array( '%s', '%s', '%d', '%s' ),
+				array( '%d', '%d', '%d' )
 			);
-			if ( false === $updated || 0 === $updated ) {
+			if ( false === $updated ) {
 				$wpdb->query( 'ROLLBACK' );
-				return new WP_Error( 'gshoping_purchase_return_insufficient_stock', __( 'Stock changed before the supplier return could be saved.', 'gshoping' ) );
+				return new WP_Error( 'gshoping_purchase_return_insufficient_stock', __( 'Could not update stock quantity and inventory value for the supplier return.', 'gshoping' ) );
 			}
 
 			$movement = $wpdb->insert(
 				$movements,
 				array(
-					'branch_id' => (int) $receipt->branch_id,
-					'product_id' => (int) $line->product_id,
-					'variation_id' => (int) $line->variation_id,
+					'branch_id'     => (int) $receipt->branch_id,
+					'product_id'    => (int) $line->product_id,
+					'variation_id'  => (int) $line->variation_id,
 					'movement_type' => 'purchase_return',
-					'quantity' => $quantity,
+					'quantity'      => $quantity,
+					'unit_cost'     => wc_format_decimal( $unit_cost, 6 ),
+					'total_cost'    => wc_format_decimal( $total_cost, 2 ),
+					'cost_status'   => $cost_status,
 					'reference_type' => 'purchase_return',
-					'reference_id' => $return_id,
-					'note' => sanitize_textarea_field( $notes ),
-					'created_by' => get_current_user_id(),
-					'created_at' => $now,
+					'reference_id'  => $return_id,
+					'note'          => sanitize_textarea_field( $notes ),
+					'created_by'    => get_current_user_id(),
+					'created_at'    => $now,
 				),
-				array( '%d', '%d', '%d', '%s', '%f', '%s', '%d', '%s', '%d', '%s' )
+				array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s' )
 			);
 			if ( false === $movement ) {
 				$wpdb->query( 'ROLLBACK' );

@@ -599,7 +599,7 @@ final class Gshoping_Accounting {
 				'known',
 				'known',
 				$stock_movements_table,
-				'pos_sale',
+				'pos_order',
 				$order->get_id(),
 				'sale'
 			)

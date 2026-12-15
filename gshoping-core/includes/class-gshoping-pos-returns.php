@@ -177,7 +177,7 @@ final class Gshoping_POS_Returns {
 					WHERE reference_type = %s AND reference_id = %d AND product_id = %d AND variation_id = %d AND movement_type = %s
 					ORDER BY id ASC LIMIT 1',
 					$movement_table,
-					'pos_sale',
+					'pos_order',
 					$order->get_id(),
 					$line['product_id'],
 					$line['variation_id'],
@@ -326,7 +326,7 @@ final class Gshoping_POS_Returns {
 					'total_cost' => $line['cost_amount'],
 					'cost_status' => $line['cost_status'],
 					'reference_type' => 'pos_return',
-					'reference_id' => $return_id,
+					'reference_id' => $order->get_id(),
 					'note' => 'POS return ' . $credit_note,
 					'created_by' => get_current_user_id(),
 					'created_at' => $now,

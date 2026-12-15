@@ -165,23 +165,61 @@ final class Gshoping_Order_Returns {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_duplicate_return', __( 'This refund or cancellation was already recorded.', 'gshoping' ) );
 		}
-		$sales = $wpdb->get_results( $wpdb->prepare( 'SELECT product_id, variation_id, SUM(quantity) AS quantity FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s GROUP BY product_id, variation_id', $movement_table, 'wc_order', $order_id, 'sale' ), ARRAY_A );
-		$returns = $wpdb->get_results( $wpdb->prepare( 'SELECT product_id, variation_id, SUM(quantity) AS quantity FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s GROUP BY product_id, variation_id', $movement_table, 'wc_return', $order_id, 'sale_return' ), ARRAY_A );
+		$sales = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT product_id, variation_id, SUM(quantity) AS quantity, SUM(total_cost) AS total_cost,
+					SUM(CASE WHEN cost_status = %s THEN 0 ELSE 1 END) AS unknown_cost_rows
+				FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s
+				GROUP BY product_id, variation_id',
+				'known',
+				$movement_table,
+				'wc_order',
+				$order_id,
+				'sale'
+			),
+			ARRAY_A
+		);
+		$returns = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT product_id, variation_id, SUM(quantity) AS quantity, SUM(total_cost) AS total_cost,
+					SUM(CASE WHEN cost_status = %s THEN 0 ELSE 1 END) AS unknown_cost_rows
+				FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s
+				GROUP BY product_id, variation_id',
+				'known',
+				$movement_table,
+				'wc_return',
+				$order_id,
+				'sale_return'
+			),
+			ARRAY_A
+		);
 		$sold = array();
 		$returned = array();
-		foreach ( $sales as $line ) {
-			$sold[ $line['product_id'] . ':' . $line['variation_id'] ] = (float) $line['quantity'];
+		foreach ( $sales as $sale_line ) {
+			$key = $sale_line['product_id'] . ':' . $sale_line['variation_id'];
+			$sold[ $key ] = array(
+				'quantity'    => (float) $sale_line['quantity'],
+				'total_cost'  => (float) $sale_line['total_cost'],
+				'cost_known'  => 0 === (int) $sale_line['unknown_cost_rows'],
+			);
 		}
-		foreach ( $returns as $line ) {
-			$returned[ $line['product_id'] . ':' . $line['variation_id'] ] = (float) $line['quantity'];
+		foreach ( $returns as $return_line ) {
+			$key = $return_line['product_id'] . ':' . $return_line['variation_id'];
+			$returned[ $key ] = array(
+				'quantity'   => (float) $return_line['quantity'],
+				'total_cost' => (float) $return_line['total_cost'],
+				'cost_known' => 0 === (int) $return_line['unknown_cost_rows'],
+			);
 		}
 		foreach ( $normalized as $key => $line ) {
-			$available = ( isset( $sold[ $key ] ) ? $sold[ $key ] : 0 ) - ( isset( $returned[ $key ] ) ? $returned[ $key ] : 0 );
+			$sold_quantity = isset( $sold[ $key ] ) ? $sold[ $key ]['quantity'] : 0.0;
+			$returned_quantity = isset( $returned[ $key ] ) ? $returned[ $key ]['quantity'] : 0.0;
+			$available = $sold_quantity - $returned_quantity;
 			if ( $line['quantity'] > $available + 0.0000005 ) {
 				$wpdb->query( 'ROLLBACK' );
 				/* translators: 1: Product ID, 2: Requested return quantity, 3: Sold quantity, 4: Previously returned quantity. */
 				$error_template = __( 'Return quantity exceeds the unreturned sold quantity for product %1$d (requested: %2$s; sold: %3$s; already returned: %4$s). No stock was changed.', 'gshoping' );
-				$error_message = sprintf( $error_template, $line['product_id'], $line['quantity'], isset( $sold[ $key ] ) ? $sold[ $key ] : '0', isset( $returned[ $key ] ) ? $returned[ $key ] : '0' );
+				$error_message = sprintf( $error_template, $line['product_id'], $line['quantity'], $sold_quantity, $returned_quantity );
 				return new WP_Error( 'gshoping_return_exceeds_sold', $error_message );
 			}
 		}
@@ -206,7 +244,7 @@ final class Gshoping_Order_Returns {
 		foreach ( $normalized as $line ) {
 			$created = $wpdb->query(
 				$wpdb->prepare(
-					'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, updated_at) VALUES (%d, %d, %d, 0, %s)',
+					'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, inventory_value, cost_complete, updated_at) VALUES (%d, %d, %d, 0, 0.00, 1, %s)',
 					$balance_table,
 					$branch_id,
 					$line['product_id'],
@@ -218,34 +256,63 @@ final class Gshoping_Order_Returns {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_return_balance_failed', __( 'Could not initialize returned stock balance.', 'gshoping' ) );
 			}
-			$locked = $wpdb->get_var(
+			$locked = $wpdb->get_row(
 				$wpdb->prepare(
-					'SELECT quantity FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE',
+					'SELECT quantity, inventory_value, cost_complete FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE',
 					$balance_table,
 					$branch_id,
 					$line['product_id'],
 					$line['variation_id']
 				)
 			);
-			if ( null === $locked ) {
+			if ( ! $locked ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_return_lock_failed', __( 'Could not lock returned stock balance.', 'gshoping' ) );
 			}
+			$sale_line = isset( $sold[ $line['product_id'] . ':' . $line['variation_id'] ] ) ? $sold[ $line['product_id'] . ':' . $line['variation_id'] ] : array( 'quantity' => 0.0, 'total_cost' => 0.0, 'cost_known' => false );
+			$previous_return = isset( $returned[ $line['product_id'] . ':' . $line['variation_id'] ] ) ? $returned[ $line['product_id'] . ':' . $line['variation_id'] ] : array( 'quantity' => 0.0, 'total_cost' => 0.0, 'cost_known' => true );
+			$unit_cost = 0.0;
+			$total_cost = 0.0;
+			$cost_status = 'unknown';
+			if ( $sale_line['cost_known'] && $previous_return['cost_known'] && $sale_line['quantity'] > 0 ) {
+				$remaining_quantity = $sale_line['quantity'] - $previous_return['quantity'];
+				$unit_cost = $sale_line['total_cost'] / $sale_line['quantity'];
+				$total_cost = abs( (float) $line['quantity'] - $remaining_quantity ) <= 0.0000005
+					? round( $sale_line['total_cost'] - $previous_return['total_cost'], 2 )
+					: round( $sale_line['total_cost'] * ( (float) $line['quantity'] / $sale_line['quantity'] ), 2 );
+				$total_cost = max( 0, $total_cost );
+				$cost_status = 'known';
+			}
+			$current_quantity = (float) $locked->quantity;
+			$current_value = (float) $locked->inventory_value;
+			$cost_complete = (int) $locked->cost_complete;
+			if ( $current_quantity <= 0.0000005 ) {
+				$current_value = 0.0;
+				$cost_complete = 1;
+			}
 			$quantity = wc_format_decimal( $line['quantity'], 6 );
-			$updated = $wpdb->query(
-				$wpdb->prepare(
-					'UPDATE %i SET quantity = quantity + %s, updated_at = %s WHERE branch_id = %d AND product_id = %d AND variation_id = %d',
-					$balance_table,
-					$quantity,
-					$now,
-					$branch_id,
-					$line['product_id'],
-					$line['variation_id']
-				)
+			$new_quantity = $current_quantity + (float) $quantity;
+			$new_value = round( $current_value + $total_cost, 2 );
+			$new_cost_complete = $cost_complete && 'known' === $cost_status ? 1 : 0;
+			$updated = $wpdb->update(
+				$balance_table,
+				array(
+					'quantity'        => wc_format_decimal( $new_quantity, 6 ),
+					'inventory_value' => wc_format_decimal( $new_value, 2 ),
+					'cost_complete'   => $new_cost_complete,
+					'updated_at'      => $now,
+				),
+				array(
+					'branch_id'    => $branch_id,
+					'product_id'   => $line['product_id'],
+					'variation_id' => $line['variation_id'],
+				),
+				array( '%s', '%s', '%d', '%s' ),
+				array( '%d', '%d', '%d' )
 			);
 			if ( false === $updated ) {
 				$wpdb->query( 'ROLLBACK' );
-				return new WP_Error( 'gshoping_return_update_failed', __( 'Could not update returned stock balance.', 'gshoping' ) );
+				return new WP_Error( 'gshoping_return_update_failed', __( 'Could not update returned stock quantity and value.', 'gshoping' ) );
 			}
 			$inserted = $wpdb->insert(
 				$movement_table,
@@ -255,13 +322,16 @@ final class Gshoping_Order_Returns {
 					'variation_id'   => $line['variation_id'],
 					'movement_type'  => 'sale_return',
 					'quantity'       => $quantity,
+					'unit_cost'      => wc_format_decimal( $unit_cost, 6 ),
+					'total_cost'     => wc_format_decimal( $total_cost, 2 ),
+					'cost_status'    => $cost_status,
 					'reference_type' => 'wc_return',
 					'reference_id'   => $order_id,
 					'note'           => ucfirst( $kind ) . ' #' . absint( $event_id ),
 					'created_by'     => 0,
 					'created_at'     => $now,
 				),
-				array( '%d', '%d', '%d', '%s', '%f', '%s', '%d', '%s', '%d', '%s' )
+				array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s' )
 			);
 			if ( false === $inserted || ! $wpdb->insert_id ) {
 				$wpdb->query( 'ROLLBACK' );
