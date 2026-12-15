@@ -2073,6 +2073,179 @@ final class Gshoping_Accounting {
 	}
 
 	/**
+	 * Build daily or monthly WooCommerce sales and payment summaries.
+	 *
+	 * POS checkouts are WooCommerce orders, so they are intentionally included once
+	 * through the same CRUD query. Refunds are assigned to the date the refund was
+	 * issued, not the original order date. Failed and cancelled orders are excluded.
+	 *
+	 * @param string $from_date Inclusive start date.
+	 * @param string $to_date Inclusive end date.
+	 * @param string $group_by Either day or month.
+	 * @return array|WP_Error
+	 */
+	public static function get_sales_report( $from_date, $to_date, $group_by = 'day' ) {
+		$from_date = self::text_value( $from_date );
+		$to_date   = self::text_value( $to_date );
+		$from      = DateTime::createFromFormat( '!Y-m-d', $from_date );
+		$to        = DateTime::createFromFormat( '!Y-m-d', $to_date );
+		if ( ! $from || $from->format( 'Y-m-d' ) !== $from_date || ! $to || $to->format( 'Y-m-d' ) !== $to_date || $from_date > $to_date ) {
+			return new WP_Error( 'gshoping_sales_report_date_invalid', __( 'Choose a valid sales report date range.', 'gshoping' ) );
+		}
+		if ( ! in_array( $group_by, array( 'day', 'month' ), true ) ) {
+			return new WP_Error( 'gshoping_sales_report_group_invalid', __( 'Choose daily or monthly grouping.', 'gshoping' ) );
+		}
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return new WP_Error( 'gshoping_sales_report_woocommerce_missing', __( 'WooCommerce is required to build the sales report.', 'gshoping' ) );
+		}
+
+		$statuses = array_keys( wc_get_order_statuses() );
+		$statuses = array_values( array_diff( $statuses, array( 'wc-cancelled', 'wc-failed', 'wc-trash' ) ) );
+		$periods  = array();
+		$payments = array();
+		$totals   = array(
+			'order_count' => 0,
+			'gross_sales' => 0,
+			'discounts'   => 0,
+			'net_sales'   => 0,
+			'tax'         => 0,
+			'shipping'    => 0,
+			'order_total' => 0,
+			'refunds'     => 0,
+		);
+		$to_cents = static function ( $amount ) {
+			$parsed = self::parse_amount( wc_format_decimal( $amount, 2 ) );
+			return is_wp_error( $parsed ) ? 0 : $parsed['cents'];
+		};
+		$period_key = static function ( $date ) use ( $group_by ) {
+			return 'month' === $group_by ? substr( $date, 0, 7 ) : $date;
+		};
+		$ensure_period = static function ( $key ) use ( &$periods ) {
+			if ( ! isset( $periods[ $key ] ) ) {
+				$periods[ $key ] = array(
+					'period'      => $key,
+					'order_count' => 0,
+					'gross_sales' => 0,
+					'discounts'   => 0,
+					'net_sales'   => 0,
+					'tax'         => 0,
+					'shipping'    => 0,
+					'order_total' => 0,
+					'refunds'     => 0,
+				);
+			}
+		};
+		$page = 1;
+		do {
+			$orders = wc_get_orders(
+				array(
+					'type'         => 'shop_order',
+					'status'       => $statuses,
+					'date_created' => $from_date . '...' . $to_date,
+					'limit'        => 100,
+					'page'         => $page,
+					'orderby'      => 'date',
+					'order'        => 'ASC',
+					'return'       => 'objects',
+				)
+			);
+			foreach ( $orders as $order ) {
+				if ( ! $order instanceof WC_Order || ! $order->get_date_created() ) {
+					continue;
+				}
+				$order_date = $order->get_date_created()->date( 'Y-m-d' );
+				if ( $order_date < $from_date || $order_date > $to_date ) {
+					continue;
+				}
+				$key = $period_key( $order_date );
+				$ensure_period( $key );
+				$subtotal = $to_cents( $order->get_subtotal() );
+				$discount = $to_cents( $order->get_discount_total() );
+				$tax      = $to_cents( $order->get_total_tax() );
+				$shipping = $to_cents( $order->get_shipping_total() );
+				$total    = $to_cents( $order->get_total() );
+				$periods[ $key ]['order_count']++;
+				$periods[ $key ]['gross_sales'] += $subtotal;
+				$periods[ $key ]['discounts'] += $discount;
+				$periods[ $key ]['net_sales'] += ( $subtotal - $discount );
+				$periods[ $key ]['tax'] += $tax;
+				$periods[ $key ]['shipping'] += $shipping;
+				$periods[ $key ]['order_total'] += $total;
+				$totals['order_count']++;
+				$totals['gross_sales'] += $subtotal;
+				$totals['discounts'] += $discount;
+				$totals['net_sales'] += ( $subtotal - $discount );
+				$totals['tax'] += $tax;
+				$totals['shipping'] += $shipping;
+				$totals['order_total'] += $total;
+
+				if ( $order->is_paid() ) {
+					$tenders = $order->get_meta( '_gshoping_pos_tenders', true );
+					if ( ! is_array( $tenders ) || empty( $tenders ) ) {
+						$tenders = array(
+							array(
+								'method' => $order->get_payment_method_title() ? $order->get_payment_method_title() : __( 'Other payment', 'gshoping' ),
+								'amount' => $order->get_total(),
+							),
+						);
+					}
+					foreach ( $tenders as $tender ) {
+						$method = isset( $tender['method'] ) ? sanitize_text_field( (string) $tender['method'] ) : __( 'Other payment', 'gshoping' );
+						$amount = isset( $tender['amount'] ) ? $to_cents( $tender['amount'] ) : 0;
+						if ( '' === $method || $amount <= 0 ) {
+							continue;
+					}
+						if ( ! isset( $payments[ $method ] ) ) {
+						$payments[ $method ] = 0;
+					}
+					$payments[ $method ] += $amount;
+				}
+				}
+				foreach ( $order->get_refunds() as $refund ) {
+					if ( ! $refund instanceof WC_Order_Refund || ! $refund->get_date_created() ) {
+						continue;
+					}
+					$refund_date = $refund->get_date_created()->date( 'Y-m-d' );
+					if ( $refund_date < $from_date || $refund_date > $to_date ) {
+						continue;
+					}
+					$refund_key = $period_key( $refund_date );
+					$ensure_period( $refund_key );
+					$refund_cents = $to_cents( abs( (float) $refund->get_amount() ) );
+					$periods[ $refund_key ]['refunds'] += $refund_cents;
+					$totals['refunds'] += $refund_cents;
+				}
+			}
+			$page++;
+		} while ( count( $orders ) === 100 );
+
+		ksort( $periods );
+		ksort( $payments );
+		foreach ( $periods as &$period ) {
+			foreach ( array( 'gross_sales', 'discounts', 'net_sales', 'tax', 'shipping', 'order_total', 'refunds' ) as $field ) {
+				$period[ $field ] = self::cents_to_decimal( $period[ $field ] );
+			}
+		}
+		unset( $period );
+		foreach ( $payments as &$amount ) {
+			$amount = self::cents_to_decimal( $amount );
+		}
+		unset( $amount );
+		foreach ( array( 'gross_sales', 'discounts', 'net_sales', 'tax', 'shipping', 'order_total', 'refunds' ) as $field ) {
+			$totals[ $field ] = self::cents_to_decimal( $totals[ $field ] );
+		}
+		$totals['net_after_refunds'] = self::cents_to_decimal( $to_cents( $totals['net_sales'] ) - $to_cents( $totals['refunds'] ) );
+		return array(
+			'from_date' => $from_date,
+			'to_date'   => $to_date,
+			'group_by'  => $group_by,
+			'periods'   => array_values( $periods ),
+			'payments'  => $payments,
+			'totals'    => $totals,
+		);
+	}
+
+	/**
 	 * Build a cash-flow summary from posted cash and cash-equivalent ledger activity.
 	 *
 	 * Includes active 10xx asset accounts (cash, bank and clearing accounts).
@@ -2525,6 +2698,7 @@ final class Gshoping_Accounting {
 		$income_statement = 'income_statement' === $report_type ? self::get_income_statement( $report_from, $report_to ) : null;
 		$balance_sheet = 'balance_sheet' === $report_type ? self::get_balance_sheet( $balance_as_of ) : null;
 		$cash_flow = 'cash_flow' === $report_type ? self::get_cash_flow_summary( $report_from, $report_to ) : null;
+		$sales_report = 'sales_report' === $report_type ? self::get_sales_report( $report_from, $report_to, isset( $_GET['report_group'] ) ? sanitize_key( wp_unslash( $_GET['report_group'] ) ) : 'day' ) : null;
 		$supplier_reconciliation = self::get_supplier_reconciliation();
 		$customer_receivables = self::get_customer_receivables_reconciliation();
 		$account_has_entries = false;
@@ -3063,6 +3237,49 @@ final class Gshoping_Accounting {
 					<?php endif; ?>
 				<?php endif; ?>
 			</div>
+
+			<h3><?php echo esc_html__( 'Daily / monthly sales and payments', 'gshoping' ); ?></h3>
+			<p><?php echo esc_html__( 'Includes POS and online WooCommerce orders once each. Cancelled and failed orders are excluded; refunds are assigned to the refund date. Payment totals include paid orders only. Figures are management summaries, not tax filings.', 'gshoping' ); ?></p>
+			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+				<input type="hidden" name="page" value="gshoping-accounting">
+				<input type="hidden" name="report" value="sales_report">
+				<label for="gshoping-sales-from"><?php echo esc_html__( 'From', 'gshoping' ); ?></label>
+				<input type="date" id="gshoping-sales-from" name="report_from" value="<?php echo esc_attr( $report_from ); ?>" required>
+				<label for="gshoping-sales-to"><?php echo esc_html__( 'To', 'gshoping' ); ?></label>
+				<input type="date" id="gshoping-sales-to" name="report_to" value="<?php echo esc_attr( $report_to ); ?>" required>
+				<label for="gshoping-sales-group"><?php echo esc_html__( 'Group by', 'gshoping' ); ?></label>
+				<select id="gshoping-sales-group" name="report_group">
+					<option value="day" <?php selected( isset( $_GET['report_group'] ) ? sanitize_key( wp_unslash( $_GET['report_group'] ) ) : 'day', 'day' ); ?>><?php echo esc_html__( 'Daily', 'gshoping' ); ?></option>
+					<option value="month" <?php selected( isset( $_GET['report_group'] ) ? sanitize_key( wp_unslash( $_GET['report_group'] ) ) : 'day', 'month' ); ?>><?php echo esc_html__( 'Monthly', 'gshoping' ); ?></option>
+				</select>
+				<?php submit_button( __( 'View sales report', 'gshoping' ), 'secondary', 'submit', false ); ?>
+			</form>
+			<?php if ( 'sales_report' === $report_type ) : ?>
+				<?php if ( is_wp_error( $sales_report ) ) : ?>
+					<p class="notice notice-error inline"><?php echo esc_html( $sales_report->get_error_message() ); ?></p>
+				<?php else : ?>
+					<h4><?php echo esc_html( $sales_report['from_date'] . ' — ' . $sales_report['to_date'] ); ?></h4>
+					<table class="widefat striped">
+						<thead><tr>
+							<th><?php echo esc_html__( 'Period', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Orders', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Gross sales', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Discounts', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Net sales', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Tax', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Shipping', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Order total', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Refunds', 'gshoping' ); ?></th>
+						</tr></thead><tbody>
+						<?php foreach ( $sales_report['periods'] as $sales_period ) : ?>
+							<tr><td><?php echo esc_html( $sales_period['period'] ); ?></td><td><?php echo esc_html( $sales_period['order_count'] ); ?></td><td><?php echo esc_html( $sales_period['gross_sales'] ); ?></td><td><?php echo esc_html( $sales_period['discounts'] ); ?></td><td><?php echo esc_html( $sales_period['net_sales'] ); ?></td><td><?php echo esc_html( $sales_period['tax'] ); ?></td><td><?php echo esc_html( $sales_period['shipping'] ); ?></td><td><?php echo esc_html( $sales_period['order_total'] ); ?></td><td><?php echo esc_html( $sales_period['refunds'] ); ?></td></tr>
+						<?php endforeach; ?>
+						<?php if ( empty( $sales_report['periods'] ) ) : ?><tr><td colspan="9"><?php echo esc_html__( 'No sales or refunds found in this period.', 'gshoping' ); ?></td></tr><?php endif; ?>
+						</tbody>
+						<tfoot><tr><th><?php echo esc_html__( 'Total', 'gshoping' ); ?></th><th><?php echo esc_html( $sales_report['totals']['order_count'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['gross_sales'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['discounts'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['net_sales'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['tax'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['shipping'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['order_total'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['refunds'] ); ?></th></tr></tfoot>
+					</table>
+					<p><strong><?php echo esc_html( sprintf( __( 'Net sales after refunds: %s', 'gshoping' ), $sales_report['totals']['net_after_refunds'] ) ); ?></strong></p>
+					<h4><?php echo esc_html__( 'Paid amount by payment method', 'gshoping' ); ?></h4>
+					<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Payment method / tender', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Paid amount', 'gshoping' ); ?></th></tr></thead><tbody>
+						<?php foreach ( $sales_report['payments'] as $payment_method => $payment_amount ) : ?>
+							<tr><td><?php echo esc_html( $payment_method ); ?></td><td><?php echo esc_html( $payment_amount ); ?></td></tr>
+						<?php endforeach; ?>
+						<?php if ( empty( $sales_report['payments'] ) ) : ?><tr><td colspan="2"><?php echo esc_html__( 'No paid orders found in this period.', 'gshoping' ); ?></td></tr><?php endif; ?>
+					</tbody></table>
+				<?php endif; ?>
+			<?php endif; ?>
 
 			<h3><?php echo esc_html__( 'Cash-flow summary', 'gshoping' ); ?></h3>
 			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">

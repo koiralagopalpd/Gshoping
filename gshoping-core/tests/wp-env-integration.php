@@ -2167,6 +2167,8 @@ gshoping_integration_assert( is_array( $resumed_sale ) && 'Integration parked ca
 $parked_replay = Gshoping_POS::resume_parked_sale( $parked_sale_id );
 gshoping_integration_assert( is_wp_error( $parked_replay ) && 'gshoping_pos_parked_missing' === $parked_replay->get_error_code(), 'A parked sale cannot be resumed twice' );
 
+// Capture the sales report before a POS order to prove that POS is counted once.
+$sales_report_before_pos = Gshoping_Accounting::get_sales_report( current_time( 'Y-m-d' ), current_time( 'Y-m-d' ), 'day' );
 // Verify POS checkout creates a WooCommerce order, records payment and deducts stock once.
 $pos_stock_before_checkout = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
 $pos_checkout = Gshoping_POS::checkout(
@@ -2184,6 +2186,17 @@ $pos_order = wc_get_order( (int) $pos_checkout['order_id'] );
 gshoping_integration_assert( $pos_order instanceof WC_Order && 'processing' === $pos_order->get_status(), 'POS checkout finalizes the order as processing' );
 gshoping_integration_assert( $pos_order && 'cash' === $pos_order->get_meta( '_gshoping_pos_payment_method', true ), 'POS checkout records the payment method' );
 gshoping_integration_assert( $pos_order && 'yes' === $pos_order->get_meta( '_gshoping_pos_stock_recorded', true ), 'POS order prevents duplicate stock-ledger deduction' );
+$sales_report_after_pos = Gshoping_Accounting::get_sales_report( current_time( 'Y-m-d' ), current_time( 'Y-m-d' ), 'day' );
+$sales_report_invalid = Gshoping_Accounting::get_sales_report( '2026-02-30', '2026-03-01', 'day' );
+gshoping_integration_assert( is_wp_error( $sales_report_invalid ) && 'gshoping_sales_report_date_invalid' === $sales_report_invalid->get_error_code(), 'Sales report rejects impossible calendar dates' );
+gshoping_integration_assert(
+	is_array( $sales_report_before_pos ) && is_array( $sales_report_after_pos ) &&
+	$sales_report_after_pos['totals']['order_count'] === $sales_report_before_pos['totals']['order_count'] + 1 &&
+	isset( $sales_report_after_pos['payments']['cash'] ),
+	'Sales report includes a POS WooCommerce order once and breaks out its cash tender'
+);
+$sales_report_monthly = Gshoping_Accounting::get_sales_report( current_time( 'Y-01-01' ), current_time( 'Y-m-d' ), 'month' );
+gshoping_integration_assert( is_array( $sales_report_monthly ) && 'month' === $sales_report_monthly['group_by'], 'Sales report supports monthly aggregation' );
 
 $pos_journal_id = absint( $pos_order ? $pos_order->get_meta( '_gshoping_accounting_journal_id', true ) : 0 );
 gshoping_integration_assert( $pos_journal_id > 0 && $pos_checkout['accounting_journal_id'] === $pos_journal_id && empty( $pos_checkout['accounting_warning'] ), 'Successful POS checkout automatically posts its accounting journal' );

@@ -114,7 +114,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [ ] Backup/restore verification and security review.
 
 ### Phase 9 — Reports and business dashboard
-- [ ] Daily/monthly sales and payment reports.
+- [x] Daily/monthly sales and payment reports: aggregate WooCommerce and POS orders once using HPOS-compatible WooCommerce CRUD, exclude cancelled/failed orders, report gross sales, discounts, net sales, tax, shipping, order totals and refunds by refund date, and break out paid tender totals including POS split tenders. Real WordPress/WooCommerce integration tests cover POS inclusion, one-time counting, payment breakdown, monthly grouping and invalid dates. Management reporting only; not a tax filing.
 - [ ] Product, category and staff performance reports.
 - [ ] Stock-on-hand, stock movement and low-stock reports.
 - [ ] Purchase and supplier balance reports.
