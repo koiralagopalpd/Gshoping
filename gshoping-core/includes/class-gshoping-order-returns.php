@@ -179,7 +179,10 @@ final class Gshoping_Order_Returns {
 			$available = ( isset( $sold[ $key ] ) ? $sold[ $key ] : 0 ) - ( isset( $returned[ $key ] ) ? $returned[ $key ] : 0 );
 			if ( $line['quantity'] > $available + 0.0000005 ) {
 				$wpdb->query( 'ROLLBACK' );
-				return new WP_Error( 'gshoping_return_exceeds_sold', __( 'Return quantity exceeds the unreturned sold quantity; no stock was changed.', 'gshoping' ) );
+				/* translators: 1: Product ID, 2: Requested return quantity, 3: Sold quantity, 4: Previously returned quantity. */
+				$error_template = __( 'Return quantity exceeds the unreturned sold quantity for product %1$d (requested: %2$s; sold: %3$s; already returned: %4$s). No stock was changed.', 'gshoping' );
+				$error_message = sprintf( $error_template, $line['product_id'], $line['quantity'], isset( $sold[ $key ] ) ? $sold[ $key ] : '0', isset( $returned[ $key ] ) ? $returned[ $key ] : '0' );
+				return new WP_Error( 'gshoping_return_exceeds_sold', $error_message );
 			}
 		}
 		$suppress = $wpdb->suppress_errors( true );
