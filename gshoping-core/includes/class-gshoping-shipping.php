@@ -156,7 +156,16 @@ final class Gshoping_Shipping {
 		check_admin_referer( 'gshoping_save_shipment_' . $order_id );
 		$input = array();
 		foreach ( array( 'status', 'carrier', 'tracking_number', 'tracking_url', 'note' ) as $key ) {
-			$input[ $key ] = isset( $_POST[ $key ] ) ? wp_unslash( $_POST[ $key ] ) : '';
+			$value = isset( $_POST[ $key ] ) ? wp_unslash( $_POST[ $key ] ) : '';
+			if ( 'status' === $key ) {
+				$input[ $key ] = sanitize_key( $value );
+			} elseif ( 'tracking_url' === $key ) {
+				$input[ $key ] = esc_url_raw( $value, array( 'http', 'https' ) );
+			} elseif ( 'note' === $key ) {
+				$input[ $key ] = sanitize_textarea_field( $value );
+			} else {
+				$input[ $key ] = sanitize_text_field( $value );
+			}
 		}
 		$result = self::save_shipment( $order_id, $input );
 		$redirect = add_query_arg(
@@ -201,40 +210,101 @@ final class Gshoping_Shipping {
 			<?php endif; ?>
 			<?php if ( $selected ) : ?>
 				<?php $shipment = self::get_shipment( $selected ); ?>
+				<?php /* translators: %s: WooCommerce order number. */ ?>
 				<h2><?php echo esc_html( sprintf( __( 'Update order #%s', 'gshoping' ), $selected->get_order_number() ) ); ?></h2>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 					<input type="hidden" name="action" value="gshoping_save_shipment">
 					<input type="hidden" name="order_id" value="<?php echo esc_attr( $selected_id ); ?>">
 					<?php wp_nonce_field( 'gshoping_save_shipment_' . $selected_id ); ?>
-					<table class="form-table"><tbody>
-						<tr><th><label for="gshoping-shipment-status"><?php echo esc_html__( 'Shipment status', 'gshoping' ); ?></label></th><td><select id="gshoping-shipment-status" name="status"><?php foreach ( self::statuses() as $key => $label ) : ?><option value="<?php echo esc_attr( $key ); ?>" <?php selected( isset( $shipment['status'] ) ? $shipment['status'] : 'pending', $key ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></td></tr>
-						<tr><th><label for="gshoping-shipment-carrier"><?php echo esc_html__( 'Delivery company', 'gshoping' ); ?></label></th><td><input class="regular-text" id="gshoping-shipment-carrier" name="carrier" value="<?php echo esc_attr( isset( $shipment['carrier'] ) ? $shipment['carrier'] : '' ); ?>" maxlength="100"></td></tr>
-						<tr><th><label for="gshoping-shipment-number"><?php echo esc_html__( 'Tracking number', 'gshoping' ); ?></label></th><td><input class="regular-text" id="gshoping-shipment-number" name="tracking_number" value="<?php echo esc_attr( isset( $shipment['tracking_number'] ) ? $shipment['tracking_number'] : '' ); ?>" maxlength="120"></td></tr>
-						<tr><th><label for="gshoping-shipment-url"><?php echo esc_html__( 'Tracking website URL', 'gshoping' ); ?></label></th><td><input class="regular-text" type="url" id="gshoping-shipment-url" name="tracking_url" value="<?php echo esc_attr( isset( $shipment['tracking_url'] ) ? $shipment['tracking_url'] : '' ); ?>" placeholder="https://"></td></tr>
-						<tr><th><label for="gshoping-shipment-note"><?php echo esc_html__( 'Customer-visible update', 'gshoping' ); ?></label></th><td><textarea class="large-text" rows="3" id="gshoping-shipment-note" name="note" maxlength="500"><?php echo esc_textarea( isset( $shipment['note'] ) ? $shipment['note'] : '' ); ?></textarea></td></tr>
-					</tbody></table>
+					<table class="form-table">
+						<tbody>
+							<tr>
+								<th><label for="gshoping-shipment-status"><?php echo esc_html__( 'Shipment status', 'gshoping' ); ?></label></th>
+								<td>
+									<select id="gshoping-shipment-status" name="status">
+										<?php foreach ( self::statuses() as $key => $label ) : ?>
+											<option value="<?php echo esc_attr( $key ); ?>" <?php selected( isset( $shipment['status'] ) ? $shipment['status'] : 'pending', $key ); ?>><?php echo esc_html( $label ); ?></option>
+										<?php endforeach; ?>
+									</select>
+								</td>
+							</tr>
+							<tr>
+								<th><label for="gshoping-shipment-carrier"><?php echo esc_html__( 'Delivery company', 'gshoping' ); ?></label></th>
+								<td><input class="regular-text" id="gshoping-shipment-carrier" name="carrier" value="<?php echo esc_attr( isset( $shipment['carrier'] ) ? $shipment['carrier'] : '' ); ?>" maxlength="100"></td>
+							</tr>
+							<tr>
+								<th><label for="gshoping-shipment-number"><?php echo esc_html__( 'Tracking number', 'gshoping' ); ?></label></th>
+								<td><input class="regular-text" id="gshoping-shipment-number" name="tracking_number" value="<?php echo esc_attr( isset( $shipment['tracking_number'] ) ? $shipment['tracking_number'] : '' ); ?>" maxlength="120"></td>
+							</tr>
+							<tr>
+								<th><label for="gshoping-shipment-url"><?php echo esc_html__( 'Tracking website URL', 'gshoping' ); ?></label></th>
+								<td><input class="regular-text" type="url" id="gshoping-shipment-url" name="tracking_url" value="<?php echo esc_attr( isset( $shipment['tracking_url'] ) ? $shipment['tracking_url'] : '' ); ?>" placeholder="https://"></td>
+							</tr>
+							<tr>
+								<th><label for="gshoping-shipment-note"><?php echo esc_html__( 'Customer-visible update', 'gshoping' ); ?></label></th>
+								<td><textarea class="large-text" rows="3" id="gshoping-shipment-note" name="note" maxlength="500"><?php echo esc_textarea( isset( $shipment['note'] ) ? $shipment['note'] : '' ); ?></textarea></td>
+							</tr>
+						</tbody>
+					</table>
 					<?php submit_button( __( 'Save shipment update', 'gshoping' ) ); ?>
 				</form>
 				<?php $history = $selected->get_meta( '_gshoping_shipment_history', true ); ?>
 				<?php if ( is_array( $history ) && ! empty( $history ) ) : ?>
 					<h3><?php echo esc_html__( 'Shipment history', 'gshoping' ); ?></h3>
-					<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Date (UTC)', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Status', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Update', 'gshoping' ); ?></th></tr></thead><tbody>
-					<?php foreach ( array_reverse( $history ) as $event ) : ?>
-						<tr><td><?php echo esc_html( isset( $event['changed_at'] ) ? $event['changed_at'] : '' ); ?></td><td><?php echo esc_html( isset( self::statuses()[ $event['status'] ] ) ? self::statuses()[ $event['status'] ] : '' ); ?></td><td><?php echo esc_html( isset( $event['note'] ) ? $event['note'] : '' ); ?></td></tr>
-					<?php endforeach; ?>
-					</tbody></table>
+					<table class="widefat striped">
+						<thead>
+							<tr>
+								<th><?php echo esc_html__( 'Date (UTC)', 'gshoping' ); ?></th>
+								<th><?php echo esc_html__( 'Status', 'gshoping' ); ?></th>
+								<th><?php echo esc_html__( 'Update', 'gshoping' ); ?></th>
+							</tr>
+						</thead>
+						<tbody>
+						<?php foreach ( array_reverse( $history ) as $event ) : ?>
+							<?php $history_statuses = self::statuses(); ?>
+							<tr>
+								<td><?php echo esc_html( isset( $event['changed_at'] ) ? $event['changed_at'] : '' ); ?></td>
+								<td><?php echo esc_html( isset( $history_statuses[ $event['status'] ] ) ? $history_statuses[ $event['status'] ] : '' ); ?></td>
+								<td><?php echo esc_html( isset( $event['note'] ) ? $event['note'] : '' ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+						</tbody>
+					</table>
 				<?php endif; ?>
 			<?php elseif ( $selected_id ) : ?>
 				<div class="notice notice-error"><p><?php echo esc_html__( 'Order not found.', 'gshoping' ); ?></p></div>
 			<?php endif; ?>
 			<h2><?php echo esc_html__( 'Recent orders', 'gshoping' ); ?></h2>
-			<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Order', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Date', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Order status', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Shipment status', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Action', 'gshoping' ); ?></th></tr></thead><tbody>
-			<?php foreach ( $orders as $order ) : ?>
-				<?php $current_shipment = self::get_shipment( $order ); ?>
-				<tr><td><?php echo esc_html( '#' . $order->get_order_number() ); ?></td><td><?php echo esc_html( $order->get_date_created() ? wc_format_datetime( $order->get_date_created() ) : '' ); ?></td><td><?php echo esc_html( wc_get_order_status_name( $order->get_status() ) ); ?></td><td><?php echo esc_html( isset( self::statuses()[ isset( $current_shipment['status'] ) ? $current_shipment['status'] : '' ] ) ? self::statuses()[ $current_shipment['status'] ] : __( 'Not updated', 'gshoping' ) ); ?></td><td><a class="button button-small" href="<?php echo esc_url( add_query_arg( array( 'page' => 'gshoping-fulfilment', 'order_id' => $order->get_id() ), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html__( 'Manage shipment', 'gshoping' ); ?></a></td></tr>
-			<?php endforeach; ?>
-			<?php if ( empty( $orders ) ) : ?><tr><td colspan="5"><?php echo esc_html__( 'No orders found.', 'gshoping' ); ?></td></tr><?php endif; ?>
-			</tbody></table>
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th><?php echo esc_html__( 'Order', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Date', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Order status', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Shipment status', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Action', 'gshoping' ); ?></th>
+					</tr>
+				</thead>
+				<tbody>
+				<?php foreach ( $orders as $order ) : ?>
+					<?php
+					$current_shipment = self::get_shipment( $order );
+					$shipment_statuses = self::statuses();
+					$current_status = isset( $current_shipment['status'] ) ? $current_shipment['status'] : '';
+					?>
+					<tr>
+						<td><?php echo esc_html( '#' . $order->get_order_number() ); ?></td>
+						<td><?php echo esc_html( $order->get_date_created() ? wc_format_datetime( $order->get_date_created() ) : '' ); ?></td>
+						<td><?php echo esc_html( wc_get_order_status_name( $order->get_status() ) ); ?></td>
+						<td><?php echo esc_html( isset( $shipment_statuses[ $current_status ] ) ? $shipment_statuses[ $current_status ] : __( 'Not updated', 'gshoping' ) ); ?></td>
+						<td><a class="button button-small" href="<?php echo esc_url( add_query_arg( array( 'page' => 'gshoping-fulfilment', 'order_id' => $order->get_id() ), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html__( 'Manage shipment', 'gshoping' ); ?></a></td>
+					</tr>
+				<?php endforeach; ?>
+				<?php if ( empty( $orders ) ) : ?>
+					<tr><td colspan="5"><?php echo esc_html__( 'No orders found.', 'gshoping' ); ?></td></tr>
+				<?php endif; ?>
+				</tbody>
+			</table>
 		</div>
 		<?php
 	}
@@ -256,10 +326,18 @@ final class Gshoping_Shipping {
 		<section class="gshoping-shipment-tracking">
 			<h2><?php echo esc_html__( 'Delivery updates', 'gshoping' ); ?></h2>
 			<p><strong><?php echo esc_html__( 'Status:', 'gshoping' ); ?></strong> <?php echo esc_html( self::statuses()[ $shipment['status'] ] ); ?></p>
-			<?php if ( ! empty( $shipment['carrier'] ) ) : ?><p><strong><?php echo esc_html__( 'Delivery company:', 'gshoping' ); ?></strong> <?php echo esc_html( $shipment['carrier'] ); ?></p><?php endif; ?>
-			<?php if ( ! empty( $shipment['tracking_number'] ) ) : ?><p><strong><?php echo esc_html__( 'Tracking number:', 'gshoping' ); ?></strong> <?php echo esc_html( $shipment['tracking_number'] ); ?></p><?php endif; ?>
-			<?php if ( ! empty( $shipment['tracking_url'] ) ) : ?><p><a href="<?php echo esc_url( $shipment['tracking_url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html__( 'Track this delivery', 'gshoping' ); ?></a></p><?php endif; ?>
-			<?php if ( ! empty( $shipment['note'] ) ) : ?><p><?php echo esc_html( $shipment['note'] ); ?></p><?php endif; ?>
+			<?php if ( ! empty( $shipment['carrier'] ) ) : ?>
+				<p><strong><?php echo esc_html__( 'Delivery company:', 'gshoping' ); ?></strong> <?php echo esc_html( $shipment['carrier'] ); ?></p>
+			<?php endif; ?>
+			<?php if ( ! empty( $shipment['tracking_number'] ) ) : ?>
+				<p><strong><?php echo esc_html__( 'Tracking number:', 'gshoping' ); ?></strong> <?php echo esc_html( $shipment['tracking_number'] ); ?></p>
+			<?php endif; ?>
+			<?php if ( ! empty( $shipment['tracking_url'] ) ) : ?>
+				<p><a href="<?php echo esc_url( $shipment['tracking_url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html__( 'Track this delivery', 'gshoping' ); ?></a></p>
+			<?php endif; ?>
+			<?php if ( ! empty( $shipment['note'] ) ) : ?>
+				<p><?php echo esc_html( $shipment['note'] ); ?></p>
+			<?php endif; ?>
 		</section>
 		<?php
 	}
