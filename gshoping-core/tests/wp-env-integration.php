@@ -1693,10 +1693,24 @@ gshoping_integration_assert( is_array( $pos_split_sale ) && 'split' === $pos_spl
 $pos_split_order = wc_get_order( (int) $pos_split_sale['order_id'] );
 $pos_saved_tenders = $pos_split_order ? $pos_split_order->get_meta( '_gshoping_pos_tenders', true ) : array();
 gshoping_integration_assert( is_array( $pos_saved_tenders ) && 2 === count( $pos_saved_tenders ), 'POS persists both split tender records on the WooCommerce order' );
+
+$pos_split_journal_id = absint( $pos_split_order ? $pos_split_order->get_meta( '_gshoping_accounting_journal_id', true ) : 0 );
+$pos_split_journal = $pos_split_journal_id ? Gshoping_Accounting::get_entry( $pos_split_journal_id ) : null;
+gshoping_integration_assert(
+	$pos_split_journal && 3 === count( $pos_split_journal->lines ) && $pos_split_journal->total_debit === $pos_split_journal->total_credit,
+	'POS split cash and card tenders post two debit lines against one sales credit'
+);
+$split_payment_accounts = array_map(
+	function( $journal_line ) {
+		return $journal_line->account_code;
+	},
+	$pos_split_journal ? $pos_split_journal->lines : array()
+);
+gshoping_integration_assert( in_array( '1000', $split_payment_accounts, true ) && in_array( '1020', $split_payment_accounts, true ), 'POS split payment journals use cash and card-clearing accounts' );
 $pos_split_receipt = Gshoping_POS::get_receipt_html( $pos_split_order );
 gshoping_integration_assert( false !== strpos( $pos_split_receipt, 'Cash' ) && false !== strpos( $pos_split_receipt, 'Card' ), 'POS receipt displays each split payment method' );
 gshoping_integration_assert( abs( (float) $pos_split_sale['change'] - ( 1000.00 - (float) $pos_saved_tenders[0]['amount'] ) ) < 0.00001, 'POS calculates change only from the cash split portion' );
-$pos_split_order->delete( true );
+// Keep the POS order because its immutable journal references the source order.
 
 $pos_split_mismatch = Gshoping_POS::checkout(
 	array(
@@ -1777,8 +1791,51 @@ gshoping_integration_assert( is_array( $pos_return ) && preg_match( '/^PCN-[0-9]
 gshoping_integration_assert( abs( ( $pos_stock_before_return + 0.20 ) - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ) < 0.00001, 'POS return restores the exact returned quantity to the shared stock ledger' );
 $pos_return_row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_pos_returns', $pos_return['return_id'] ) );
 gshoping_integration_assert( $pos_return_row && 'store_credit' === $pos_return_row->refund_method && (float) $pos_return_row->amount > 0, 'POS return persists store-credit amount and method' );
+
+gshoping_integration_assert(
+	$pos_return_row && (int) $pos_return_row->journal_entry_id === (int) $pos_return['journal_entry_id'] && empty( $pos_return['accounting_warning'] ),
+	'POS store-credit return automatically posts its accounting journal'
+);
+$pos_return_journal = Gshoping_Accounting::get_entry( (int) $pos_return['journal_entry_id'] );
+gshoping_integration_assert(
+	$pos_return_journal && 'pos_return' === $pos_return_journal->source_type && (int) $pos_return['return_id'] === (int) $pos_return_journal->source_id && $pos_return_journal->total_debit === $pos_return_journal->total_credit,
+	'POS return journal is balanced and linked to its credit-note record'
+);
+$pos_return_credit_codes = array_map(
+	function( $journal_line ) {
+		return $journal_line->account_code;
+	},
+	$pos_return_journal ? $pos_return_journal->lines : array()
+);
+gshoping_integration_assert( in_array( '4100', $pos_return_credit_codes, true ) && in_array( '2200', $pos_return_credit_codes, true ), 'Store-credit return debits sales returns and credits customer credit notes payable' );
+$pos_return_journal_replay = Gshoping_Accounting::post_pos_return( (int) $pos_return['return_id'] );
+gshoping_integration_assert( (int) $pos_return['journal_entry_id'] === $pos_return_journal_replay, 'Repeating POS return posting does not duplicate its journal' );
 $pos_return_movement = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s', $wpdb->prefix . 'gshoping_stock_movements', 'pos_return', $pos_order->get_id(), 'sale_return' ) );
 gshoping_integration_assert( 1 === $pos_return_movement, 'POS return writes one immutable sale-return stock movement' );
+$pos_cash_return = Gshoping_POS_Returns::record_return(
+	(int) $pos_order->get_id(),
+	array(
+		array(
+			'order_item_id' => $pos_return_item_id,
+			'quantity' => '0.10',
+		),
+	),
+	'cash',
+	'integration-pos-return-cash-001'
+);
+gshoping_integration_assert(
+	is_array( $pos_cash_return ) && ! empty( $pos_cash_return['journal_entry_id'] ) && empty( $pos_cash_return['accounting_warning'] ),
+	'POS cash return automatically posts the manual cash-payout journal'
+);
+$pos_cash_return_journal = Gshoping_Accounting::get_entry( (int) $pos_cash_return['journal_entry_id'] );
+$cash_return_codes = array_map(
+	function( $journal_line ) {
+		return $journal_line->account_code;
+	},
+	$pos_cash_return_journal ? $pos_cash_return_journal->lines : array()
+);
+gshoping_integration_assert( in_array( '1000', $cash_return_codes, true ) && in_array( '4100', $cash_return_codes, true ), 'Cash return credits cash on hand and debits sales returns' );
+
 $pos_return_duplicate = Gshoping_POS_Returns::record_return(
 	(int) $pos_order->get_id(),
 	array(
@@ -1804,7 +1861,7 @@ $pos_return_over = Gshoping_POS_Returns::record_return(
 );
 gshoping_integration_assert( is_wp_error( $pos_return_over ) && 'gshoping_pos_return_exceeds_sold' === $pos_return_over->get_error_code(), 'POS return rejects quantities above the remaining sold amount' );
 
-$pos_order->delete( true );
+// Keep the POS order because its immutable sale and return journals reference it.
 
 wp_delete_post( $second_batch_product_id, true );
 wp_delete_post( $product_id, true );
