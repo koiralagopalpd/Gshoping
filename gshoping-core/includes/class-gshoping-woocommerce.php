@@ -169,37 +169,35 @@ final class Gshoping_WooCommerce {
 					/* translators: %s: revenue journal posting error. */
 					$wc_order->add_order_note( sprintf( __( 'Gshoping online revenue posting needs review: %s', 'gshoping' ), $revenue_journal->get_error_message() ) );
 				}
-				$revenue_journal = Gshoping_Accounting::post_woocommerce_order_revenue( $order_id );
-		if ( is_wp_error( $revenue_journal ) ) {
-			/* translators: %s: revenue journal posting error. */
-			$wc_order->add_order_note( sprintf( __( 'Gshoping online revenue posting needs review: %s', 'gshoping' ), $revenue_journal->get_error_message() ) );
-		}
-		$cost_journal = Gshoping_Accounting::post_woocommerce_order_cogs( $order_id );
+				$cost_journal = Gshoping_Accounting::post_woocommerce_order_cogs( $order_id );
 				if ( is_wp_error( $cost_journal ) ) {
 					/* translators: %s: accounting posting error. */
 					$wc_order->add_order_note( sprintf( __( 'Gshoping COGS posting needs review: %s', 'gshoping' ), $cost_journal->get_error_message() ) );
 				}
 				return;
 			}
-			if ( 'gshoping_duplicate_sale_batch' !== $result->get_error_code() ) {
-				$wc_order->add_order_note(
-					sprintf(
-						/* translators: %s: stock synchronization error. */
-						__( 'Gshoping stock sync failed. Do not fulfil this order until the stock difference is reviewed. Error: %s', 'gshoping' ),
-						$result->get_error_message()
-					)
-				);
-				Gshoping_Audit::record(
-					'woocommerce_order_stock_sync_failed',
-					'order',
-					$order_id,
-					array( 'error_code' => sanitize_key( $result->get_error_code() ) )
-				);
-			}
+			$wc_order->add_order_note(
+				sprintf(
+					/* translators: %s: stock synchronization error. */
+					__( 'Gshoping stock sync failed. Do not fulfil this order until the stock difference is reviewed. Error: %s', 'gshoping' ),
+					$result->get_error_message()
+				)
+			);
+			Gshoping_Audit::record(
+				'woocommerce_order_stock_sync_failed',
+				'order',
+				$order_id,
+				array( 'error_code' => sanitize_key( $result->get_error_code() ) )
+			);
 			return;
 		}
 
 		$wc_order->add_order_note( __( 'Gshoping stock ledger updated for this WooCommerce order.', 'gshoping' ) );
+		$revenue_journal = Gshoping_Accounting::post_woocommerce_order_revenue( $order_id );
+		if ( is_wp_error( $revenue_journal ) ) {
+			/* translators: %s: revenue journal posting error. */
+			$wc_order->add_order_note( sprintf( __( 'Gshoping online revenue posting needs review: %s', 'gshoping' ), $revenue_journal->get_error_message() ) );
+		}
 		$cost_journal = Gshoping_Accounting::post_woocommerce_order_cogs( $order_id );
 		if ( is_wp_error( $cost_journal ) ) {
 			/* translators: %s: accounting posting error. */
