@@ -821,6 +821,190 @@ final class Gshoping_Accounting {
 		return absint( $journal_id );
 	}
 
+
+	/**
+	 * Post known cost of goods sold for a paid WooCommerce order.
+	 *
+	 * @param int $order_id WooCommerce order ID.
+	 * @return int|WP_Error Journal ID, zero when no known cost is available, or error.
+	 */
+	public static function post_woocommerce_order_cogs( $order_id ) {
+		$order = wc_get_order( absint( $order_id ) );
+		if ( ! $order instanceof WC_Order || 'gshoping_pos' === $order->get_created_via() ) {
+			return new WP_Error( 'gshoping_wc_cogs_order_invalid', __( 'Only online WooCommerce orders can receive this COGS posting.', 'gshoping' ) );
+		}
+
+		global $wpdb;
+		$movement_table = $wpdb->prefix . 'gshoping_stock_movements';
+		$cost_data = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT
+					COALESCE(SUM(CASE WHEN cost_status = %s THEN total_cost ELSE 0 END), 0.00) AS known_cost,
+					COALESCE(SUM(CASE WHEN cost_status <> %s THEN 1 ELSE 0 END), 0) AS unknown_count
+				FROM %i
+				WHERE reference_type = %s AND reference_id = %d AND movement_type = %s',
+				'known',
+				'known',
+				$movement_table,
+				'wc_order',
+				$order->get_id(),
+				'sale'
+			)
+		);
+		if ( ! $cost_data ) {
+			return new WP_Error( 'gshoping_wc_cogs_data_missing', __( 'WooCommerce sale cost movements could not be read.', 'gshoping' ) );
+		}
+
+		$journal_id = self::post_stock_cost_journal(
+			$order,
+			$cost_data,
+			'wc_order_cogs',
+			$order->get_id(),
+			'gshoping-wc-order-cogs-' . $order->get_id(),
+			sprintf(
+				/* translators: %s: WooCommerce order number. */
+				__( 'WooCommerce order COGS #%s', 'gshoping' ),
+				$order->get_order_number()
+			),
+			false
+		);
+		if ( ! is_wp_error( $journal_id ) && $journal_id ) {
+			$order->update_meta_data( '_gshoping_accounting_cogs_journal_id', absint( $journal_id ) );
+			$order->save();
+		}
+		return $journal_id;
+	}
+
+	/**
+	 * Reverse known COGS when online-order stock is returned or cancelled.
+	 *
+	 * @param int    $order_id Parent WooCommerce order ID.
+	 * @param string $kind Return event kind: refund or cancellation.
+	 * @param int    $event_id Refund ID or order ID.
+	 * @param array  $movement_ids Immutable return movement IDs.
+	 * @return int|WP_Error Journal ID, zero when no known cost is available, or error.
+	 */
+	public static function post_woocommerce_return_cogs( $order_id, $kind, $event_id, $movement_ids ) {
+		$order = wc_get_order( absint( $order_id ) );
+		$kind = sanitize_key( $kind );
+		if ( ! $order instanceof WC_Order || 'gshoping_pos' === $order->get_created_via() || ! in_array( $kind, array( 'refund', 'cancellation' ), true ) || ! is_array( $movement_ids ) ) {
+			return new WP_Error( 'gshoping_wc_return_cogs_invalid', __( 'WooCommerce return cost data is invalid.', 'gshoping' ) );
+		}
+		$movement_ids = array_values( array_unique( array_filter( array_map( 'absint', $movement_ids ) ) ) );
+		if ( empty( $movement_ids ) ) {
+			return 0;
+		}
+
+		global $wpdb;
+		$movement_table = $wpdb->prefix . 'gshoping_stock_movements';
+		$movement_ids_sql = implode( ',', $movement_ids );
+		$cost_data = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT
+					COALESCE(SUM(CASE WHEN cost_status = %s THEN total_cost ELSE 0 END), 0.00) AS known_cost,
+					COALESCE(SUM(CASE WHEN cost_status <> %s THEN 1 ELSE 0 END), 0) AS unknown_count
+				FROM %i
+				WHERE id IN (' . $movement_ids_sql . ') AND movement_type = %s',
+				'known',
+				'known',
+				$movement_table,
+				'sale_return'
+			)
+		);
+		if ( ! $cost_data ) {
+			return new WP_Error( 'gshoping_wc_return_cogs_data_missing', __( 'WooCommerce returned-stock cost movements could not be read.', 'gshoping' ) );
+		}
+
+		$source_type = 'refund' === $kind ? 'wc_refund_cogs' : 'wc_cancel_cogs';
+		$source_id = absint( $event_id );
+		if ( 'refund' === $kind ) {
+			/* translators: %s: WooCommerce refund ID. */
+			$description = sprintf( __( 'WooCommerce refund COGS reversal #%s', 'gshoping' ), $source_id );
+		} else {
+			/* translators: %s: WooCommerce order number. */
+			$description = sprintf( __( 'WooCommerce cancellation COGS reversal #%s', 'gshoping' ), $order->get_order_number() );
+		}
+		$idempotency_key = 'gshoping-wc-' . $kind . '-cogs-' . $source_id;
+		return self::post_stock_cost_journal( $order, $cost_data, $source_type, $source_id, $idempotency_key, $description, true );
+	}
+
+	/**
+	 * Create a balanced inventory/COGS journal from immutable stock cost data.
+	 *
+	 * @param WC_Order $order Parent WooCommerce order.
+	 * @param object   $cost_data Known cost and incomplete-cost row counts.
+	 * @param string   $source_type Journal source type.
+	 * @param int      $source_id Journal source ID.
+	 * @param string   $idempotency_key Unique journal key.
+	 * @param string   $description Journal description.
+	 * @param bool     $reverse Whether this is a return/cancellation reversal.
+	 * @return int|WP_Error Journal ID or zero when no known cost exists.
+	 */
+	private static function post_stock_cost_journal( $order, $cost_data, $source_type, $source_id, $idempotency_key, $description, $reverse ) {
+		$known_cost = self::parse_amount( isset( $cost_data->known_cost ) ? $cost_data->known_cost : '0.00' );
+		if ( is_wp_error( $known_cost ) ) {
+			return new WP_Error( 'gshoping_wc_cost_invalid', __( 'WooCommerce stock cost total is invalid.', 'gshoping' ) );
+		}
+		$unknown_count = isset( $cost_data->unknown_count ) ? absint( $cost_data->unknown_count ) : 0;
+		if ( $unknown_count > 0 ) {
+			$order->update_meta_data( '_gshoping_accounting_cost_warning', 'yes' );
+			if ( 'yes' !== $order->get_meta( '_gshoping_accounting_cost_warning_noted', true ) ) {
+				$order->add_order_note( __( 'Gshoping could not fully value this sale or return because some stock has incomplete historical cost. Reconcile inventory cost before relying on gross-profit reports.', 'gshoping' ) );
+				$order->update_meta_data( '_gshoping_accounting_cost_warning_noted', 'yes' );
+			}
+			$order->save();
+		}
+		if ( 0 >= $known_cost['cents'] ) {
+			return 0;
+		}
+
+		global $wpdb;
+		$account_table = $wpdb->prefix . 'gshoping_accounts';
+		$debit_code = $reverse ? '1200' : '5000';
+		$credit_code = $reverse ? '5000' : '1200';
+		$account_ids = array();
+		foreach ( array( $debit_code, $credit_code ) as $code ) {
+			$account_ids[ $code ] = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE account_code = %s AND is_active = 1',
+					$account_table,
+					$code
+				)
+			);
+			if ( ! $account_ids[ $code ] ) {
+				return new WP_Error( 'gshoping_wc_cost_account_missing', __( 'The inventory or cost-of-goods-sold account is missing or inactive.', 'gshoping' ) );
+			}
+		}
+		$lines = array(
+			array(
+				'account_id' => (int) $account_ids[ $debit_code ],
+				'debit'      => $known_cost['amount'],
+				'credit'     => '0.00',
+				'memo'       => $reverse ? 'WooCommerce return inventory restoration' : 'WooCommerce cost of goods sold',
+			),
+			array(
+				'account_id' => (int) $account_ids[ $credit_code ],
+				'debit'      => '0.00',
+				'credit'     => $known_cost['amount'],
+				'memo'       => $reverse ? 'WooCommerce return COGS reversal' : 'WooCommerce inventory cost release',
+			),
+		);
+		$created = $order->get_date_created();
+		$entry_date = $created ? $created->date( 'Y-m-d' ) : current_time( 'Y-m-d' );
+		return self::create_entry(
+			array(
+				'entry_date'      => $entry_date,
+				'description'     => $description,
+				'idempotency_key' => $idempotency_key,
+				'source_type'     => $source_type,
+				'source_id'       => absint( $source_id ),
+				'lines'           => $lines,
+			),
+			true
+		);
+	}
+
+
 	/**
 	 * Reverse a posted entry once, using opposite debit/credit lines.
 	 *

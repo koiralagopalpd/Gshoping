@@ -946,6 +946,7 @@ gshoping_integration_assert( 5 === count( $movement_history ) && 'sale' === $mov
 // Online order sales must sync to the same ledger without a logged-in cashier.
 $order_product = new WC_Product_Simple();
 $order_product->set_name( 'Gshoping Online Order Sample' );
+$order_product->update_meta_data( '_gshoping_cost_price', '3.25' );
 $order_product->set_status( 'publish' );
 $order_product_id = $order_product->save();
 $order_opening = Gshoping_Inventory::record_movement(
@@ -968,6 +969,16 @@ $online_order->save();
 wp_set_current_user( 0 );
 Gshoping_WooCommerce::order_status_changed( $online_order->get_id(), 'pending', 'processing', $online_order );
 gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $order_product_id ), 'Paid WooCommerce order deducts stock from the shared ledger' );
+$order_cogs_id = absint( $online_order->get_meta( '_gshoping_accounting_cogs_journal_id', true ) );
+$order_cogs_entry = $order_cogs_id ? Gshoping_Accounting::get_entry( $order_cogs_id ) : false;
+gshoping_integration_assert( $order_cogs_entry && 'wc_order_cogs' === $order_cogs_entry->source_type && 2 === count( $order_cogs_entry->lines ), 'Online WooCommerce sale posts a balanced COGS and inventory journal' );
+$order_cogs_codes = array_map(
+	static function ( $journal_line ) {
+		return $journal_line->account_code;
+	},
+	$order_cogs_entry ? $order_cogs_entry->lines : array()
+);
+gshoping_integration_assert( in_array( '5000', $order_cogs_codes, true ) && in_array( '1200', $order_cogs_codes, true ), 'Online order COGS journal debits COGS and credits inventory' );
 Gshoping_WooCommerce::order_status_changed( $online_order->get_id(), 'processing', 'completed', $online_order );
 gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $order_product_id ), 'Processing-to-completed transition does not deduct online order stock twice' );
 // Refunds restore only quantities sold and are idempotent per refund.
@@ -1057,6 +1068,16 @@ $return_balance_value = (float) $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( 15.0 === $return_balance_value, 'Partial refund restores stock at its original cost to inventory value' );
+$refund_cogs_entry_id = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE source_type = %s AND source_id = %d',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'wc_refund_cogs',
+		$return_refund->get_id()
+	)
+);
+$refund_cogs_entry = $refund_cogs_entry_id ? Gshoping_Accounting::get_entry( $refund_cogs_entry_id ) : false;
+gshoping_integration_assert( $refund_cogs_entry && 2 === count( $refund_cogs_entry->lines ), 'Partial online refund posts a balanced COGS reversal and inventory restoration' );
 Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $return_refund->get_id() );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Replayed refund does not restore stock twice' );
 $cancel_order = wc_create_order();
@@ -1081,6 +1102,16 @@ $return_cancelled_value = (float) $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( 15.0 === $return_cancelled_value, 'Cancellation restores inventory value at the original sale cost' );
+$cancel_cogs_entry_id = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE source_type = %s AND source_id = %d',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'wc_cancel_cogs',
+		$cancel_order->get_id()
+	)
+);
+$cancel_cogs_entry = $cancel_cogs_entry_id ? Gshoping_Accounting::get_entry( $cancel_cogs_entry_id ) : false;
+gshoping_integration_assert( $cancel_cogs_entry && 2 === count( $cancel_cogs_entry->lines ), 'Online cancellation posts a balanced COGS reversal and inventory restoration' );
 Gshoping_Order_Returns::handle_cancel( $cancel_order->get_id() );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Repeated cancellation callback does not restore stock twice' );
 wp_set_current_user( 1 );
