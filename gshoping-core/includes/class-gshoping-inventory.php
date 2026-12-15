@@ -657,21 +657,27 @@ final class Gshoping_Inventory {
 		$branch_table  = $wpdb->prefix . 'gshoping_branches';
 		$branch_id     = absint( $branch_id );
 		$limit         = min( 1000, max( 1, absint( $limit ) ) );
-		$where         = $branch_id ? $wpdb->prepare( ' WHERE s.branch_id = %d', $branch_id ) : '';
-		$count         = (int) $wpdb->get_var(
+		$count = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				'SELECT COUNT(*) FROM %i AS s' . ( $branch_id ? ' WHERE s.branch_id = %d' : '' ),
-				... ( $branch_id ? array( $balance_table, $branch_id ) : array( $balance_table ) )
+				'SELECT COUNT(*) FROM %i AS s WHERE ( %d = 0 OR s.branch_id = %d )',
+				$balance_table,
+				$branch_id,
+				$branch_id
 			)
 		);
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT s.branch_id, s.product_id, s.variation_id, s.quantity, b.name AS branch_name
 				FROM %i AS s
-				LEFT JOIN %i AS b ON b.id = s.branch_id' . $where . '
+				LEFT JOIN %i AS b ON b.id = s.branch_id
+				WHERE ( %d = 0 OR s.branch_id = %d )
 				ORDER BY s.product_id ASC, s.variation_id ASC, s.branch_id ASC
 				LIMIT %d',
-				... ( $branch_id ? array( $balance_table, $branch_table, $branch_id, $limit ) : array( $balance_table, $branch_table, $limit ) )
+				$balance_table,
+				$branch_table,
+				$branch_id,
+				$branch_id,
+				$limit
 			)
 		);
 		$items = array();
@@ -690,7 +696,7 @@ final class Gshoping_Inventory {
 		return array(
 			'items'          => $items,
 			'balance_count'  => $count,
-			'displayed_count'=> count( $items ),
+			'displayed_count' => count( $items ),
 			'total_quantity' => $total_quantity,
 			'truncated'      => $count > $limit,
 		);
@@ -700,22 +706,26 @@ final class Gshoping_Inventory {
 	/**
 	 * Get products whose ledger balance is at or below their WooCommerce low-stock threshold.
 	 *
-	 * @param int $limit Maximum rows to inspect, capped at 1000.
+	 * @param int $limit Maximum matching rows to return, capped at 1000.
+	 * @param int $branch_id Optional branch ID; zero includes every branch.
 	 * @return array
 	 */
 	public static function get_low_stock_items( $limit = 500, $branch_id = 0 ) {
 		global $wpdb;
 
-		$table = $wpdb->prefix . 'gshoping_stock_balances';
-		$limit = min( 1000, max( 1, absint( $limit ) ) );
-		$rows  = $wpdb->get_results(
+		$table     = $wpdb->prefix . 'gshoping_stock_balances';
+		$limit     = min( 1000, max( 1, absint( $limit ) ) );
+		$branch_id = absint( $branch_id );
+		$rows      = $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT branch_id, product_id, variation_id, quantity
 				FROM %i
+				WHERE ( %d = 0 OR branch_id = %d )
 				ORDER BY quantity ASC, product_id ASC
-				LIMIT %d',
+				LIMIT 5000',
 				$table,
-				$limit
+				$branch_id,
+				$branch_id
 			)
 		);
 
@@ -741,7 +751,7 @@ final class Gshoping_Inventory {
 			}
 		}
 
-		return $items;
+		return array_slice( $items, 0, $limit );
 	}
 
 	/**
@@ -819,6 +829,7 @@ final class Gshoping_Inventory {
 	 * Get the latest stock movements across all branches.
 	 *
 	 * @param int $limit Maximum rows, capped at 100.
+	 * @param int $branch_id Optional branch ID; zero includes every branch.
 	 * @return array
 	 */
 	public static function get_recent_movements( $limit = 50, $branch_id = 0 ) {

@@ -873,7 +873,12 @@ $opening_movement_id = Gshoping_Inventory::record_movement(
 gshoping_integration_assert( is_int( $opening_movement_id ) && $opening_movement_id > 0, 'Opening stock movement is recorded in the ledger' );
 gshoping_integration_assert( 10.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Opening stock creates the expected branch balance' );
 $stock_report = Gshoping_Inventory::get_stock_on_hand_report( $main_branch_id, 100 );
-$stock_report_ids = array_map( static function ( $item ) { return (int) $item->product_id; }, $stock_report['items'] );
+$stock_report_ids = array_map(
+	static function ( $item ) {
+		return (int) $item->product_id;
+	},
+	$stock_report['items']
+);
 gshoping_integration_assert( in_array( $product_id, $stock_report_ids, true ), 'Stock-on-hand report includes the opening product balance' );
 gshoping_integration_assert( 1 === $stock_report['balance_count'] && 10.0 === (float) $stock_report['total_quantity'], 'Stock-on-hand report returns branch totals and row count' );
 $empty_branch_stock = Gshoping_Inventory::get_stock_on_hand_report( 999999, 100 );
