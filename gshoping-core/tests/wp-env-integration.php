@@ -375,6 +375,20 @@ gshoping_integration_assert(
 $duplicate_reversal = Gshoping_Accounting::reverse_entry( $journal_id, 'integration-journal-reversal-002', '2026-12-17' );
 gshoping_integration_assert( is_wp_error( $duplicate_reversal ) && 'gshoping_journal_already_reversed' === $duplicate_reversal->get_error_code(), 'A journal entry cannot be reversed more than once' );
 
+$cash_ledger = Gshoping_Accounting::get_general_ledger( $cash_account_id, '2026-12-15', '2026-12-16' );
+gshoping_integration_assert( is_array( $cash_ledger ) && 3 === count( $cash_ledger['lines'] ), 'General ledger returns the account activity in date order' );
+gshoping_integration_assert( '0.00' === $cash_ledger['opening_balance'] && '-25.00' === $cash_ledger['closing_balance'], 'General ledger calculates exact opening and running closing balances' );
+$income_statement = Gshoping_Accounting::get_income_statement( '2026-12-15', '2026-12-16' );
+gshoping_integration_assert(
+	is_array( $income_statement ) && '0.00' === $income_statement['income_total'] && '25.00' === $income_statement['expense_total'] && '-25.00' === $income_statement['net_income'],
+	'Income statement reports net income from posted income and expense accounts'
+);
+$balance_sheet = Gshoping_Accounting::get_balance_sheet( '2026-12-16' );
+gshoping_integration_assert(
+	is_array( $balance_sheet ) && '-25.00' === $balance_sheet['asset_total'] && '-25.00' === $balance_sheet['unclosed_earnings'] && true === $balance_sheet['is_balanced'],
+	'Balance sheet includes unclosed earnings and remains balanced as of the selected date'
+);
+
 $trial_balance = Gshoping_Accounting::get_trial_balance();
 $trial_debit_total = 0.0;
 $trial_credit_total = 0.0;
