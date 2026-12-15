@@ -529,8 +529,8 @@ final class Gshoping_Accounting {
 	/**
 	 * Automatically post the payment and revenue side of a completed POS sale.
 	 *
-	 * Cost of goods sold is deliberately excluded until historical inventory cost
-	 * snapshots are implemented and reconciled with the stock valuation method.
+	 * Known cost of goods sold and inventory release are posted from immutable
+	 * weighted-average stock-cost movements when the cost history is complete.
 	 *
 	 * @param int $order_id POS WooCommerce order ID.
 	 * @return int|WP_Error Journal entry ID or error.
@@ -2022,7 +2022,7 @@ final class Gshoping_Accounting {
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Accounting', 'gshoping' ); ?></h1>
 			<div class="notice notice-info inline">
-				<p><?php echo esc_html__( 'POS tender and sales revenue, plus POS cash and store-credit returns, are posted automatically. Cost of goods sold and inventory valuation, online WooCommerce orders, purchase invoices, supplier payments and statutory tax treatment are not yet fully automated. These reports are incomplete management views; have an accountant verify the chart and tax treatment before relying on them.', 'gshoping' ); ?></p>
+				<p><?php echo esc_html__( 'POS tender and revenue, POS returns, and known inventory cost/COGS for supported POS and online WooCommerce sales and returns are posted automatically when stock-cost history is complete. Immediate cash/bank income and expense entries are supported. Supplier invoice/payment journals, cash/bank reconciliation, dedicated cash-flow reporting and statutory tax treatment are not yet fully automated. These are management reports, not approved statutory filings; have an accountant verify the chart and tax treatment before relying on them.', 'gshoping' ); ?></p>
 			</div>
 			<?php if ( isset( $_GET['journal'] ) && 'posted' === sanitize_key( wp_unslash( $_GET['journal'] ) ) ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Balanced journal entry posted.', 'gshoping' ); ?></p></div>
