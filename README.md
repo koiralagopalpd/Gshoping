@@ -77,15 +77,15 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 ### Phase 6 — Online shopping storefront
 - [x] Responsive storefront homepage and category navigation via the [gshoping_storefront] shortcode; displays published WooCommerce products in a mobile-responsive grid and includes product search and category filters (all six CI jobs passed in workflow #320).
 - [x] Product listing supports category and brand filters, product search, sorting by newest/price/name, and pagination; brand filtering and sort controls verified in workflow #324.
-- [ ] Product detail page with full description, images, stock/availability and purchase options.
-- [ ] Product details, variants, gallery and availability.
-- [ ] Cart, checkout and customer account.
-- [ ] Order history, order status and delivery tracking.
-- [ ] Delivery zones, shipping rates and fulfilment workflow.
+- [x] Responsive WooCommerce product detail page with full description, image/gallery, stock/availability and native purchase options (real WordPress/WooCommerce integration and all six CI jobs passed in workflow #331).
+- [x] Product details, variable-product options, gallery and availability are rendered through WooCommerce native product data (verified in workflow #331).
+- [x] Cart and checkout shortcodes delegate to WooCommerce native cart/checkout pages; customer account shortcode delegates to native account/login/order-history functionality (all six CI jobs passed in workflows #333–#335).
+- [x] Customer order history is available through the WooCommerce account page; guest order tracking uses the native order number + billing email form (all six CI jobs passed in workflows #335–#337).
+- [ ] Configure and test WooCommerce delivery zones, shipping rates, destination coverage and fulfilment workflow; the read-only Store readiness page now reports enabled shipping methods, but shop-specific delivery settings still require owner verification.
 - [ ] Coupons and promotions.
-- [ ] Online orders use the same stock controls as POS.
+- [x] Online WooCommerce orders use the shared inventory ledger and idempotent refund/cancellation restoration, verified in workflows #156 and #169.
 
-### Phase 7 — Accounting and financial records
+### Phase 6A — Store configuration and launch readiness\n- [x] Add a read-only Store readiness admin page covering WooCommerce activation, NPR currency, Nepal base country, Kathmandu timezone, cart/checkout/account pages, terms page, payment methods, shipping methods, tax settings, HTTPS and transactional email review (real WordPress/WooCommerce integration and all five PHP quality jobs passed in workflow #341). The checklist detects configuration only; it does not change settings or certify legal, tax, payment or delivery compliance.\n- [ ] Verify actual shop address, currency, timezone, terms, tax treatment, delivery coverage, payment provider credentials and transactional email delivery with the owner before launch.\n\n### Phase 7 — Accounting and financial records
 - [ ] Chart of accounts and double-entry journal foundation.
 - [ ] Sales, purchases, receipts, payments and refunds posting rules.
 - [ ] Expenses and income entries.
