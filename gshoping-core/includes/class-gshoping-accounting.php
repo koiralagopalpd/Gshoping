@@ -1374,10 +1374,10 @@ final class Gshoping_Accounting {
 	private static function get_woocommerce_payment_account_code( $order ) {
 		$method = sanitize_key( $order->get_payment_method() );
 		$default = '1100';
-		if ( $order->is_paid() ) {
-			if ( 'cod' === $method ) {
-				$default = '1000';
-			} elseif ( 'bacs' === $method ) {
+		if ( 'cod' === $method ) {
+			$default = $order->get_date_paid() ? '1000' : '1100';
+		} elseif ( $order->is_paid() ) {
+			if ( 'bacs' === $method ) {
 				$default = '1010';
 			} elseif ( 'cheque' === $method ) {
 				$default = '1030';
