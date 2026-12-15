@@ -1702,13 +1702,30 @@ gshoping_integration_assert( $pos_order && 'yes' === $pos_order->get_meta( '_gsh
 $pos_journal_id = absint( $pos_order ? $pos_order->get_meta( '_gshoping_accounting_journal_id', true ) : 0 );
 gshoping_integration_assert( $pos_journal_id > 0 && $pos_checkout['accounting_journal_id'] === $pos_journal_id && empty( $pos_checkout['accounting_warning'] ), 'Successful POS checkout automatically posts its accounting journal' );
 $pos_journal = Gshoping_Accounting::get_entry( $pos_journal_id );
+$pos_sale_cost = $wpdb->get_row(
+	$wpdb->prepare(
+		'SELECT unit_cost, total_cost, cost_status FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s',
+		$wpdb->prefix . 'gshoping_stock_movements',
+		'pos_order',
+		$pos_order->get_id(),
+		'sale'
+	)
+);
+gshoping_integration_assert( $pos_sale_cost && 'known' === $pos_sale_cost->cost_status && (float) $pos_sale_cost->total_cost > 0, 'POS sale movement snapshots known moving-average inventory cost' );
+$pos_journal_codes = array_map(
+	static function ( $journal_line ) {
+		return $journal_line->account_code;
+	},
+	$pos_journal ? $pos_journal->lines : array()
+);
+gshoping_integration_assert( in_array( '5000', $pos_journal_codes, true ) && in_array( '1200', $pos_journal_codes, true ), 'POS accounting journal posts cost of goods sold and inventory release' );
 gshoping_integration_assert(
 	$pos_journal && 'pos_sale' === $pos_journal->source_type && (int) $pos_order->get_id() === (int) $pos_journal->source_id,
 	'POS accounting journal is linked to its source order'
 );
 gshoping_integration_assert(
-	$pos_journal && 'posted' === $pos_journal->status && $pos_journal->total_debit === $pos_journal->total_credit && 2 === count( $pos_journal->lines ),
-	'Cash POS journal balances cash against sales revenue'
+	$pos_journal && 'posted' === $pos_journal->status && $pos_journal->total_debit === $pos_journal->total_credit && 4 === count( $pos_journal->lines ),
+	'Cash POS journal balances cash, sales revenue, COGS and inventory'
 );
 $pos_journal_replay = Gshoping_Accounting::post_pos_sale( $pos_order->get_id() );
 gshoping_integration_assert( $pos_journal_id === $pos_journal_replay, 'Repeating POS accounting posting returns the same journal without duplicates' );
@@ -1793,7 +1810,7 @@ gshoping_integration_assert( is_array( $pos_saved_tenders ) && 2 === count( $pos
 $pos_split_journal_id = absint( $pos_split_order ? $pos_split_order->get_meta( '_gshoping_accounting_journal_id', true ) : 0 );
 $pos_split_journal = $pos_split_journal_id ? Gshoping_Accounting::get_entry( $pos_split_journal_id ) : null;
 gshoping_integration_assert(
-	$pos_split_journal && 3 === count( $pos_split_journal->lines ) && $pos_split_journal->total_debit === $pos_split_journal->total_credit,
+	$pos_split_journal && 5 === count( $pos_split_journal->lines ) && $pos_split_journal->total_debit === $pos_split_journal->total_credit,
 	'POS split cash and card tenders post two debit lines against one sales credit'
 );
 $split_payment_accounts = array_map(
