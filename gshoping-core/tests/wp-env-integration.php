@@ -1609,6 +1609,33 @@ $return_row = $wpdb->get_row( $wpdb->prepare( 'SELECT credit_amount FROM %i WHER
 $credit_row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE return_id = %d', $wpdb->prefix . 'gshoping_supplier_credits', $partial_supplier_return ) );
 gshoping_integration_assert( $return_row && abs( 0.25 * (float) $purchase_items[0]->unit_cost - (float) $return_row->credit_amount ) < 0.00001, 'Supplier return calculates credit using the original purchase unit cost' );
 gshoping_integration_assert( $credit_row && 'pending' === $credit_row->status && (int) $credit_row->supplier_id === $purchase_supplier_id, 'Supplier credit record is linked to the correct supplier and return' );
+$supplier_credit_journal = $wpdb->get_row(
+	$wpdb->prepare(
+		'SELECT id, total_debit, total_credit, source_type, source_id FROM %i WHERE idempotency_key = %s',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'supplier-credit-' . (int) $credit_row->id
+	)
+);
+gshoping_integration_assert(
+	$supplier_credit_journal && 'supplier_credit' === $supplier_credit_journal->source_type && (int) $supplier_credit_journal->source_id === (int) $credit_row->id && (float) $supplier_credit_journal->total_debit === (float) $supplier_credit_journal->total_credit,
+	'Supplier return automatically posts an idempotent balanced supplier-credit journal'
+);
+$supplier_credit_lines = $wpdb->get_results(
+	$wpdb->prepare(
+		'SELECT a.account_code, l.debit, l.credit FROM %i l INNER JOIN %i a ON a.id = l.account_id WHERE l.entry_id = %d',
+		$wpdb->prefix . 'gshoping_journal_lines',
+		$wpdb->prefix . 'gshoping_accounts',
+		(int) $supplier_credit_journal->id
+	)
+);
+$supplier_credit_accounts = array();
+foreach ( $supplier_credit_lines as $supplier_credit_line ) {
+	$supplier_credit_accounts[ $supplier_credit_line->account_code ] = $supplier_credit_line;
+}
+gshoping_integration_assert(
+	isset( $supplier_credit_accounts['2000'], $supplier_credit_accounts['1200'] ) && (float) $supplier_credit_accounts['2000']->debit > 0 && (float) $supplier_credit_accounts['1200']->credit > 0,
+	'Supplier return journal debits Accounts Payable and credits Inventory at original purchase cost'
+);
 $credit_invoice_id = Gshoping_Supplier_Finance::create_invoice(
 	array(
 		'supplier_id' => $purchase_supplier_id,
@@ -1644,8 +1671,8 @@ gshoping_integration_assert(
 	'Supplier reconciliation totals issued and fully applied supplier credits without double-counting them'
 );
 gshoping_integration_assert(
-	$purchase_supplier_reconciliation && abs( (float) $purchase_supplier_reconciliation[0]['difference'] - 10.00 ) < 0.01,
-	'Supplier reconciliation exposes the unposted supplier-credit difference against Accounts Payable'
+	$purchase_supplier_reconciliation && abs( (float) $purchase_supplier_reconciliation[0]['difference'] ) < 0.01,
+	'Supplier reconciliation balances supplier credits against the automatically posted Accounts Payable journal'
 );
 $return_movement = $wpdb->get_row( $wpdb->prepare( 'SELECT movement_type, quantity FROM %i WHERE reference_type = %s AND reference_id = %d', $wpdb->prefix . 'gshoping_stock_movements', 'purchase_return', $partial_supplier_return ) );
 gshoping_integration_assert( $return_movement && 'purchase_return' === $return_movement->movement_type && 0.25 === (float) $return_movement->quantity, 'Supplier return writes an immutable purchase_return stock movement' );

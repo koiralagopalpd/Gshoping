@@ -310,6 +310,50 @@ final class Gshoping_Accounting {
 	}
 
 	/**
+	 * Post a supplier return credit against inventory and accounts payable.
+	 *
+	 * @param int    $credit_id Supplier credit ID.
+	 * @param string $credit_number Supplier credit reference.
+	 * @param string $entry_date Credit date.
+	 * @param string $amount Credit amount at original purchase cost.
+	 * @return int|WP_Error Journal entry ID or error.
+	 */
+	public static function post_supplier_credit( $credit_id, $credit_number, $entry_date, $amount ) {
+		global $wpdb;
+		$inventory_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s AND is_active = 1', $wpdb->prefix . 'gshoping_accounts', '1200' ) );
+		$payable_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s AND is_active = 1', $wpdb->prefix . 'gshoping_accounts', '2000' ) );
+		if ( ! $credit_id || ! $inventory_id || ! $payable_id ) {
+			return new WP_Error( 'gshoping_supplier_credit_accounts_missing', __( 'Inventory and accounts payable accounts are required.', 'gshoping' ) );
+		}
+		$amount = self::parse_amount( $amount );
+		if ( is_wp_error( $amount ) || 0 >= $amount['cents'] ) {
+			return new WP_Error( 'gshoping_supplier_credit_amount_invalid', __( 'Supplier credit amount must be positive.', 'gshoping' ) );
+		}
+		return self::create_entry(
+			array(
+				'entry_date'      => $entry_date,
+				'description'     => __( 'Supplier purchase return credit', 'gshoping' ) . ' ' . self::text_value( $credit_number ),
+				'idempotency_key' => 'supplier-credit-' . absint( $credit_id ),
+				'source_type'     => 'supplier_credit',
+				'source_id'       => absint( $credit_id ),
+				'lines'           => array(
+					array(
+						'account_id' => $payable_id,
+						'debit'      => $amount['amount'],
+						'credit'     => '0',
+				),
+					array(
+						'account_id' => $inventory_id,
+						'debit'      => '0',
+						'credit'     => $amount['amount'],
+					),
+				),
+			),
+			true
+		);
+	}
+
+	/**
 	 * Post a supplier payment against accounts payable and its cash/bank account.
 	 *
 	 * @param int    $payment_id Supplier payment ID.
@@ -1825,7 +1869,7 @@ final class Gshoping_Accounting {
 		);
 		$ledger_rows = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT COALESCE(si.supplier_id, spi.supplier_id) AS supplier_id,
+				'SELECT COALESCE(si.supplier_id, spi.supplier_id, sc.supplier_id) AS supplier_id,
 					SUM(jl.credit - jl.debit) AS accounting_ap_balance
 				FROM %i je
 				INNER JOIN %i jl ON jl.entry_id = je.id
@@ -1833,9 +1877,10 @@ final class Gshoping_Accounting {
 				LEFT JOIN %i si ON je.source_type = %s AND je.source_id = si.id
 				LEFT JOIN %i sp ON je.source_type = %s AND je.source_id = sp.id
 				LEFT JOIN %i spi ON spi.id = sp.invoice_id
+				LEFT JOIN %i sc ON je.source_type = %s AND je.source_id = sc.id
 				WHERE a.account_code = %s AND je.status = %s
-					AND je.source_type IN (%s, %s)
-				GROUP BY COALESCE(si.supplier_id, spi.supplier_id)',
+					AND je.source_type IN (%s, %s, %s)
+				GROUP BY COALESCE(si.supplier_id, spi.supplier_id, sc.supplier_id)',
 				$entries,
 				$lines,
 				$accounts,
@@ -1844,10 +1889,13 @@ final class Gshoping_Accounting {
 				$payments,
 				'supplier_payment',
 				$invoices,
+				$credits,
+				'supplier_credit',
 				'2000',
 				'posted',
 				'supplier_invoice',
-				'supplier_payment'
+				'supplier_payment',
+				'supplier_credit'
 			)
 		);
 

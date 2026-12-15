@@ -278,10 +278,24 @@ final class Gshoping_Purchase_Returns {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_purchase_return_credit_record_failed', __( 'Could not create the supplier credit record.', 'gshoping' ) );
 		}
+		$credit_id = (int) $wpdb->insert_id;
+		$credit_number = 'SC-' . str_pad( (string) $return_id, 8, '0', STR_PAD_LEFT );
 
 		if ( false === $wpdb->query( 'COMMIT' ) ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_purchase_return_commit_failed', __( 'Could not commit the supplier return.', 'gshoping' ) );
+		}
+		$journal_id = Gshoping_Accounting::post_supplier_credit( $credit_id, $credit_number, substr( $now, 0, 10 ), $total_credit );
+		if ( is_wp_error( $journal_id ) ) {
+			Gshoping_Audit::record(
+				'supplier_credit_journal_failed',
+				'supplier_credit',
+				$credit_id,
+				array(
+					'return_id' => $return_id,
+					'error_code' => $journal_id->get_error_code(),
+				)
+			);
 		}
 		Gshoping_Audit::record(
 			'supplier_purchase_returned',
