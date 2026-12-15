@@ -1724,8 +1724,16 @@ $bank_test_entry = Gshoping_Accounting::post_entry(
 		'source_type' => 'integration_test',
 		'source_id' => 1099,
 		'lines' => array(
-			array( 'account_id' => $bank_test_account, 'debit' => '25.00', 'credit' => '0' ),
-			array( 'account_id' => $bank_test_income, 'debit' => '0', 'credit' => '25.00' ),
+			array(
+				'account_id' => $bank_test_account,
+				'debit' => '25.00',
+				'credit' => '0',
+			),
+			array(
+				'account_id' => $bank_test_income,
+				'debit' => '0',
+				'credit' => '25.00',
+			),
 		),
 	)
 );

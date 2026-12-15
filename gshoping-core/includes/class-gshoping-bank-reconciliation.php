@@ -142,7 +142,16 @@ final class Gshoping_Bank_Reconciliation {
 			return new WP_Error( 'gshoping_bank_reconciliation_save_failed', __( 'The statement period could not be saved.', 'gshoping' ) );
 		}
 		$id = (int) $wpdb->insert_id;
-		Gshoping_Audit::record( 'bank_reconciliation_created', 'bank_reconciliation', $id, array( 'account_id' => $account_id, 'start_date' => $start_date, 'end_date' => $end_date ) );
+		Gshoping_Audit::record(
+			'bank_reconciliation_created',
+			'bank_reconciliation',
+			$id,
+			array(
+				'account_id' => $account_id,
+				'start_date' => $start_date,
+				'end_date' => $end_date,
+			)
+		);
 		return $id;
 	}
 
@@ -332,7 +341,10 @@ final class Gshoping_Bank_Reconciliation {
 				'status' => 'reconciled',
 				'reconciled_at' => current_time( 'mysql', true ),
 			),
-			array( 'id' => absint( $reconciliation_id ), 'status' => 'open' ),
+			array(
+				'id' => absint( $reconciliation_id ),
+				'status' => 'open',
+			),
 			array( '%s', '%s' ),
 			array( '%d', '%s' )
 		);
@@ -442,7 +454,17 @@ final class Gshoping_Bank_Reconciliation {
 				<input type="hidden" name="action" value="gshoping_create_bank_reconciliation">
 				<?php wp_nonce_field( 'gshoping_create_bank_reconciliation' ); ?>
 				<table class="form-table"><tbody>
-					<tr><th><label for="gshoping-bank-account"><?php echo esc_html__( 'Bank or clearing account', 'gshoping' ); ?></label></th><td><select id="gshoping-bank-account" name="account_id" required><option value=""><?php echo esc_html__( 'Select account', 'gshoping' ); ?></option><?php foreach ( $accounts as $account ) : ?><option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name ); ?></option><?php endforeach; ?></select></td></tr>
+					<tr>
+						<th><label for="gshoping-bank-account"><?php echo esc_html__( 'Bank or clearing account', 'gshoping' ); ?></label></th>
+						<td>
+							<select id="gshoping-bank-account" name="account_id" required>
+								<option value=""><?php echo esc_html__( 'Select account', 'gshoping' ); ?></option>
+								<?php foreach ( $accounts as $account ) : ?>
+									<option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name ); ?></option>
+								<?php endforeach; ?>
+							</select>
+						</td>
+					</tr>
 					<tr><th><label for="gshoping-bank-start"><?php echo esc_html__( 'Statement start date', 'gshoping' ); ?></label></th><td><input id="gshoping-bank-start" type="date" name="start_date" required></td></tr>
 					<tr><th><label for="gshoping-bank-end"><?php echo esc_html__( 'Statement end date', 'gshoping' ); ?></label></th><td><input id="gshoping-bank-end" type="date" name="end_date" required></td></tr>
 					<tr><th><label for="gshoping-bank-opening"><?php echo esc_html__( 'Opening balance', 'gshoping' ); ?></label></th><td><input id="gshoping-bank-opening" type="number" step="0.01" name="opening_balance" required></td></tr>
@@ -457,7 +479,12 @@ final class Gshoping_Bank_Reconciliation {
 				<tr><td colspan="4"><?php echo esc_html__( 'No bank statement periods have been created.', 'gshoping' ); ?></td></tr>
 			<?php else : ?>
 				<?php foreach ( $reconciliations as $row ) : ?>
-					<tr><td><?php echo esc_html( $row->account_code . ' — ' . $row->account_name ); ?></td><td><?php echo esc_html( $row->start_date . ' to ' . $row->end_date ); ?></td><td><?php echo esc_html( ucfirst( $row->status ) ); ?></td><td><a class="button button-small" href="<?php echo esc_url( add_query_arg( array( 'page' => 'gshoping-bank-reconciliation', 'reconciliation_id' => $row->id ), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html__( 'Open', 'gshoping' ); ?></a></td></tr>
+					<tr>
+						<td><?php echo esc_html( $row->account_code . ' — ' . $row->account_name ); ?></td>
+						<td><?php echo esc_html( $row->start_date . ' to ' . $row->end_date ); ?></td>
+						<td><?php echo esc_html( ucfirst( $row->status ) ); ?></td>
+						<td><a class="button button-small" href="<?php echo esc_url( add_query_arg( array( 'page' => 'gshoping-bank-reconciliation', 'reconciliation_id' => $row->id ), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html__( 'Open', 'gshoping' ); ?></a></td>
+					</tr>
 				<?php endforeach; ?>
 			<?php endif; ?>
 			</tbody></table>
