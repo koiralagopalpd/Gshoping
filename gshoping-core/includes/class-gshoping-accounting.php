@@ -263,6 +263,66 @@ final class Gshoping_Accounting {
 	}
 
 	/**
+	 * Post a simple cash or bank expense/income transaction.
+	 *
+	 * @param array $input Transaction fields.
+	 * @return int|WP_Error Posted journal entry ID or error.
+	 */
+	public static function post_expense_or_income( $input ) {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			return new WP_Error( 'gshoping_transaction_forbidden', __( 'You do not have permission to record income or expenses.', 'gshoping' ) );
+		}
+		if ( ! is_array( $input ) ) {
+			return new WP_Error( 'gshoping_transaction_invalid', __( 'Transaction details are invalid.', 'gshoping' ) );
+		}
+		$type = isset( $input['type'] ) ? sanitize_key( self::text_value( $input['type'] ) ) : '';
+		if ( ! in_array( $type, array( 'expense', 'income' ), true ) ) {
+			return new WP_Error( 'gshoping_transaction_type_invalid', __( 'Choose expense or income.', 'gshoping' ) );
+		}
+		$category_id = isset( $input['category_account_id'] ) ? absint( $input['category_account_id'] ) : 0;
+		$payment_id = isset( $input['payment_account_id'] ) ? absint( $input['payment_account_id'] ) : 0;
+		$category = self::get_account( $category_id );
+		$payment = self::get_account( $payment_id );
+		$expected_type = 'expense' === $type ? 'expense' : 'income';
+		if ( ! $category || ! (int) $category->is_active || $expected_type !== $category->account_type ) {
+			return new WP_Error( 'gshoping_transaction_category_invalid', __( 'Choose an active expense or income category matching the transaction type.', 'gshoping' ) );
+		}
+		if ( ! $payment || ! (int) $payment->is_active || 'asset' !== $payment->account_type ) {
+			return new WP_Error( 'gshoping_transaction_payment_invalid', __( 'Choose an active cash, bank or other asset account.', 'gshoping' ) );
+		}
+		$amount = self::parse_amount( isset( $input['amount'] ) ? $input['amount'] : '' );
+		if ( is_wp_error( $amount ) || 0 >= $amount['cents'] ) {
+			return new WP_Error( 'gshoping_transaction_amount_invalid', __( 'Enter an amount greater than zero with no more than two decimal places.', 'gshoping' ) );
+		}
+		$description = isset( $input['description'] ) ? self::text_value( $input['description'] ) : '';
+		if ( '' === $description ) {
+			return new WP_Error( 'gshoping_transaction_description_required', __( 'A transaction description is required.', 'gshoping' ) );
+		}
+		$amount_text = $amount['amount'];
+		$category_line = array(
+			'account_id' => $category_id,
+			'debit'      => 'expense' === $type ? $amount_text : '0',
+			'credit'     => 'income' === $type ? $amount_text : '0',
+			'memo'       => isset( $input['memo'] ) ? self::text_value( $input['memo'] ) : '',
+		);
+		$payment_line = array(
+			'account_id' => $payment_id,
+			'debit'      => 'income' === $type ? $amount_text : '0',
+			'credit'     => 'expense' === $type ? $amount_text : '0',
+			'memo'       => isset( $input['memo'] ) ? self::text_value( $input['memo'] ) : '',
+		);
+		return self::post_entry(
+			array(
+				'entry_date'      => isset( $input['entry_date'] ) ? $input['entry_date'] : '',
+				'description'     => $description,
+				'idempotency_key' => isset( $input['idempotency_key'] ) ? $input['idempotency_key'] : '',
+				'source_type'     => $type,
+				'lines'           => array( $category_line, $payment_line ),
+			)
+		);
+	}
+
+	/**
 	 * Internal journal posting with optional trusted system authorization.
 	 *
 	 * @param array $input Journal header and lines.
@@ -1735,6 +1795,7 @@ final class Gshoping_Accounting {
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 40 );
 		add_action( 'admin_post_gshoping_post_journal_entry', array( __CLASS__, 'handle_post' ) );
+		add_action( 'admin_post_gshoping_record_simple_transaction', array( __CLASS__, 'handle_simple_transaction' ) );
 		add_action( 'admin_post_gshoping_create_account', array( __CLASS__, 'handle_create_account' ) );
 		add_action( 'admin_post_gshoping_update_account', array( __CLASS__, 'handle_update_account' ) );
 		add_action( 'admin_post_gshoping_reverse_journal_entry', array( __CLASS__, 'handle_reverse' ) );
@@ -1752,6 +1813,39 @@ final class Gshoping_Accounting {
 			'gshoping-accounting',
 			array( __CLASS__, 'render_page' )
 		);
+	}
+
+	/**
+	 * Handle a simple income or expense form submission.
+	 */
+	public static function handle_simple_transaction() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You do not have permission to record income or expenses.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gshoping_record_simple_transaction' );
+		$raw = isset( $_POST ) ? map_deep( wp_unslash( $_POST ), 'sanitize_text_field' ) : array();
+		$result = self::post_expense_or_income(
+			array(
+				'type'                => isset( $raw['type'] ) ? $raw['type'] : '',
+				'entry_date'          => isset( $raw['entry_date'] ) ? $raw['entry_date'] : '',
+				'description'         => isset( $raw['description'] ) ? $raw['description'] : '',
+				'amount'              => isset( $raw['amount'] ) ? $raw['amount'] : '',
+				'category_account_id' => isset( $raw['category_account_id'] ) ? $raw['category_account_id'] : 0,
+				'payment_account_id'  => isset( $raw['payment_account_id'] ) ? $raw['payment_account_id'] : 0,
+				'memo'                => isset( $raw['memo'] ) ? $raw['memo'] : '',
+				'idempotency_key'     => isset( $raw['idempotency_key'] ) ? $raw['idempotency_key'] : '',
+			)
+		);
+		$redirect = add_query_arg(
+			array(
+				'page'        => 'gshoping-accounting',
+				'simple_txn'  => is_wp_error( $result ) ? 'error' : 'saved',
+				'entry_id'    => is_wp_error( $result ) ? 0 : absint( $result ),
+			),
+			admin_url( 'admin.php' )
+		);
+		wp_safe_redirect( $redirect );
+		exit;
 	}
 
 	/**
@@ -2085,6 +2179,53 @@ final class Gshoping_Accounting {
 					<?php submit_button( __( 'Save account', 'gshoping' ) ); ?>
 				</form>
 			<?php endif; ?>
+
+			<?php if ( isset( $_GET['simple_txn'] ) && 'saved' === sanitize_key( wp_unslash( $_GET['simple_txn'] ) ) ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Income or expense transaction posted.', 'gshoping' ); ?></p></div>
+			<?php elseif ( isset( $_GET['simple_txn'] ) && 'error' === sanitize_key( wp_unslash( $_GET['simple_txn'] ) ) ) : ?>
+				<div class="notice notice-error"><p><?php echo esc_html__( 'Transaction was not saved. Check its type, category, amount and payment account.', 'gshoping' ); ?></p></div>
+			<?php endif; ?>
+
+			<h2><?php echo esc_html__( 'Record income or expense', 'gshoping' ); ?></h2>
+			<p><?php echo esc_html__( 'Use this form for cash or bank transactions only. Credit purchases, supplier invoices, payroll and tax adjustments need their dedicated workflows or accountant review.', 'gshoping' ); ?></p>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="gshoping_record_simple_transaction">
+				<input type="hidden" name="idempotency_key" value="<?php echo esc_attr( wp_generate_uuid4() ); ?>">
+				<?php wp_nonce_field( 'gshoping_record_simple_transaction' ); ?>
+				<table class="form-table">
+					<tbody>
+						<tr>
+							<th><label for="gshoping-simple-type"><?php echo esc_html__( 'Transaction type', 'gshoping' ); ?></label></th>
+							<td><select id="gshoping-simple-type" name="type" required><option value="expense"><?php echo esc_html__( 'Expense', 'gshoping' ); ?></option><option value="income"><?php echo esc_html__( 'Other income', 'gshoping' ); ?></option></select></td>
+						</tr>
+						<tr>
+							<th><label for="gshoping-simple-date"><?php echo esc_html__( 'Date', 'gshoping' ); ?></label></th>
+							<td><input type="date" id="gshoping-simple-date" name="entry_date" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>" required></td>
+						</tr>
+						<tr>
+							<th><label for="gshoping-simple-description"><?php echo esc_html__( 'Description', 'gshoping' ); ?></label></th>
+							<td><input class="regular-text" id="gshoping-simple-description" name="description" maxlength="255" required></td>
+						</tr>
+						<tr>
+							<th><label for="gshoping-simple-amount"><?php echo esc_html__( 'Amount (NPR)', 'gshoping' ); ?></label></th>
+							<td><input type="number" id="gshoping-simple-amount" name="amount" min="0.01" step="0.01" required></td>
+						</tr>
+						<tr>
+							<th><label for="gshoping-simple-category"><?php echo esc_html__( 'Income / expense category', 'gshoping' ); ?></label></th>
+							<td><select id="gshoping-simple-category" name="category_account_id" required><option value=""><?php echo esc_html__( 'Select a category', 'gshoping' ); ?></option><?php foreach ( $active_accounts as $account ) : ?><?php if ( in_array( $account->account_type, array( 'income', 'expense' ), true ) ) : ?><option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name . ' (' . $account->account_type . ')' ); ?></option><?php endif; ?><?php endforeach; ?></select></td>
+						</tr>
+						<tr>
+							<th><label for="gshoping-simple-payment"><?php echo esc_html__( 'Cash / bank account', 'gshoping' ); ?></label></th>
+							<td><select id="gshoping-simple-payment" name="payment_account_id" required><option value=""><?php echo esc_html__( 'Select payment account', 'gshoping' ); ?></option><?php foreach ( $active_accounts as $account ) : ?><?php if ( 'asset' === $account->account_type ) : ?><option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name ); ?></option><?php endif; ?><?php endforeach; ?></select></td>
+						</tr>
+						<tr>
+							<th><label for="gshoping-simple-memo"><?php echo esc_html__( 'Reference / note', 'gshoping' ); ?></label></th>
+							<td><input class="regular-text" id="gshoping-simple-memo" name="memo" maxlength="255"></td>
+						</tr>
+					</tbody>
+				</table>
+				<?php submit_button( __( 'Record transaction', 'gshoping' ) ); ?>
+			</form>
 
 			<h2><?php echo esc_html__( 'Post a manual journal entry', 'gshoping' ); ?></h2>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
