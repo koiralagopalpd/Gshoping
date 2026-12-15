@@ -165,6 +165,27 @@ foreach ( array( $accounts_table, $journal_entries_table, $journal_lines_table )
 gshoping_integration_assert( '14' === (string) get_option( 'gshoping_db_version' ), 'Schema-v12 upgrade advances safely to version 14' );
 
 $pos_returns_table = $wpdb->prefix . 'gshoping_pos_returns';
+$pos_return_items_table = $wpdb->prefix . 'gshoping_pos_return_items';
+foreach ( array( 'net_amount', 'tax_amount', 'journal_entry_id', 'accounting_error' ) as $return_column ) {
+	$wpdb->query(
+		$wpdb->prepare(
+			'ALTER TABLE %i DROP COLUMN %i',
+			$pos_returns_table,
+			$return_column
+		)
+	);
+}
+foreach ( array( 'net_amount', 'tax_amount' ) as $return_item_column ) {
+	$wpdb->query(
+		$wpdb->prepare(
+			'ALTER TABLE %i DROP COLUMN %i',
+			$pos_return_items_table,
+			$return_item_column
+		)
+	);
+}
+update_option( 'gshoping_db_version', '13' );
+gshoping_maybe_upgrade();
 foreach ( array( 'net_amount', 'tax_amount', 'journal_entry_id', 'accounting_error' ) as $return_column ) {
 	$return_column_exists = $wpdb->get_var(
 		$wpdb->prepare(
@@ -173,10 +194,8 @@ foreach ( array( 'net_amount', 'tax_amount', 'journal_entry_id', 'accounting_err
 			$return_column
 		)
 	);
-	gshoping_integration_assert( $return_column_exists, 'Schema-v13 migration adds POS return accounting column ' . $return_column );
+	gshoping_integration_assert( $return_column_exists, 'Schema-v13 upgrade adds POS return accounting column ' . $return_column );
 }
-
-$pos_return_items_table = $wpdb->prefix . 'gshoping_pos_return_items';
 foreach ( array( 'net_amount', 'tax_amount' ) as $return_item_column ) {
 	$return_item_column_exists = $wpdb->get_var(
 		$wpdb->prepare(
@@ -185,10 +204,8 @@ foreach ( array( 'net_amount', 'tax_amount' ) as $return_item_column ) {
 			$return_item_column
 		)
 	);
-	gshoping_integration_assert( $return_item_column_exists, 'Schema-v13 migration adds POS return item column ' . $return_item_column );
+	gshoping_integration_assert( $return_item_column_exists, 'Schema-v13 upgrade adds POS return item column ' . $return_item_column );
 }
-update_option( 'gshoping_db_version', '13' );
-gshoping_maybe_upgrade();
 gshoping_integration_assert( '14' === (string) get_option( 'gshoping_db_version' ), 'Schema-v13 upgrade completes at version 14' );
 $accountant_role = get_role( 'gshoping_accountant' );
 gshoping_integration_assert( $accountant_role && $accountant_role->has_cap( 'gshoping_manage_accounting' ), 'Accountant role can manage accounting' );
