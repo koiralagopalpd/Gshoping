@@ -929,7 +929,7 @@ $unvalued_opening = Gshoping_Inventory::record_movement(
 		'branch_id'     => $main_branch_id,
 		'product_id'    => $unvalued_valuation_product_id,
 		'movement_type' => 'opening',
- 		'quantity'      => '1',
+		'quantity'      => '1',
 		'note'          => 'Valuation test stock without cost history',
 	)
 );
