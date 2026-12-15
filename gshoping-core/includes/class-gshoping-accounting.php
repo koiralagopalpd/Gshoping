@@ -316,7 +316,7 @@ final class Gshoping_Accounting {
 			if ( is_wp_error( $debit ) || is_wp_error( $credit ) ) {
 				return new WP_Error( 'gshoping_journal_line_amount_invalid', __( 'Every journal line must have valid debit and credit amounts.', 'gshoping' ) );
 			}
-			if ( ! $account_id || ( $debit['cents'] > 0 && $credit['cents'] > 0 ) || ( 0 === $debit['cents'] && 0 === $credit['cents'] ) ) {
+			if ( ! $account_id || ( 0 < $debit['cents'] && 0 < $credit['cents'] ) || ( 0 === $debit['cents'] && 0 === $credit['cents'] ) ) {
 				return new WP_Error( 'gshoping_journal_line_invalid', __( 'Each line needs an account and exactly one positive debit or credit amount.', 'gshoping' ) );
 			}
 			$memo = isset( $raw_line['memo'] ) ? substr( self::text_value( $raw_line['memo'] ), 0, 255 ) : '';
@@ -331,7 +331,7 @@ final class Gshoping_Accounting {
 			$total_debit += $debit['cents'];
 			$total_credit += $credit['cents'];
 		}
-		if ( $total_debit <= 0 || $total_debit !== $total_credit ) {
+		if ( 0 >= $total_debit || $total_debit !== $total_credit ) {
 			return new WP_Error( 'gshoping_journal_unbalanced', __( 'Total debits and credits must be equal and greater than zero.', 'gshoping' ) );
 		}
 
@@ -508,7 +508,7 @@ final class Gshoping_Accounting {
 			}
 			$method = isset( $tender['method'] ) ? sanitize_key( self::text_value( $tender['method'] ) ) : '';
 			$amount = self::parse_amount( isset( $tender['amount'] ) ? $tender['amount'] : '0' );
-			if ( ! isset( $account_codes[ $method ] ) || is_wp_error( $amount ) || $amount['cents'] <= 0 ) {
+			if ( ! isset( $account_codes[ $method ] ) || is_wp_error( $amount ) || 0 >= $amount['cents'] ) {
 				return new WP_Error( 'gshoping_pos_tender_invalid', __( 'A POS payment method or amount is invalid.', 'gshoping' ) );
 			}
 			$account_id = $wpdb->get_var(
@@ -523,7 +523,8 @@ final class Gshoping_Accounting {
 			}
 			$tender_total += $amount['cents'];
 			/* translators: %s: POS payment method. */
-			$memo = sprintf( __( 'POS tender: %s', 'gshoping' ), $method );
+			$memo_template = __( 'POS tender: %s', 'gshoping' );
+			$memo = sprintf( $memo_template, $method );
 			$lines[] = array(
 				'account_id' => (int) $account_id,
 				'debit'      => $amount['amount'],
@@ -565,7 +566,7 @@ final class Gshoping_Accounting {
 			2100 => $tax_total['cents'],
 		);
 		foreach ( $credit_lines as $code => $cents ) {
-			if ( $cents <= 0 ) {
+			if ( 0 >= $cents ) {
 				continue;
 			}
 			$account_id = $wpdb->get_var(
@@ -589,7 +590,8 @@ final class Gshoping_Accounting {
 		$created = $order->get_date_created();
 		$entry_date = $created ? $created->date( 'Y-m-d' ) : current_time( 'Y-m-d' );
 		/* translators: %s: WooCommerce order number. */
-		$description = sprintf( __( 'POS sale #%s', 'gshoping' ), $order->get_order_number() );
+		$description_template = __( 'POS sale #%s', 'gshoping' );
+		$description = sprintf( $description_template, $order->get_order_number() );
 		$journal_id = self::create_entry(
 			array(
 				'entry_date'      => $entry_date,
@@ -639,7 +641,7 @@ final class Gshoping_Accounting {
 		$net = self::parse_amount( $return->net_amount );
 		$tax = self::parse_amount( $return->tax_amount );
 		$gross = self::parse_amount( $return->amount );
-		if ( is_wp_error( $net ) || is_wp_error( $tax ) || is_wp_error( $gross ) || $net['cents'] + $tax['cents'] !== $gross['cents'] || $gross['cents'] <= 0 ) {
+		if ( is_wp_error( $net ) || is_wp_error( $tax ) || is_wp_error( $gross ) || $net['cents'] + $tax['cents'] !== $gross['cents'] || 0 >= $gross['cents'] ) {
 			return new WP_Error( 'gshoping_pos_return_amounts_invalid', __( 'POS return net, tax and gross amounts do not reconcile.', 'gshoping' ) );
 		}
 		$credit_code = 'cash' === $return->refund_method ? '1000' : ( 'store_credit' === $return->refund_method ? '2200' : '' );
