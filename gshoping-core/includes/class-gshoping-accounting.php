@@ -2151,6 +2151,7 @@ final class Gshoping_Accounting {
 				)
 			);
 			$order_count = count( $orders );
+			$order_count = count( $orders );
 			foreach ( $orders as $order ) {
 				if ( ! $order instanceof WC_Order || ! $order->get_date_created() ) {
 					continue;
@@ -2280,6 +2281,7 @@ final class Gshoping_Accounting {
 			return is_wp_error( $parsed ) ? 0 : $parsed['cents'];
 		};
 		$page = 1;
+		$order_count = 0;
 		do {
 			$orders = wc_get_orders(
 				array(
@@ -2358,7 +2360,12 @@ final class Gshoping_Accounting {
 					$terms = get_the_terms( $product_id, 'product_cat' );
 					$valid_terms = is_array( $terms ) ? $terms : array();
 					if ( empty( $valid_terms ) ) {
-						$valid_terms = array( (object) array( 'term_id' => 0, 'name' => __( 'Uncategorized', 'gshoping' ) ) );
+						$valid_terms = array(
+							(object) array(
+								'term_id' => 0,
+								'name'    => __( 'Uncategorized', 'gshoping' ),
+							)
+						);
 					}
 					$category_count = count( $valid_terms );
 					$base_share = intdiv( $net, $category_count );
@@ -2378,7 +2385,7 @@ final class Gshoping_Accounting {
 				}
 			}
 			$page++;
-		} while ( 100 === count( $orders ) );
+		} while ( 100 === $order_count );
 
 		foreach ( $products as &$row ) {
 			$row['quantity'] = wc_format_decimal( $row['quantity'], 6 );
@@ -2396,15 +2403,24 @@ final class Gshoping_Accounting {
 			$row['net_sales'] = self::cents_to_decimal( $row['net_sales'] );
 		}
 		unset( $row );
-		uasort( $products, static function ( $left, $right ) {
-			return (float) $right['net_sales'] <=> (float) $left['net_sales'];
-		} );
-		uasort( $categories, static function ( $left, $right ) {
-			return (float) $right['net_sales'] <=> (float) $left['net_sales'];
-		} );
-		uasort( $staff, static function ( $left, $right ) {
-			return (float) $right['net_sales'] <=> (float) $left['net_sales'];
-		} );
+		uasort(
+			$products,
+			static function ( $left, $right ) {
+				return (float) $right['net_sales'] <=> (float) $left['net_sales'];
+			}
+		);
+		uasort(
+			$categories,
+			static function ( $left, $right ) {
+				return (float) $right['net_sales'] <=> (float) $left['net_sales'];
+			}
+		);
+		uasort(
+			$staff,
+			static function ( $left, $right ) {
+				return (float) $right['net_sales'] <=> (float) $left['net_sales'];
+			}
+		);
 		return array(
 			'from_date'  => $from_date,
 			'to_date'    => $to_date,
@@ -3479,21 +3495,27 @@ final class Gshoping_Accounting {
 						<?php foreach ( $performance_report['products'] as $performance_row ) : ?>
 							<tr><td><?php echo esc_html( $performance_row['name'] ); ?></td><td><?php echo esc_html( $performance_row['quantity'] ); ?></td><td><?php echo esc_html( $performance_row['gross'] ); ?></td><td><?php echo esc_html( $performance_row['discounts'] ); ?></td><td><?php echo esc_html( $performance_row['net_sales'] ); ?></td></tr>
 						<?php endforeach; ?>
-						<?php if ( empty( $performance_report['products'] ) ) : ?><tr><td colspan="5"><?php echo esc_html__( 'No product sales found.', 'gshoping' ); ?></td></tr><?php endif; ?>
+						<?php if ( empty( $performance_report['products'] ) ) : ?>
+							<tr><td colspan="5"><?php echo esc_html__( 'No product sales found.', 'gshoping' ); ?></td></tr>
+						<?php endif; ?>
 					</tbody></table>
 					<h4><?php echo esc_html__( 'Sales by category', 'gshoping' ); ?></h4>
 					<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Category', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Net sales (allocated)', 'gshoping' ); ?></th></tr></thead><tbody>
 						<?php foreach ( $performance_report['categories'] as $performance_row ) : ?>
 							<tr><td><?php echo esc_html( $performance_row['name'] ); ?></td><td><?php echo esc_html( $performance_row['net_sales'] ); ?></td></tr>
 						<?php endforeach; ?>
-						<?php if ( empty( $performance_report['categories'] ) ) : ?><tr><td colspan="2"><?php echo esc_html__( 'No category sales found.', 'gshoping' ); ?></td></tr><?php endif; ?>
+						<?php if ( empty( $performance_report['categories'] ) ) : ?>
+							<tr><td colspan="2"><?php echo esc_html__( 'No category sales found.', 'gshoping' ); ?></td></tr>
+						<?php endif; ?>
 					</tbody></table>
 					<h4><?php echo esc_html__( 'Sales by cashier / staff', 'gshoping' ); ?></h4>
 					<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Staff', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Orders', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Quantity sold', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Net sales', 'gshoping' ); ?></th></tr></thead><tbody>
 						<?php foreach ( $performance_report['staff'] as $performance_row ) : ?>
 							<tr><td><?php echo esc_html( $performance_row['staff_name'] ); ?></td><td><?php echo esc_html( $performance_row['orders'] ); ?></td><td><?php echo esc_html( $performance_row['quantity'] ); ?></td><td><?php echo esc_html( $performance_row['net_sales'] ); ?></td></tr>
 						<?php endforeach; ?>
-						<?php if ( empty( $performance_report['staff'] ) ) : ?><tr><td colspan="4"><?php echo esc_html__( 'No staff sales found.', 'gshoping' ); ?></td></tr><?php endif; ?>
+						<?php if ( empty( $performance_report['staff'] ) ) : ?>
+							<tr><td colspan="4"><?php echo esc_html__( 'No staff sales found.', 'gshoping' ); ?></td></tr>
+						<?php endif; ?>
 					</tbody></table>
 				<?php endif; ?>
 			<?php endif; ?>
