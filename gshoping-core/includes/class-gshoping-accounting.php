@@ -2212,11 +2212,29 @@ final class Gshoping_Accounting {
 						</tr>
 						<tr>
 							<th><label for="gshoping-simple-category"><?php echo esc_html__( 'Income / expense category', 'gshoping' ); ?></label></th>
-							<td><select id="gshoping-simple-category" name="category_account_id" required><option value=""><?php echo esc_html__( 'Select a category', 'gshoping' ); ?></option><?php foreach ( $active_accounts as $account ) : ?><?php if ( in_array( $account->account_type, array( 'income', 'expense' ), true ) ) : ?><option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name . ' (' . $account->account_type . ')' ); ?></option><?php endif; ?><?php endforeach; ?></select></td>
+							<td>
+								<select id="gshoping-simple-category" name="category_account_id" required>
+									<option value=""><?php echo esc_html__( 'Select a category', 'gshoping' ); ?></option>
+									<?php foreach ( $active_accounts as $account ) : ?>
+										<?php if ( in_array( $account->account_type, array( 'income', 'expense' ), true ) ) : ?>
+											<option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name . ' (' . $account->account_type . ')' ); ?></option>
+										<?php endif; ?>
+									<?php endforeach; ?>
+								</select>
+							</td>
 						</tr>
 						<tr>
 							<th><label for="gshoping-simple-payment"><?php echo esc_html__( 'Cash / bank account', 'gshoping' ); ?></label></th>
-							<td><select id="gshoping-simple-payment" name="payment_account_id" required><option value=""><?php echo esc_html__( 'Select payment account', 'gshoping' ); ?></option><?php foreach ( $active_accounts as $account ) : ?><?php if ( 'asset' === $account->account_type ) : ?><option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name ); ?></option><?php endif; ?><?php endforeach; ?></select></td>
+							<td>
+								<select id="gshoping-simple-payment" name="payment_account_id" required>
+									<option value=""><?php echo esc_html__( 'Select payment account', 'gshoping' ); ?></option>
+									<?php foreach ( $active_accounts as $account ) : ?>
+										<?php if ( 'asset' === $account->account_type ) : ?>
+											<option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name ); ?></option>
+										<?php endif; ?>
+									<?php endforeach; ?>
+								</select>
+							</td>
 						</tr>
 						<tr>
 							<th><label for="gshoping-simple-memo"><?php echo esc_html__( 'Reference / note', 'gshoping' ); ?></label></th>
