@@ -409,6 +409,7 @@ $previous_report_get = isset( $_GET['report'] ) ? sanitize_text_field( wp_unslas
 $previous_ledger_get = isset( $_GET['ledger_account'] ) ? sanitize_text_field( wp_unslash( $_GET['ledger_account'] ) ) : null;
 $previous_report_from_get = isset( $_GET['report_from'] ) ? sanitize_text_field( wp_unslash( $_GET['report_from'] ) ) : null;
 $previous_report_to_get = isset( $_GET['report_to'] ) ? sanitize_text_field( wp_unslash( $_GET['report_to'] ) ) : null;
+$previous_balance_as_of_get = isset( $_GET['balance_as_of'] ) ? sanitize_text_field( wp_unslash( $_GET['balance_as_of'] ) ) : null;
 $_GET['report'] = 'general_ledger';
 $_GET['ledger_account'] = (string) $cash_account_id;
 $_GET['report_from'] = '2026-12-15';
@@ -451,7 +452,11 @@ if ( null === $previous_report_to_get ) {
 } else {
 	$_GET['report_to'] = $previous_report_to_get;
 }
-unset( $_GET['balance_as_of'] );
+if ( null === $previous_balance_as_of_get ) {
+	unset( $_GET['balance_as_of'] );
+} else {
+	$_GET['balance_as_of'] = $previous_balance_as_of_get;
+}
 
 $previous_entry_get = isset( $_GET['entry_id'] ) ? sanitize_text_field( wp_unslash( $_GET['entry_id'] ) ) : null;
 $_GET['entry_id'] = (string) $journal_id;
