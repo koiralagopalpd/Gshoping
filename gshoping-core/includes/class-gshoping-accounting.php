@@ -2136,6 +2136,7 @@ final class Gshoping_Accounting {
 			}
 		};
 		$page = 1;
+		$order_count = 0;
 		do {
 			$orders = wc_get_orders(
 				array(
@@ -2149,6 +2150,7 @@ final class Gshoping_Accounting {
 					'return'       => 'objects',
 				)
 			);
+			$order_count = count( $orders );
 			foreach ( $orders as $order ) {
 				if ( ! $order instanceof WC_Order || ! $order->get_date_created() ) {
 					continue;
@@ -2194,12 +2196,12 @@ final class Gshoping_Accounting {
 						$amount = isset( $tender['amount'] ) ? $to_cents( $tender['amount'] ) : 0;
 						if ( '' === $method || $amount <= 0 ) {
 							continue;
-					}
+						}
 						if ( ! isset( $payments[ $method ] ) ) {
-						$payments[ $method ] = 0;
+							$payments[ $method ] = 0;
+						}
+						$payments[ $method ] += $amount;
 					}
-					$payments[ $method ] += $amount;
-				}
 				}
 				foreach ( $order->get_refunds() as $refund ) {
 					if ( ! $refund instanceof WC_Order_Refund || ! $refund->get_date_created() ) {
@@ -2217,7 +2219,7 @@ final class Gshoping_Accounting {
 				}
 			}
 			$page++;
-		} while ( count( $orders ) === 100 );
+		} while ( 100 === $order_count );
 
 		ksort( $periods );
 		ksort( $payments );
@@ -3266,17 +3268,22 @@ final class Gshoping_Accounting {
 						<?php foreach ( $sales_report['periods'] as $sales_period ) : ?>
 							<tr><td><?php echo esc_html( $sales_period['period'] ); ?></td><td><?php echo esc_html( $sales_period['order_count'] ); ?></td><td><?php echo esc_html( $sales_period['gross_sales'] ); ?></td><td><?php echo esc_html( $sales_period['discounts'] ); ?></td><td><?php echo esc_html( $sales_period['net_sales'] ); ?></td><td><?php echo esc_html( $sales_period['tax'] ); ?></td><td><?php echo esc_html( $sales_period['shipping'] ); ?></td><td><?php echo esc_html( $sales_period['order_total'] ); ?></td><td><?php echo esc_html( $sales_period['refunds'] ); ?></td></tr>
 						<?php endforeach; ?>
-						<?php if ( empty( $sales_report['periods'] ) ) : ?><tr><td colspan="9"><?php echo esc_html__( 'No sales or refunds found in this period.', 'gshoping' ); ?></td></tr><?php endif; ?>
+						<?php if ( empty( $sales_report['periods'] ) ) : ?>
+							<tr><td colspan="9"><?php echo esc_html__( 'No sales or refunds found in this period.', 'gshoping' ); ?></td></tr>
+						<?php endif; ?>
 						</tbody>
 						<tfoot><tr><th><?php echo esc_html__( 'Total', 'gshoping' ); ?></th><th><?php echo esc_html( $sales_report['totals']['order_count'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['gross_sales'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['discounts'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['net_sales'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['tax'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['shipping'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['order_total'] ); ?></th><th><?php echo esc_html( $sales_report['totals']['refunds'] ); ?></th></tr></tfoot>
 					</table>
+					<?php /* translators: %s: Net sales after refunds. */ ?>
 					<p><strong><?php echo esc_html( sprintf( __( 'Net sales after refunds: %s', 'gshoping' ), $sales_report['totals']['net_after_refunds'] ) ); ?></strong></p>
 					<h4><?php echo esc_html__( 'Paid amount by payment method', 'gshoping' ); ?></h4>
 					<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Payment method / tender', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Paid amount', 'gshoping' ); ?></th></tr></thead><tbody>
 						<?php foreach ( $sales_report['payments'] as $payment_method => $payment_amount ) : ?>
 							<tr><td><?php echo esc_html( $payment_method ); ?></td><td><?php echo esc_html( $payment_amount ); ?></td></tr>
 						<?php endforeach; ?>
-						<?php if ( empty( $sales_report['payments'] ) ) : ?><tr><td colspan="2"><?php echo esc_html__( 'No paid orders found in this period.', 'gshoping' ); ?></td></tr><?php endif; ?>
+						<?php if ( empty( $sales_report['payments'] ) ) : ?>
+							<tr><td colspan="2"><?php echo esc_html__( 'No paid orders found in this period.', 'gshoping' ); ?></td></tr>
+						<?php endif; ?>
 					</tbody></table>
 				<?php endif; ?>
 			<?php endif; ?>
