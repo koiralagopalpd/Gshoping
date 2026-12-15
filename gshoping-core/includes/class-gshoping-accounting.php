@@ -289,6 +289,7 @@ final class Gshoping_Accounting {
 				'memo'       => $line->memo,
 			);
 		}
+		/* translators: %s: The original journal entry number. */
 		return self::post_entry(
 			array(
 				'entry_date'      => $date,
@@ -501,7 +502,14 @@ final class Gshoping_Accounting {
 					<tbody>
 					<?php for ( $row = 0; $row < 6; ++$row ) : ?>
 						<tr>
-							<td><select name="line_account[]" aria-label="<?php echo esc_attr__( 'Account', 'gshoping' ); ?>"><option value="0"><?php echo esc_html__( 'Select account', 'gshoping' ); ?></option><?php foreach ( $accounts as $account ) : ?><option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name ); ?></option><?php endforeach; ?></select></td>
+							<td>
+								<select name="line_account[]" aria-label="<?php echo esc_attr__( 'Account', 'gshoping' ); ?>">
+									<option value="0"><?php echo esc_html__( 'Select account', 'gshoping' ); ?></option>
+									<?php foreach ( $accounts as $account ) : ?>
+										<option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name ); ?></option>
+									<?php endforeach; ?>
+								</select>
+							</td>
 							<td><input type="number" min="0" step="0.01" name="line_debit[]" inputmode="decimal"></td>
 							<td><input type="number" min="0" step="0.01" name="line_credit[]" inputmode="decimal"></td>
 							<td><input type="text" name="line_memo[]" maxlength="255"></td>
@@ -534,19 +542,31 @@ final class Gshoping_Accounting {
 				<thead><tr><th><?php echo esc_html__( 'Entry', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Date', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Description', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Debit total', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Credit total', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Details', 'gshoping' ); ?></th></tr></thead>
 				<tbody>
 				<?php foreach ( $entries as $entry ) : ?>
+					<?php
+					$entry_url = add_query_arg(
+						array(
+							'page'     => 'gshoping-accounting',
+							'entry_id' => $entry->id,
+						),
+						admin_url( 'admin.php' )
+					);
+					?>
 					<tr>
 						<td><?php echo esc_html( $entry->entry_number ); ?></td>
 						<td><?php echo esc_html( $entry->entry_date ); ?></td>
 						<td><?php echo esc_html( $entry->description ); ?></td>
 						<td><?php echo esc_html( number_format_i18n( (float) $entry->total_debit, 2 ) ); ?></td>
 						<td><?php echo esc_html( number_format_i18n( (float) $entry->total_credit, 2 ) ); ?></td>
-						<td><a href="<?php echo esc_url( add_query_arg( array( 'page' => 'gshoping-accounting', 'entry_id' => $entry->id ), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html__( 'View lines', 'gshoping' ); ?></a></td>
+						<td><a href="<?php echo esc_url( $entry_url ); ?>"><?php echo esc_html__( 'View lines', 'gshoping' ); ?></a></td>
 					</tr>
 				<?php endforeach; ?>
-				<?php if ( empty( $entries ) ) : ?><tr><td colspan="6"><?php echo esc_html__( 'No journal entries posted yet.', 'gshoping' ); ?></td></tr><?php endif; ?>
+				<?php if ( empty( $entries ) ) : ?>
+					<tr><td colspan="6"><?php echo esc_html__( 'No journal entries posted yet.', 'gshoping' ); ?></td></tr>
+				<?php endif; ?>
 				</tbody>
 			</table>
 			<?php if ( $selected_entry ) : ?>
+				<?php /* translators: %s: Journal entry number. */ ?>
 				<h2><?php echo esc_html( sprintf( __( 'Journal details: %s', 'gshoping' ), $selected_entry->entry_number ) ); ?></h2>
 				<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Memo', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Debit', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Credit', 'gshoping' ); ?></th></tr></thead><tbody>
 				<?php foreach ( $selected_entry->lines as $line ) : ?>
