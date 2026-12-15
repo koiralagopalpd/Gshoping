@@ -1,10 +1,17 @@
 {
-	"$schema": "https://schemas.wp.org/trunk/wp-env.json",
-	"core": null,
-	"phpVersion": "8.3",
-	"mariadbVersion": "10.11",
-	"plugins": [
-		"./gshoping-core",
-		"https://downloads.wordpress.org/plugin/woocommerce.zip"
-	]
+  "$schema": "https://schemas.wp.org/trunk/wp-env.json",
+  "core": null,
+  "phpVersion": "8.3",
+  "mariadbVersion": "10.11",
+  "plugins": [
+    "./gshoping-core",
+    "https://downloads.wordpress.org/plugin/woocommerce.zip"
+  ],
+  "config": {
+    "WP_MEMORY_LIMIT": "512M",
+    "WP_MAX_MEMORY_LIMIT": "512M"
+  },
+  "mappings": {
+    "/usr/local/etc/php/conf.d/99-gshoping-memory.ini": "./.wp-env-php.ini"
+  }
 }
