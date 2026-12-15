@@ -28,6 +28,7 @@ gshoping_integration_assert( class_exists( 'Gshoping_Shipping' ), 'Order fulfilm
 gshoping_integration_assert( class_exists( 'Gshoping_Accounting' ), 'Double-entry accounting service is loaded' );
 Gshoping_Accounting::init();
 gshoping_integration_assert( has_action( 'admin_post_gshoping_record_simple_transaction', array( 'Gshoping_Accounting', 'handle_simple_transaction' ) ), 'Accountant income and expense form handler is registered' );
+gshoping_integration_assert( has_action( 'admin_post_gshoping_export_journal_csv', array( 'Gshoping_Accounting', 'handle_export_journal_csv' ) ), 'Accountant journal CSV export handler is registered' );
 gshoping_integration_assert( has_action( 'woocommerce_order_details_after_order_table', array( 'Gshoping_Shipping', 'render_customer_tracking' ) ), 'Customer shipment tracking is hooked into authorized WooCommerce order details' );
 
 gshoping_integration_assert( class_exists( 'Gshoping_Readiness' ), 'Store readiness diagnostics class is loaded' );
@@ -1738,6 +1739,21 @@ $bank_test_entry = Gshoping_Accounting::post_entry(
 	)
 );
 gshoping_integration_assert( is_int( $bank_test_entry ) && $bank_test_entry > 0, 'Bank reconciliation fixture posts a balanced bank deposit' );
+$journal_export_rows = Gshoping_Accounting::get_journal_export_rows( '2026-12-01', '2026-12-31' );
+$bank_export_rows = array_values(
+	array_filter(
+		$journal_export_rows,
+		static function ( $row ) {
+			return 'integration-bank-reconciliation-deposit-001' === $row->source_type;
+		}
+	)
+);
+gshoping_integration_assert(
+	is_array( $journal_export_rows ) && 2 === count( $bank_export_rows ) && '1099' === $bank_export_rows[0]->account_code,
+	'Journal CSV export data includes both balanced posted lines with account references'
+);
+$invalid_journal_export = Gshoping_Accounting::get_journal_export_rows( '2026-13-40', '2026-12-01' );
+gshoping_integration_assert( is_wp_error( $invalid_journal_export ) && 'gshoping_journal_export_date_invalid' === $invalid_journal_export->get_error_code(), 'Journal CSV export rejects invalid date ranges' );
 $bank_test_line = (int) $wpdb->get_var(
 	$wpdb->prepare(
 		'SELECT id FROM %i WHERE entry_id = %d AND account_id = %d',

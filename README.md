@@ -102,7 +102,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] Add a direct cash-flow summary from posted 10xx cash, bank and clearing ledger activity, including opening balance, period inflows/outflows, net movement and closing balance. This is a direct ledger-movement summary only; bank statement matching and operating/investing/financing classification remain pending.
 - [~] Add manual bank statement reconciliation: create non-overlapping statement periods for active bank/clearing accounts, record opening/closing balances, match posted ledger transactions one-to-one, show outstanding entries and closing differences, and lock reconciled periods. Real WordPress/WooCommerce integration tests cover matching, zero-difference calculation, overlap rejection and finalized-period locking. Bank CSV import, bank-feed connectivity and automated statement-only transaction creation remain pending.
 - [ ] Add customer receivables and supplier payables accounting integration.
-- [ ] Add tax summaries and exportable accounting records; verify treatment with a Nepal tax professional.
+- [~] Add exportable accounting records: posted journal lines can now be downloaded as UTF-8 CSV for a validated date range, including source references, account codes, debit/credit amounts and reversals. Integration tests verify the export dataset and invalid-date rejection. Tax/VAT summaries and additional trial-balance/general-ledger exports remain pending local tax review.
 - [ ] Add period closing and correction/reversal audit trail for operational transactions.
 - [ ] Add end-to-end reconciliation tests across sales, stock, cash, supplier balances and journal totals.
 ### Phase 8 — Staff, security and audit

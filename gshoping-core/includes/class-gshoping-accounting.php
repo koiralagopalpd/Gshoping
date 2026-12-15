@@ -1695,6 +1695,52 @@ final class Gshoping_Accounting {
 	}
 
 	/**
+	 * Return posted journal lines for a date-bounded CSV export.
+	 *
+	 * @param string $from_date Inclusive start date.
+	 * @param string $to_date Inclusive end date.
+	 * @return array|WP_Error
+	 */
+	public static function get_journal_export_rows( $from_date, $to_date ) {
+		global $wpdb;
+		$from_date = self::text_value( $from_date );
+		$to_date = self::text_value( $to_date );
+		$from = DateTime::createFromFormat( '!Y-m-d', $from_date );
+		$to = DateTime::createFromFormat( '!Y-m-d', $to_date );
+		if ( ! $from || $from->format( 'Y-m-d' ) !== $from_date || ! $to || $to->format( 'Y-m-d' ) !== $to_date || $from_date > $to_date ) {
+			return new WP_Error( 'gshoping_journal_export_date_invalid', __( 'Choose a valid journal export date range.', 'gshoping' ) );
+		}
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT e.entry_number, e.entry_date, e.description, e.source_type, e.source_id,
+					a.account_code, a.name AS account_name, l.memo, l.debit, l.credit
+				FROM %i e
+				INNER JOIN %i l ON l.entry_id = e.id
+				INNER JOIN %i a ON a.id = l.account_id
+				WHERE e.status = %s AND e.entry_date >= %s AND e.entry_date <= %s
+				ORDER BY e.entry_date ASC, e.id ASC, l.line_number ASC',
+				$wpdb->prefix . 'gshoping_journal_entries',
+				$wpdb->prefix . 'gshoping_journal_lines',
+				$wpdb->prefix . 'gshoping_accounts',
+				'posted',
+				$from_date,
+				$to_date
+			)
+		);
+	}
+
+	/**
+	 * Prefix spreadsheet formula-like text before writing it to CSV.
+	 *
+	 * @param mixed $value Cell value.
+	 * @return string
+	 */
+	private static function csv_safe_value( $value ) {
+		$value = (string) $value;
+		return preg_match( '/^[\s]*[=+@-]/', $value ) ? "'" . $value : $value;
+	}
+
+	/**
 	 * Return account balances and trial-balance totals from posted entries only.
 	 *
 	 * @return array
@@ -2138,6 +2184,7 @@ final class Gshoping_Accounting {
 		add_action( 'admin_post_gshoping_create_account', array( __CLASS__, 'handle_create_account' ) );
 		add_action( 'admin_post_gshoping_update_account', array( __CLASS__, 'handle_update_account' ) );
 		add_action( 'admin_post_gshoping_reverse_journal_entry', array( __CLASS__, 'handle_reverse' ) );
+		add_action( 'admin_post_gshoping_export_journal_csv', array( __CLASS__, 'handle_export_journal_csv' ) );
 	}
 
 	/**
@@ -2152,6 +2199,54 @@ final class Gshoping_Accounting {
 			'gshoping-accounting',
 			array( __CLASS__, 'render_page' )
 		);
+	}
+
+	/**
+	 * Download posted journal lines as a UTF-8 CSV file.
+	 */
+	public static function handle_export_journal_csv() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You do not have permission to export accounting records.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gshoping_export_journal_csv' );
+		$raw = isset( $_POST ) ? map_deep( wp_unslash( $_POST ), 'sanitize_text_field' ) : array();
+		$from_date = isset( $raw['from_date'] ) ? $raw['from_date'] : '';
+		$to_date = isset( $raw['to_date'] ) ? $raw['to_date'] : '';
+		$rows = self::get_journal_export_rows( $from_date, $to_date );
+		if ( is_wp_error( $rows ) ) {
+			wp_die( esc_html( $rows->get_error_message() ) );
+		}
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="gshoping-journal-' . $from_date . '-to-' . $to_date . '.csv"' );
+		$output = fopen( 'php://output', 'w' );
+		if ( false === $output ) {
+			wp_die( esc_html__( 'The CSV export could not be opened.', 'gshoping' ) );
+		}
+		fwrite( $output, pack( 'C*', 239, 187, 191 ) );
+		fputcsv( $output, array( 'Entry number', 'Entry date', 'Description', 'Source type', 'Source ID', 'Account code', 'Account name', 'Memo', 'Debit', 'Credit' ), ',', '"', '\\' );
+		foreach ( $rows as $row ) {
+			fputcsv(
+				$output,
+				array(
+					self::csv_safe_value( $row->entry_number ),
+					$row->entry_date,
+					self::csv_safe_value( $row->description ),
+					self::csv_safe_value( $row->source_type ),
+					$row->source_id,
+					self::csv_safe_value( $row->account_code ),
+					self::csv_safe_value( $row->account_name ),
+					self::csv_safe_value( $row->memo ),
+					$row->debit,
+					$row->credit,
+				),
+				',',
+				'"',
+				'\\'
+			);
+		}
+		fclose( $output );
+		exit;
 	}
 
 	/**
@@ -2878,6 +2973,18 @@ final class Gshoping_Accounting {
 					<p><?php echo esc_html__( 'Includes posted ledger movements in active 10xx cash, bank and clearing accounts only. It does not reconcile bank statements or classify operating, investing and financing activities.', 'gshoping' ); ?></p>
 				<?php endif; ?>
 			<?php endif; ?>
+
+			<h2><?php echo esc_html__( 'Export accounting records', 'gshoping' ); ?></h2>
+			<p><?php echo esc_html__( 'Download posted double-entry journal lines for an inclusive date range. Reversal entries are included as posted records; draft or void entries are excluded.', 'gshoping' ); ?></p>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="gshoping_export_journal_csv">
+				<?php wp_nonce_field( 'gshoping_export_journal_csv' ); ?>
+				<label for="gshoping-journal-export-from"><?php echo esc_html__( 'From', 'gshoping' ); ?></label>
+				<input id="gshoping-journal-export-from" type="date" name="from_date" value="<?php echo esc_attr( current_time( 'Y-01-01' ) ); ?>" required>
+				<label for="gshoping-journal-export-to"><?php echo esc_html__( 'To', 'gshoping' ); ?></label>
+				<input id="gshoping-journal-export-to" type="date" name="to_date" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>" required>
+				<?php submit_button( __( 'Download journal CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
+			</form>
 
 			<h2><?php echo esc_html__( 'Recent journal entries', 'gshoping' ); ?></h2>
 			<table class="widefat striped">
