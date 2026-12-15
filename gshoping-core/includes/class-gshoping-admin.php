@@ -370,11 +370,13 @@ final class Gshoping_Admin {
 		$total        = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name uses the trusted WordPress prefix.
 		$rows         = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT logs.id, logs.user_id, logs.action, logs.object_type, logs.object_id, logs.details, logs.created_at, users.display_name
-				FROM {$table} AS logs
-				LEFT JOIN {$wpdb->users} AS users ON users.ID = logs.user_id
+				'SELECT logs.id, logs.user_id, logs.action, logs.object_type, logs.object_id, logs.details, logs.created_at, users.display_name
+				FROM %i AS logs
+				LEFT JOIN %i AS users ON users.ID = logs.user_id
 				ORDER BY logs.id DESC
-				LIMIT %d OFFSET %d",
+				LIMIT %d OFFSET %d',
+				$table,
+				$wpdb->users,
 				$per_page,
 				$offset
 			)
