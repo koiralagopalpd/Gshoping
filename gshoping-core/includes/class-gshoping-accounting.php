@@ -341,7 +341,7 @@ final class Gshoping_Accounting {
 						'account_id' => $payable_id,
 						'debit'      => $amount['amount'],
 						'credit'     => '0',
-						),
+					),
 					array(
 						'account_id' => $inventory_id,
 						'debit'      => '0',
