@@ -1718,7 +1718,7 @@ gshoping_integration_assert(
 	'POS split cash and card tenders post two debit lines against one sales credit'
 );
 $split_payment_accounts = array_map(
-	function( $journal_line ) {
+	function ( $journal_line ) {
 		return $journal_line->account_code;
 	},
 	$pos_split_journal ? $pos_split_journal->lines : array()
@@ -1819,7 +1819,7 @@ gshoping_integration_assert(
 	'POS return journal is balanced and linked to its credit-note record'
 );
 $pos_return_credit_codes = array_map(
-	function( $journal_line ) {
+	function ( $journal_line ) {
 		return $journal_line->account_code;
 	},
 	$pos_return_journal ? $pos_return_journal->lines : array()
@@ -1846,7 +1846,7 @@ gshoping_integration_assert(
 );
 $pos_cash_return_journal = Gshoping_Accounting::get_entry( (int) $pos_cash_return['journal_entry_id'] );
 $cash_return_codes = array_map(
-	function( $journal_line ) {
+	function ( $journal_line ) {
 		return $journal_line->account_code;
 	},
 	$pos_cash_return_journal ? $pos_cash_return_journal->lines : array()
