@@ -259,8 +259,19 @@ final class Gshoping_Accounting {
 	 * @return int|WP_Error Entry ID, or an error.
 	 */
 	public static function post_entry( $input ) {
+		return self::create_entry( $input, false );
+	}
+
+	/**
+	 * Internal journal posting with optional trusted system authorization.
+	 *
+	 * @param array $input Journal header and lines.
+	 * @param bool  $system_post Whether this is a validated internal posting.
+	 * @return int|WP_Error
+	 */
+	private static function create_entry( $input, $system_post = false ) {
 		global $wpdb;
-		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+		if ( ! $system_post && ! current_user_can( 'gshoping_manage_accounting' ) ) {
 			return new WP_Error( 'gshoping_journal_forbidden', __( 'You do not have permission to post journal entries.', 'gshoping' ) );
 		}
 		if ( ! is_array( $input ) ) {
@@ -453,6 +464,146 @@ final class Gshoping_Accounting {
 			)
 		);
 		return $entry_id;
+	}
+
+	/**
+	 * Automatically post the payment and revenue side of a completed POS sale.
+	 *
+	 * Cost of goods sold is deliberately excluded until historical inventory cost
+	 * snapshots are implemented and reconciled with the stock valuation method.
+	 *
+	 * @param int $order_id POS WooCommerce order ID.
+	 * @return int|WP_Error Journal entry ID or error.
+	 */
+	public static function post_pos_sale( $order_id ) {
+		$order = wc_get_order( absint( $order_id ) );
+		if ( ! $order instanceof WC_Order || 'gshoping_pos' !== $order->get_created_via() || 'yes' !== $order->get_meta( '_gshoping_pos_stock_recorded', true ) ) {
+			return new WP_Error( 'gshoping_pos_order_invalid', __( 'Only completed Gshoping POS orders can be posted automatically.', 'gshoping' ) );
+		}
+		if ( ! in_array( $order->get_status(), array( 'processing', 'completed' ), true ) ) {
+			return new WP_Error( 'gshoping_pos_order_unpaid', __( 'The POS order must be finalized before accounting can be posted.', 'gshoping' ) );
+		}
+		$existing_journal_id = absint( $order->get_meta( '_gshoping_accounting_journal_id', true ) );
+		if ( $existing_journal_id ) {
+			return $existing_journal_id;
+		}
+
+		global $wpdb;
+		$account_table = $wpdb->prefix . 'gshoping_accounts';
+		$account_codes = array(
+			'cash'          => '1000',
+			'bank_transfer' => '1010',
+			'card'          => '1020',
+			'other'         => '1030',
+		);
+		$tenders = $order->get_meta( '_gshoping_pos_tenders', true );
+		if ( ! is_array( $tenders ) || empty( $tenders ) || count( $tenders ) > 4 ) {
+			return new WP_Error( 'gshoping_pos_tenders_invalid', __( 'The POS payment breakdown is missing or invalid.', 'gshoping' ) );
+		}
+		$lines = array();
+		$tender_total = 0;
+		foreach ( $tenders as $tender ) {
+			if ( ! is_array( $tender ) ) {
+				return new WP_Error( 'gshoping_pos_tender_invalid', __( 'A POS payment line is invalid.', 'gshoping' ) );
+			}
+			$method = isset( $tender['method'] ) ? sanitize_key( self::text_value( $tender['method'] ) ) : '';
+			$amount = self::parse_amount( isset( $tender['amount'] ) ? $tender['amount'] : '0' );
+			if ( ! isset( $account_codes[ $method ] ) || is_wp_error( $amount ) || $amount['cents'] <= 0 ) {
+				return new WP_Error( 'gshoping_pos_tender_invalid', __( 'A POS payment method or amount is invalid.', 'gshoping' ) );
+			}
+			$account_id = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE account_code = %s AND is_active = 1',
+					$account_table,
+					$account_codes[ $method ]
+				)
+			);
+			if ( ! $account_id ) {
+				return new WP_Error( 'gshoping_pos_payment_account_missing', __( 'A required POS payment clearing account is missing or inactive.', 'gshoping' ) );
+			}
+			$tender_total += $amount['cents'];
+			$lines[] = array(
+				'account_id' => (int) $account_id,
+				'debit'      => $amount['amount'],
+				'credit'     => '0.00',
+				'memo'       => sprintf( __( 'POS tender: %s', 'gshoping' ), $method ),
+			);
+		}
+
+		$line_revenue = 0;
+		foreach ( $order->get_items( 'line_item' ) as $item ) {
+			$item_total = self::parse_amount( $item->get_total() );
+			if ( is_wp_error( $item_total ) ) {
+				return new WP_Error( 'gshoping_pos_revenue_invalid', __( 'A POS sales line has an invalid total.', 'gshoping' ) );
+			}
+			$line_revenue += $item_total['cents'];
+		}
+		$shipping_total = self::parse_amount( $order->get_shipping_total() );
+		$tax_total = self::parse_amount( $order->get_total_tax() );
+		$fee_total = 0;
+		foreach ( $order->get_items( 'fee' ) as $fee_item ) {
+			$fee_amount = self::parse_amount( $fee_item->get_total() );
+			if ( is_wp_error( $fee_amount ) ) {
+				return new WP_Error( 'gshoping_pos_fee_invalid', __( 'A POS fee has an invalid total.', 'gshoping' ) );
+			}
+			$fee_total += $fee_amount['cents'];
+		}
+		if ( is_wp_error( $shipping_total ) || is_wp_error( $tax_total ) ) {
+			return new WP_Error( 'gshoping_pos_totals_invalid', __( 'POS shipping or tax totals are invalid.', 'gshoping' ) );
+		}
+		$order_total = self::parse_amount( $order->get_total() );
+		if ( is_wp_error( $order_total ) || $tender_total !== $order_total['cents'] || $tender_total !== ( $line_revenue + $shipping_total['cents'] + $fee_total + $tax_total['cents'] ) ) {
+			return new WP_Error( 'gshoping_pos_total_mismatch', __( 'POS tenders, sales, shipping and tax do not reconcile to the order total.', 'gshoping' ) );
+		}
+
+		$credit_lines = array(
+			4000 => $line_revenue,
+			4200 => $shipping_total['cents'],
+			4300 => $fee_total,
+			2100 => $tax_total['cents'],
+		);
+		foreach ( $credit_lines as $code => $cents ) {
+			if ( $cents <= 0 ) {
+				continue;
+			}
+			$account_id = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE account_code = %s AND is_active = 1',
+					$account_table,
+					(string) $code
+				)
+			);
+			if ( ! $account_id ) {
+				return new WP_Error( 'gshoping_pos_sales_account_missing', __( 'A required POS sales or tax account is missing or inactive.', 'gshoping' ) );
+			}
+			$lines[] = array(
+				'account_id' => (int) $account_id,
+				'debit'      => '0.00',
+				'credit'     => self::cents_to_decimal( $cents ),
+				'memo'       => 'POS sale account ' . (string) $code,
+			);
+		}
+
+		$created = $order->get_date_created();
+		$entry_date = $created ? $created->date( 'Y-m-d' ) : current_time( 'Y-m-d' );
+		$journal_id = self::create_entry(
+			array(
+				'entry_date'      => $entry_date,
+				'description'     => sprintf( __( 'POS sale #%s', 'gshoping' ), $order->get_order_number() ),
+				'idempotency_key' => 'gshoping-pos-sale-order-' . $order->get_id(),
+				'source_type'     => 'pos_sale',
+				'source_id'       => $order->get_id(),
+				'lines'           => $lines,
+			),
+			true
+		);
+		if ( is_wp_error( $journal_id ) ) {
+			return $journal_id;
+		}
+		$order->update_meta_data( '_gshoping_accounting_journal_id', $journal_id );
+		$order->delete_meta_data( '_gshoping_accounting_post_error' );
+		$order->save();
+		return $journal_id;
 	}
 
 	/**
