@@ -18,16 +18,170 @@ final class Gshoping_Accounting {
 	 *
 	 * @return array
 	 */
-	public static function get_accounts() {
+	public static function get_accounts( $include_inactive = false ) {
 		global $wpdb;
 		$table = $wpdb->prefix . 'gshoping_accounts';
 		return $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT id, account_code, name, account_type, normal_balance
-				FROM %i WHERE is_active = 1 ORDER BY account_code ASC',
-				$table
+				'SELECT id, account_code, name, account_type, normal_balance, is_system, is_active
+				FROM %i WHERE ( %d = 1 OR is_active = 1 ) ORDER BY account_code ASC',
+				$table,
+				$include_inactive ? 1 : 0
 			)
 		);
+	}
+
+	/**
+	 * Fetch one chart-of-account record.
+	 *
+	 * @param int $account_id Account ID.
+	 * @return object|null
+	 */
+	public static function get_account( $account_id ) {
+		global $wpdb;
+		$table = $wpdb->prefix . 'gshoping_accounts';
+		return $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE id = %d',
+				$table,
+				absint( $account_id )
+			)
+		);
+	}
+
+	/**
+	 * Create a custom chart-of-account record.
+	 *
+	 * @param array $input Account fields.
+	 * @return int|WP_Error
+	 */
+	public static function create_account( $input ) {
+		global $wpdb;
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			return new WP_Error( 'gshoping_account_forbidden', __( 'You do not have permission to manage accounts.', 'gshoping' ) );
+		}
+		if ( ! is_array( $input ) ) {
+			return new WP_Error( 'gshoping_account_input_invalid', __( 'Account details are invalid.', 'gshoping' ) );
+		}
+		$code = strtoupper( self::text_value( isset( $input['account_code'] ) ? $input['account_code'] : '' ) );
+		$name = substr( self::text_value( isset( $input['name'] ) ? $input['name'] : '' ), 0, 190 );
+		$type = sanitize_key( self::text_value( isset( $input['account_type'] ) ? $input['account_type'] : '' ) );
+		$normal_balance = sanitize_key( self::text_value( isset( $input['normal_balance'] ) ? $input['normal_balance'] : '' ) );
+		if ( ! preg_match( '/^[A-Z0-9][A-Z0-9._-]{0,29}$/', $code ) || '' === $name ) {
+			return new WP_Error( 'gshoping_account_fields_invalid', __( 'Enter a valid account code and name.', 'gshoping' ) );
+		}
+		if ( ! in_array( $type, array( 'asset', 'liability', 'equity', 'income', 'expense' ), true ) || ! in_array( $normal_balance, array( 'debit', 'credit' ), true ) ) {
+			return new WP_Error( 'gshoping_account_type_invalid', __( 'Choose a valid account type and normal balance.', 'gshoping' ) );
+		}
+		$table = $wpdb->prefix . 'gshoping_accounts';
+		$existing = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE account_code = %s',
+				$table,
+				$code
+			)
+		);
+		if ( $existing ) {
+			return new WP_Error( 'gshoping_account_code_exists', __( 'That account code is already in use.', 'gshoping' ) );
+		}
+		$now = current_time( 'mysql', true );
+		$inserted = $wpdb->insert(
+			$table,
+			array(
+				'account_code'   => $code,
+				'name'           => $name,
+				'account_type'   => $type,
+				'normal_balance' => $normal_balance,
+				'is_system'      => 0,
+				'is_active'      => 1,
+				'created_at'     => $now,
+				'updated_at'     => $now,
+			),
+			array( '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s' )
+		);
+		if ( false === $inserted || ! $wpdb->insert_id ) {
+			return new WP_Error( 'gshoping_account_save_failed', __( 'The account could not be saved.', 'gshoping' ) );
+		}
+		$account_id = (int) $wpdb->insert_id;
+		Gshoping_Audit::record( 'account_created', 'account', $account_id, array( 'account_code' => $code, 'account_type' => $type ) );
+		return $account_id;
+	}
+
+	/**
+	 * Update a custom account without changing the meaning of posted history.
+	 *
+	 * @param int   $account_id Account ID.
+	 * @param array $input Updated account fields.
+	 * @return bool|WP_Error
+	 */
+	public static function update_account( $account_id, $input ) {
+		global $wpdb;
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			return new WP_Error( 'gshoping_account_forbidden', __( 'You do not have permission to manage accounts.', 'gshoping' ) );
+		}
+		$account = self::get_account( absint( $account_id ) );
+		if ( ! $account || (int) $account->is_system ) {
+			return new WP_Error( 'gshoping_account_locked', __( 'System accounts cannot be edited.', 'gshoping' ) );
+		}
+		if ( ! is_array( $input ) ) {
+			return new WP_Error( 'gshoping_account_input_invalid', __( 'Account details are invalid.', 'gshoping' ) );
+		}
+		$code = strtoupper( self::text_value( isset( $input['account_code'] ) ? $input['account_code'] : $account->account_code ) );
+		$name = substr( self::text_value( isset( $input['name'] ) ? $input['name'] : $account->name ), 0, 190 );
+		$type = sanitize_key( self::text_value( isset( $input['account_type'] ) ? $input['account_type'] : $account->account_type ) );
+		$normal_balance = sanitize_key( self::text_value( isset( $input['normal_balance'] ) ? $input['normal_balance'] : $account->normal_balance ) );
+		if ( ! preg_match( '/^[A-Z0-9][A-Z0-9._-]{0,29}$/', $code ) || '' === $name ) {
+			return new WP_Error( 'gshoping_account_fields_invalid', __( 'Enter a valid account code and name.', 'gshoping' ) );
+		}
+		if ( ! in_array( $type, array( 'asset', 'liability', 'equity', 'income', 'expense' ), true ) || ! in_array( $normal_balance, array( 'debit', 'credit' ), true ) ) {
+			return new WP_Error( 'gshoping_account_type_invalid', __( 'Choose a valid account type and normal balance.', 'gshoping' ) );
+		}
+		$table = $wpdb->prefix . 'gshoping_accounts';
+		$lines_table = $wpdb->prefix . 'gshoping_journal_lines';
+		$existing = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE account_code = %s AND id <> %d',
+				$table,
+				$code,
+				absint( $account_id )
+			)
+		);
+		if ( $existing ) {
+			return new WP_Error( 'gshoping_account_code_exists', __( 'That account code is already in use.', 'gshoping' ) );
+		}
+		$has_entries = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT COUNT(*) FROM %i WHERE account_id = %d',
+				$lines_table,
+				absint( $account_id )
+			)
+		);
+		if ( $has_entries && ( $code !== $account->account_code || $type !== $account->account_type || $normal_balance !== $account->normal_balance ) ) {
+			return new WP_Error( 'gshoping_account_history_locked', __( 'Account code, type and normal balance cannot change after journal activity exists.', 'gshoping' ) );
+		}
+		$is_active = isset( $input['is_active'] ) && '0' !== (string) $input['is_active'] ? 1 : 0;
+		if ( $has_entries && ! $is_active ) {
+			return new WP_Error( 'gshoping_account_has_activity', __( 'An account with journal activity cannot be deactivated.', 'gshoping' ) );
+		}
+		$updated = $wpdb->update(
+			$table,
+			array(
+				'account_code'   => $code,
+				'name'           => $name,
+				'account_type'   => $type,
+				'normal_balance' => $normal_balance,
+				'is_active'      => $is_active,
+				'updated_at'     => current_time( 'mysql', true ),
+			),
+			array( 'id' => absint( $account_id ) ),
+			array( '%s', '%s', '%s', '%s', '%d', '%s' ),
+			array( '%d' )
+		);
+		if ( false === $updated ) {
+			return new WP_Error( 'gshoping_account_update_failed', __( 'The account could not be updated.', 'gshoping' ) );
+		}
+		Gshoping_Audit::record( 'account_updated', 'account', absint( $account_id ), array( 'account_code' => $code, 'is_active' => $is_active ) );
+		return true;
 	}
 
 	/**
