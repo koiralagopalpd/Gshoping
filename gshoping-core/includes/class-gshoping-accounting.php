@@ -247,7 +247,9 @@ final class Gshoping_Accounting {
 	 * @return string
 	 */
 	private static function cents_to_decimal( $cents ) {
-		return (string) intdiv( $cents, 100 ) . '.' . str_pad( (string) ( $cents % 100 ), 2, '0', STR_PAD_LEFT );
+		$sign = $cents < 0 ? '-' : '';
+		$absolute_cents = abs( $cents );
+		return $sign . (string) intdiv( $absolute_cents, 100 ) . '.' . str_pad( (string) ( $absolute_cents % 100 ), 2, '0', STR_PAD_LEFT );
 	}
 
 	/**
@@ -581,6 +583,210 @@ final class Gshoping_Accounting {
 				$entries,
 				'posted'
 			)
+		);
+	}
+
+	/**
+	 * Fetch account activity with an opening and running balance.
+	 *
+	 * @param int    $account_id Account ID.
+	 * @param string $from_date Inclusive start date.
+	 * @param string $to_date Inclusive end date.
+	 * @return array|WP_Error
+	 */
+	public static function get_general_ledger( $account_id, $from_date, $to_date ) {
+		global $wpdb;
+		$from_date = self::text_value( $from_date );
+		$to_date = self::text_value( $to_date );
+		$from = DateTime::createFromFormat( '!Y-m-d', $from_date );
+		$to = DateTime::createFromFormat( '!Y-m-d', $to_date );
+		if ( ! $from || $from->format( 'Y-m-d' ) !== $from_date || ! $to || $to->format( 'Y-m-d' ) !== $to_date || $from_date > $to_date ) {
+			return new WP_Error( 'gshoping_ledger_date_invalid', __( 'Choose a valid date range.', 'gshoping' ) );
+		}
+		$account = self::get_account( absint( $account_id ) );
+		if ( ! $account ) {
+			return new WP_Error( 'gshoping_ledger_account_missing', __( 'Choose an existing account.', 'gshoping' ) );
+		}
+		$entries = $wpdb->prefix . 'gshoping_journal_entries';
+		$lines = $wpdb->prefix . 'gshoping_journal_lines';
+		$opening = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT COALESCE(SUM(l.debit), 0.00) AS debit_total, COALESCE(SUM(l.credit), 0.00) AS credit_total
+				FROM %i l INNER JOIN %i e ON e.id = l.entry_id
+				WHERE l.account_id = %d AND e.status = %s AND e.entry_date < %s',
+				$lines,
+				$entries,
+				absint( $account_id ),
+				'posted',
+				$from_date
+			)
+		);
+		$opening_debit = self::parse_amount( $opening ? $opening->debit_total : '0' );
+		$opening_credit = self::parse_amount( $opening ? $opening->credit_total : '0' );
+		$opening_balance = 'debit' === $account->normal_balance ? $opening_debit['cents'] - $opening_credit['cents'] : $opening_credit['cents'] - $opening_debit['cents'];
+		$activity = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT e.id AS entry_id, e.entry_number, e.entry_date, e.description, l.line_number, l.memo, l.debit, l.credit
+				FROM %i l INNER JOIN %i e ON e.id = l.entry_id
+				WHERE l.account_id = %d AND e.status = %s AND e.entry_date >= %s AND e.entry_date <= %s
+				ORDER BY e.entry_date ASC, e.id ASC, l.line_number ASC',
+				$lines,
+				$entries,
+				absint( $account_id ),
+				'posted',
+				$from_date,
+				$to_date
+			)
+		);
+		$running_balance = $opening_balance;
+		foreach ( $activity as $line ) {
+			$debit = self::parse_amount( $line->debit );
+			$credit = self::parse_amount( $line->credit );
+			$running_balance += 'debit' === $account->normal_balance ? $debit['cents'] - $credit['cents'] : $credit['cents'] - $debit['cents'];
+			$line->running_balance = self::cents_to_decimal( $running_balance );
+		}
+		return array(
+			'account'         => $account,
+			'opening_balance' => self::cents_to_decimal( $opening_balance ),
+			'lines'           => $activity,
+			'closing_balance' => self::cents_to_decimal( $running_balance ),
+		);
+	}
+
+	/**
+	 * Fetch posted account totals for a date range.
+	 *
+	 * @param array  $types Account types to include.
+	 * @param string $to_date Inclusive end date.
+	 * @param string $from_date Optional inclusive start date.
+	 * @return array
+	 */
+	private static function get_report_totals( $types, $to_date, $from_date = '' ) {
+		global $wpdb;
+		$accounts = $wpdb->prefix . 'gshoping_accounts';
+		$lines = $wpdb->prefix . 'gshoping_journal_lines';
+		$entries = $wpdb->prefix . 'gshoping_journal_entries';
+		$placeholders = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
+		$sql = 'SELECT a.id, a.account_code, a.name, a.account_type, a.normal_balance,
+			COALESCE(SUM(l.debit), 0.00) AS debit_total, COALESCE(SUM(l.credit), 0.00) AS credit_total
+			FROM %i a
+			INNER JOIN %i l ON l.account_id = a.id
+			INNER JOIN %i e ON e.id = l.entry_id
+			WHERE e.status = %s AND e.entry_date <= %s';
+		$args = array( $accounts, $lines, $entries, 'posted', $to_date );
+		if ( '' !== $from_date ) {
+			$sql .= ' AND e.entry_date >= %s';
+			$args[] = $from_date;
+		}
+		$sql .= ' AND a.account_type IN (' . $placeholders . ') GROUP BY a.id ORDER BY a.account_code ASC';
+		$args = array_merge( $args, $types );
+		return $wpdb->get_results( $wpdb->prepare( $sql, $args ) );
+	}
+
+	/**
+	 * Build an income statement from posted income and expense accounts.
+	 *
+	 * @param string $from_date Inclusive start date.
+	 * @param string $to_date Inclusive end date.
+	 * @return array|WP_Error
+	 */
+	public static function get_income_statement( $from_date, $to_date ) {
+		$from_date = self::text_value( $from_date );
+		$to_date = self::text_value( $to_date );
+		$from = DateTime::createFromFormat( '!Y-m-d', $from_date );
+		$to = DateTime::createFromFormat( '!Y-m-d', $to_date );
+		if ( ! $from || $from->format( 'Y-m-d' ) !== $from_date || ! $to || $to->format( 'Y-m-d' ) !== $to_date || $from_date > $to_date ) {
+			return new WP_Error( 'gshoping_income_date_invalid', __( 'Choose a valid income statement date range.', 'gshoping' ) );
+		}
+		$totals = self::get_report_totals( array( 'income', 'expense' ), $to_date, $from_date );
+		$income = array();
+		$expenses = array();
+		$income_total = 0;
+		$expense_total = 0;
+		foreach ( $totals as $row ) {
+			$debit = self::parse_amount( $row->debit_total );
+			$credit = self::parse_amount( $row->credit_total );
+			if ( 'income' === $row->account_type ) {
+				$amount = $credit['cents'] - $debit['cents'];
+				$income_total += $amount;
+				$row->amount = self::cents_to_decimal( $amount );
+				$income[] = $row;
+			} else {
+				$amount = $debit['cents'] - $credit['cents'];
+				$expense_total += $amount;
+				$row->amount = self::cents_to_decimal( $amount );
+				$expenses[] = $row;
+			}
+		}
+		return array(
+			'from_date'     => $from_date,
+			'to_date'       => $to_date,
+			'income'        => $income,
+			'expenses'      => $expenses,
+			'income_total'  => self::cents_to_decimal( $income_total ),
+			'expense_total' => self::cents_to_decimal( $expense_total ),
+			'net_income'    => self::cents_to_decimal( $income_total - $expense_total ),
+		);
+	}
+
+	/**
+	 * Build a balance sheet including unclosed current earnings.
+	 *
+	 * @param string $as_of_date Inclusive reporting date.
+	 * @return array|WP_Error
+	 */
+	public static function get_balance_sheet( $as_of_date ) {
+		$as_of_date = self::text_value( $as_of_date );
+		$date = DateTime::createFromFormat( '!Y-m-d', $as_of_date );
+		if ( ! $date || $date->format( 'Y-m-d' ) !== $as_of_date ) {
+			return new WP_Error( 'gshoping_balance_date_invalid', __( 'Choose a valid balance sheet date.', 'gshoping' ) );
+		}
+		$totals = self::get_report_totals( array( 'asset', 'liability', 'equity', 'income', 'expense' ), $as_of_date );
+		$assets = array();
+		$liabilities = array();
+		$equity = array();
+		$asset_total = 0;
+		$liability_total = 0;
+		$equity_total = 0;
+		$income_total = 0;
+		$expense_total = 0;
+		foreach ( $totals as $row ) {
+			$debit = self::parse_amount( $row->debit_total );
+			$credit = self::parse_amount( $row->credit_total );
+			if ( 'asset' === $row->account_type ) {
+				$amount = $debit['cents'] - $credit['cents'];
+				$asset_total += $amount;
+				$row->amount = self::cents_to_decimal( $amount );
+				$assets[] = $row;
+			} elseif ( 'liability' === $row->account_type ) {
+				$amount = $credit['cents'] - $debit['cents'];
+				$liability_total += $amount;
+				$row->amount = self::cents_to_decimal( $amount );
+				$liabilities[] = $row;
+			} elseif ( 'equity' === $row->account_type ) {
+				$amount = $credit['cents'] - $debit['cents'];
+				$equity_total += $amount;
+				$row->amount = self::cents_to_decimal( $amount );
+				$equity[] = $row;
+			} elseif ( 'income' === $row->account_type ) {
+				$income_total += $credit['cents'] - $debit['cents'];
+			} elseif ( 'expense' === $row->account_type ) {
+				$expense_total += $debit['cents'] - $credit['cents'];
+			}
+		}
+		$unclosed_earnings = $income_total - $expense_total;
+		$liabilities_and_equity = $liability_total + $equity_total + $unclosed_earnings;
+		return array(
+			'as_of_date'               => $as_of_date,
+			'assets'                   => $assets,
+			'liabilities'              => $liabilities,
+			'equity'                   => $equity,
+			'asset_total'              => self::cents_to_decimal( $asset_total ),
+			'liability_total'          => self::cents_to_decimal( $liability_total ),
+			'equity_total'             => self::cents_to_decimal( $equity_total ),
+			'unclosed_earnings'        => self::cents_to_decimal( $unclosed_earnings ),
+			'liabilities_and_equity'   => self::cents_to_decimal( $liabilities_and_equity ),
+			'is_balanced'              => $asset_total === $liabilities_and_equity,
 		);
 	}
 
