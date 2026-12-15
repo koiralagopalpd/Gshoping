@@ -312,6 +312,57 @@ final class Gshoping_Installer {
 			KEY order_item_lookup (order_item_id)
 		) ENGINE=InnoDB {$charset};";
 
+		$tables[] = "CREATE TABLE {$prefix}accounts (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			account_code varchar(30) NOT NULL,
+			name varchar(190) NOT NULL,
+			account_type varchar(20) NOT NULL,
+			normal_balance varchar(10) NOT NULL,
+			is_system tinyint(1) NOT NULL DEFAULT 0,
+			is_active tinyint(1) NOT NULL DEFAULT 1,
+			created_at datetime NOT NULL,
+			updated_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY account_code (account_code),
+			KEY type_active (account_type, is_active)
+		) ENGINE=InnoDB {$charset};";
+
+		$tables[] = "CREATE TABLE {$prefix}journal_entries (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			entry_number varchar(40) NOT NULL,
+			idempotency_key varchar(191) NOT NULL,
+			entry_date date NOT NULL,
+			description varchar(255) NOT NULL,
+			source_type varchar(40) NOT NULL DEFAULT 'manual',
+			source_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			reversal_of bigint(20) unsigned NULL,
+			status varchar(20) NOT NULL DEFAULT 'posted',
+			total_debit decimal(20,2) NOT NULL DEFAULT 0.00,
+			total_credit decimal(20,2) NOT NULL DEFAULT 0.00,
+			created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY entry_number (entry_number),
+			UNIQUE KEY idempotency_key (idempotency_key),
+			UNIQUE KEY reversal_of (reversal_of),
+			KEY entry_date (entry_date),
+			KEY source_lookup (source_type, source_id)
+		) ENGINE=InnoDB {$charset};";
+
+		$tables[] = "CREATE TABLE {$prefix}journal_lines (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			entry_id bigint(20) unsigned NOT NULL,
+			account_id bigint(20) unsigned NOT NULL,
+			line_number int(10) unsigned NOT NULL,
+			memo varchar(255) NOT NULL DEFAULT '',
+			debit decimal(20,2) NOT NULL DEFAULT 0.00,
+			credit decimal(20,2) NOT NULL DEFAULT 0.00,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			KEY entry_lookup (entry_id, line_number),
+			KEY account_entry (account_id, entry_id)
+		) ENGINE=InnoDB {$charset};";
+
 		$tables[] = "CREATE TABLE {$prefix}audit_logs (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
@@ -332,11 +383,55 @@ final class Gshoping_Installer {
 		}
 
 		// The table names are built only from the trusted WordPress prefix.
-		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'supplier_invoices', $prefix . 'supplier_payments', $prefix . 'purchase_returns', $prefix . 'purchase_return_items', $prefix . 'supplier_credits', $prefix . 'supplier_credit_applications', $prefix . 'pos_register_sessions', $prefix . 'pos_parked_sales', $prefix . 'pos_returns', $prefix . 'pos_return_items', $prefix . 'audit_logs' );
+		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'supplier_invoices', $prefix . 'supplier_payments', $prefix . 'purchase_returns', $prefix . 'purchase_return_items', $prefix . 'supplier_credits', $prefix . 'supplier_credit_applications', $prefix . 'pos_register_sessions', $prefix . 'pos_parked_sales', $prefix . 'pos_returns', $prefix . 'pos_return_items', $prefix . 'accounts', $prefix . 'journal_entries', $prefix . 'journal_lines', $prefix . 'audit_logs' );
 		foreach ( $required_tables as $table_name ) {
 			$found_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
 			if ( $table_name !== $found_table ) {
 				return;
+			}
+		}
+
+		$default_accounts = array(
+			array( '1000', 'Cash on Hand', 'asset', 'debit' ),
+			array( '1010', 'Bank Account', 'asset', 'debit' ),
+			array( '1100', 'Accounts Receivable', 'asset', 'debit' ),
+			array( '1200', 'Inventory', 'asset', 'debit' ),
+			array( '2000', 'Accounts Payable', 'liability', 'credit' ),
+			array( '2100', 'Tax Payable - verify local treatment', 'liability', 'credit' ),
+			array( '3000', 'Owner Capital', 'equity', 'credit' ),
+			array( '3100', 'Retained Earnings', 'equity', 'credit' ),
+			array( '4000', 'Sales Revenue', 'income', 'credit' ),
+			array( '4100', 'Sales Returns and Allowances', 'income', 'debit' ),
+			array( '5000', 'Cost of Goods Sold', 'expense', 'debit' ),
+			array( '6000', 'Operating Expenses', 'expense', 'debit' ),
+			array( '6100', 'Rent Expense', 'expense', 'debit' ),
+			array( '6200', 'Salaries and Wages', 'expense', 'debit' ),
+			array( '6300', 'Utilities Expense', 'expense', 'debit' ),
+		);
+		$account_table = $prefix . 'accounts';
+		foreach ( $default_accounts as $account ) {
+			$existing_account = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE account_code = %s',
+					$account_table,
+					$account[0]
+				)
+			);
+			if ( null === $existing_account ) {
+				$wpdb->insert(
+					$account_table,
+					array(
+						'account_code'   => $account[0],
+						'name'           => $account[1],
+						'account_type'   => $account[2],
+						'normal_balance' => $account[3],
+						'is_system'      => 1,
+						'is_active'      => 1,
+						'created_at'     => current_time( 'mysql', true ),
+						'updated_at'     => current_time( 'mysql', true ),
+					),
+					array( '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s' )
+				);
 			}
 		}
 
