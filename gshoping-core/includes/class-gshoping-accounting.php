@@ -588,6 +588,60 @@ final class Gshoping_Accounting {
 			);
 		}
 
+		$stock_movements_table = $wpdb->prefix . 'gshoping_stock_movements';
+		$cost_data = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT
+					COALESCE(SUM(CASE WHEN cost_status = %s THEN total_cost ELSE 0 END), 0.00) AS known_cost,
+					COALESCE(SUM(CASE WHEN cost_status <> %s THEN 1 ELSE 0 END), 0) AS unknown_count
+				FROM %i
+				WHERE reference_type = %s AND reference_id = %d AND movement_type = %s',
+				'known',
+				'known',
+				$stock_movements_table,
+				'pos_sale',
+				$order->get_id(),
+				'sale'
+			)
+		);
+		$known_cost = self::parse_amount( $cost_data ? $cost_data->known_cost : '0.00' );
+		if ( is_wp_error( $known_cost ) ) {
+			return new WP_Error( 'gshoping_pos_cost_invalid', __( 'POS stock cost totals are invalid.', 'gshoping' ) );
+		}
+		if ( $known_cost['cents'] > 0 ) {
+			$cost_account_ids = array();
+			foreach ( array( '5000', '1200' ) as $cost_code ) {
+				$cost_account_ids[ $cost_code ] = $wpdb->get_var(
+					$wpdb->prepare(
+						'SELECT id FROM %i WHERE account_code = %s AND is_active = 1',
+						$account_table,
+						$cost_code
+					)
+				);
+				if ( ! $cost_account_ids[ $cost_code ] ) {
+					return new WP_Error( 'gshoping_pos_cost_account_missing', __( 'The inventory or cost-of-goods-sold account is missing or inactive.', 'gshoping' ) );
+				}
+			}
+			$lines[] = array(
+				'account_id' => (int) $cost_account_ids['5000'],
+				'debit'      => $known_cost['amount'],
+				'credit'     => '0.00',
+				'memo'       => 'POS cost of goods sold',
+			);
+			$lines[] = array(
+				'account_id' => (int) $cost_account_ids['1200'],
+				'debit'      => '0.00',
+				'credit'     => $known_cost['amount'],
+				'memo'       => 'POS inventory cost release',
+			);
+		}
+		if ( $cost_data && (int) $cost_data->unknown_count > 0 ) {
+			$order->update_meta_data( '_gshoping_accounting_cost_warning', 'yes' );
+		} else {
+			$order->delete_meta_data( '_gshoping_accounting_cost_warning' );
+		}
+		$order->save();
+
 		$created = $order->get_date_created();
 		$entry_date = $created ? $created->date( 'Y-m-d' ) : current_time( 'Y-m-d' );
 		/* translators: %s: WooCommerce order number. */
