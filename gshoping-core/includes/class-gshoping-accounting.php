@@ -1009,6 +1009,388 @@ final class Gshoping_Accounting {
 	}
 
 
+
+	/**
+	 * Post online WooCommerce sales revenue, tax and payment/receivable clearing.
+	 *
+	 * @param int $order_id WooCommerce order ID.
+	 * @return int|WP_Error Journal ID, zero for a zero-value order, or error.
+	 */
+	public static function post_woocommerce_order_revenue( $order_id ) {
+		$order = wc_get_order( absint( $order_id ) );
+		if ( ! $order instanceof WC_Order || 'gshoping_pos' === $order->get_created_via() ) {
+			return new WP_Error( 'gshoping_wc_revenue_order_invalid', __( 'Only online WooCommerce orders can receive this revenue posting.', 'gshoping' ) );
+		}
+		$components = self::get_woocommerce_order_revenue_components( $order );
+		if ( is_wp_error( $components ) ) {
+			return $components;
+		}
+		if ( 0 >= $components['gross'] ) {
+			return 0;
+		}
+		$created = $order->get_date_paid() ? $order->get_date_paid() : $order->get_date_created();
+		$entry_date = $created ? $created->date( 'Y-m-d' ) : current_time( 'Y-m-d' );
+		$journal_id = self::post_woocommerce_revenue_entry(
+			$order,
+			$components,
+			'wc_order_revenue',
+			$order->get_id(),
+			'gshoping-wc-order-revenue-' . $order->get_id(),
+			sprintf(
+				/* translators: %s: WooCommerce order number. */
+				__( 'WooCommerce order revenue #%s', 'gshoping' ),
+				$order->get_order_number()
+			),
+			false,
+			$entry_date
+		);
+		if ( ! is_wp_error( $journal_id ) && $journal_id ) {
+			$order->update_meta_data( '_gshoping_accounting_revenue_journal_id', absint( $journal_id ) );
+			$order->save();
+		}
+		return $journal_id;
+	}
+
+	/**
+	 * Post revenue/tax reversal for an online refund or cancellation.
+	 *
+	 * @param int    $order_id Parent WooCommerce order ID.
+	 * @param string $kind Return event kind: refund or cancellation.
+	 * @param int    $event_id Refund ID or order ID.
+	 * @return int|WP_Error Journal ID, zero for a zero-value return, or error.
+	 */
+	public static function post_woocommerce_return_revenue( $order_id, $kind, $event_id ) {
+		$order = wc_get_order( absint( $order_id ) );
+		$kind = sanitize_key( $kind );
+		if ( ! $order instanceof WC_Order || 'gshoping_pos' === $order->get_created_via() || ! in_array( $kind, array( 'refund', 'cancellation' ), true ) ) {
+			return new WP_Error( 'gshoping_wc_return_revenue_invalid', __( 'WooCommerce return revenue data is invalid.', 'gshoping' ) );
+		}
+		$source_id = absint( $event_id );
+		if ( 'refund' === $kind ) {
+			$refund = wc_get_order( $source_id );
+			if ( ! $refund instanceof WC_Order_Refund || absint( $refund->get_parent_id() ) !== $order->get_id() ) {
+				return new WP_Error( 'gshoping_wc_refund_revenue_invalid', __( 'The WooCommerce refund does not belong to this order.', 'gshoping' ) );
+			}
+			$components = self::get_woocommerce_refund_revenue_components( $refund );
+			$source_type = 'wc_refund_revenue';
+			$entry_date_object = $refund->get_date_created();
+			$entry_date = $entry_date_object ? $entry_date_object->date( 'Y-m-d' ) : current_time( 'Y-m-d' );
+			/* translators: %s: WooCommerce refund ID. */
+			$description = sprintf( __( 'WooCommerce refund revenue reversal #%s', 'gshoping' ), $source_id );
+		} else {
+			$components = self::get_woocommerce_order_revenue_components( $order );
+			if ( ! is_wp_error( $components ) ) {
+				foreach ( $order->get_refunds() as $existing_refund ) {
+					$refund_components = self::get_woocommerce_refund_revenue_components( $existing_refund );
+					if ( is_wp_error( $refund_components ) ) {
+						return $refund_components;
+					}
+					foreach ( array( 'gross', 'tax', 'shipping', 'fees' ) as $component ) {
+						$components[ $component ] = max( 0, round( $components[ $component ] - $refund_components[ $component ], 2 ) );
+					}
+					$components['sales'] = max( 0, round( $components['gross'] - $components['tax'] - $components['shipping'] - $components['fees'], 2 ) );
+				}
+			}
+			$source_type = 'wc_cancel_revenue';
+			$entry_date = current_time( 'Y-m-d' );
+			/* translators: %s: WooCommerce order number. */
+			$description = sprintf( __( 'WooCommerce cancellation revenue reversal #%s', 'gshoping' ), $order->get_order_number() );
+		}
+		if ( is_wp_error( $components ) ) {
+			return $components;
+		}
+		if ( 0 >= $components['gross'] ) {
+			return 0;
+		}
+		return self::post_woocommerce_revenue_entry(
+			$order,
+			$components,
+			$source_type,
+			$source_id,
+			'gshoping-wc-' . $kind . '-revenue-' . $source_id,
+			$description,
+			true,
+			$entry_date
+		);
+	}
+
+	/**
+	 * Move an online order receivable into its payment clearing account.
+	 *
+	 * @param int $order_id WooCommerce order ID.
+	 * @return int|WP_Error Journal ID, zero when no receivable is outstanding, or error.
+	 */
+	public static function post_woocommerce_payment_settlement( $order_id ) {
+		$order = wc_get_order( absint( $order_id ) );
+		if ( ! $order instanceof WC_Order || 'gshoping_pos' === $order->get_created_via() || ! $order->is_paid() ) {
+			return 0;
+		}
+		$revenue_journal_id = absint( $order->get_meta( '_gshoping_accounting_revenue_journal_id', true ) );
+		if ( ! $revenue_journal_id ) {
+			return 0;
+		}
+		$revenue_entry = self::get_entry( $revenue_journal_id );
+		if ( ! $revenue_entry || empty( $revenue_entry->lines ) ) {
+			return new WP_Error( 'gshoping_wc_settlement_revenue_missing', __( 'The original WooCommerce revenue journal could not be found.', 'gshoping' ) );
+		}
+		$receivable_amount = 0.0;
+		foreach ( $revenue_entry->lines as $line ) {
+			if ( '1100' === $line->account_code ) {
+				$receivable_amount += (float) $line->debit - (float) $line->credit;
+			}
+		}
+		$receivable_amount = round( $receivable_amount, 2 );
+		$payment_code = self::get_woocommerce_payment_account_code( $order );
+		if ( $receivable_amount <= 0 || '1100' === $payment_code ) {
+			return 0;
+		}
+
+		global $wpdb;
+		$account_table = $wpdb->prefix . 'gshoping_accounts';
+		$account_ids = array();
+		foreach ( array( '1100', $payment_code ) as $code ) {
+			$account_ids[ $code ] = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE account_code = %s AND is_active = 1',
+					$account_table,
+					$code
+				)
+			);
+			if ( ! $account_ids[ $code ] ) {
+				return new WP_Error( 'gshoping_wc_settlement_account_missing', __( 'The receivable or payment clearing account is missing or inactive.', 'gshoping' ) );
+			}
+		}
+		$lines = array(
+			array(
+				'account_id' => (int) $account_ids[ $payment_code ],
+				'debit'      => wc_format_decimal( $receivable_amount, 2 ),
+				'credit'     => '0.00',
+				'memo'       => 'WooCommerce payment received',
+			),
+			array(
+				'account_id' => (int) $account_ids['1100'],
+				'debit'      => '0.00',
+				'credit'     => wc_format_decimal( $receivable_amount, 2 ),
+				'memo'       => 'Clear WooCommerce accounts receivable',
+			),
+		);
+		$paid_date = $order->get_date_paid();
+		$entry_date = $paid_date ? $paid_date->date( 'Y-m-d' ) : current_time( 'Y-m-d' );
+		return self::create_entry(
+			array(
+				'entry_date'      => $entry_date,
+				'description'     => sprintf(
+					/* translators: %s: WooCommerce order number. */
+					__( 'WooCommerce payment settlement #%s', 'gshoping' ),
+					$order->get_order_number()
+				),
+				'idempotency_key' => 'gshoping-wc-payment-settlement-' . $order->get_id(),
+				'source_type'     => 'wc_payment_settlement',
+				'source_id'       => $order->get_id(),
+				'lines'           => $lines,
+			),
+			true
+		);
+	}
+
+	/**
+	 * Build the net sales, shipping, fee, tax and gross order amounts.
+	 *
+	 * @param WC_Order $order WooCommerce order.
+	 * @return array|WP_Error Revenue components.
+	 */
+	private static function get_woocommerce_order_revenue_components( $order ) {
+		$gross = round( (float) $order->get_total(), 2 );
+		$tax = round( (float) $order->get_total_tax(), 2 );
+		$shipping = round( (float) $order->get_shipping_total(), 2 );
+		$fees = 0.0;
+		foreach ( $order->get_items( 'fee' ) as $fee_item ) {
+			$fees += (float) $fee_item->get_total();
+		}
+		$fees = round( $fees, 2 );
+		$sales = round( $gross - $tax - $shipping - $fees, 2 );
+		if ( $gross < 0 || $tax < 0 || $shipping < 0 || $fees < 0 || $sales < 0 ) {
+			return new WP_Error( 'gshoping_wc_revenue_amount_invalid', __( 'WooCommerce order revenue components are invalid or negative.', 'gshoping' ) );
+		}
+		return array(
+			'gross'    => $gross,
+			'sales'    => $sales,
+			'shipping' => $shipping,
+			'fees'     => $fees,
+			'tax'      => $tax,
+		);
+	}
+
+	/**
+	 * Build the revenue components of a WooCommerce refund.
+	 *
+	 * @param WC_Order_Refund $refund WooCommerce refund.
+	 * @return array|WP_Error Refund components.
+	 */
+	private static function get_woocommerce_refund_revenue_components( $refund ) {
+		$gross = round( abs( (float) $refund->get_amount() ), 2 );
+		$tax = round( abs( (float) $refund->get_total_tax() ), 2 );
+		$shipping = 0.0;
+		foreach ( $refund->get_items( 'shipping' ) as $shipping_item ) {
+			$shipping += abs( (float) $shipping_item->get_total() );
+		}
+		$fees = 0.0;
+		foreach ( $refund->get_items( 'fee' ) as $fee_item ) {
+			$fees += abs( (float) $fee_item->get_total() );
+		}
+		$shipping = round( $shipping, 2 );
+		$fees = round( $fees, 2 );
+		$sales = round( $gross - $tax - $shipping - $fees, 2 );
+		if ( $gross < 0 || $tax > $gross || $shipping > $gross || $fees > $gross || $sales < 0 ) {
+			return new WP_Error( 'gshoping_wc_refund_amount_invalid', __( 'WooCommerce refund revenue components are invalid.', 'gshoping' ) );
+		}
+		return array(
+			'gross'    => $gross,
+			'sales'    => $sales,
+			'shipping' => $shipping,
+			'fees'     => $fees,
+			'tax'      => $tax,
+		);
+	}
+
+	/**
+	 * Create a balanced WooCommerce revenue or revenue-reversal journal.
+	 *
+	 * @param WC_Order $order Parent WooCommerce order.
+	 * @param array    $components Revenue components.
+	 * @param string   $source_type Journal source type.
+	 * @param int      $source_id Journal source ID.
+	 * @param string   $idempotency_key Unique journal key.
+	 * @param string   $description Journal description.
+	 * @param bool     $reverse Whether this is a refund/cancellation.
+	 * @param string   $entry_date Accounting date.
+	 * @return int|WP_Error Journal ID or error.
+	 */
+	private static function post_woocommerce_revenue_entry( $order, $components, $source_type, $source_id, $idempotency_key, $description, $reverse, $entry_date ) {
+		$gross = round( (float) $components['gross'], 2 );
+		$sales = round( (float) $components['sales'], 2 );
+		$shipping = round( (float) $components['shipping'], 2 );
+		$fees = round( (float) $components['fees'], 2 );
+		$tax = round( (float) $components['tax'], 2 );
+		if ( $gross <= 0 || abs( $gross - $sales - $shipping - $fees - $tax ) > 0.01 ) {
+			return new WP_Error( 'gshoping_wc_revenue_unbalanced', __( 'WooCommerce revenue components do not balance to the order or refund total.', 'gshoping' ) );
+		}
+		$payment_code = self::get_woocommerce_payment_account_code( $order );
+		$account_codes = array( $payment_code );
+		if ( $reverse ) {
+			$account_codes = array_merge( $account_codes, array( '4100', '4200', '4300', '2100' ) );
+		} else {
+			$account_codes = array_merge( $account_codes, array( '4000', '4200', '4300', '2100' ) );
+		}
+		global $wpdb;
+		$account_table = $wpdb->prefix . 'gshoping_accounts';
+		$account_ids = array();
+		foreach ( array_unique( $account_codes ) as $code ) {
+			$needs_account = $code === $payment_code || ( '4000' === $code && $sales > 0 ) || ( '4100' === $code && $sales > 0 ) || ( '4200' === $code && $shipping > 0 ) || ( '4300' === $code && $fees > 0 ) || ( '2100' === $code && $tax > 0 );
+			if ( ! $needs_account ) {
+				continue;
+			}
+			$account_ids[ $code ] = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE account_code = %s AND is_active = 1',
+					$account_table,
+					$code
+				)
+			);
+			if ( ! $account_ids[ $code ] ) {
+				return new WP_Error( 'gshoping_wc_revenue_account_missing', __( 'A required WooCommerce revenue, tax or payment account is missing or inactive.', 'gshoping' ) );
+			}
+		}
+		$lines = array();
+		if ( $reverse ) {
+			$reverse_lines = array(
+				'4100' => array( $sales, 'WooCommerce sales return' ),
+				'4200' => array( $shipping, 'WooCommerce shipping income reversal' ),
+				'4300' => array( $fees, 'WooCommerce fee income reversal' ),
+				'2100' => array( $tax, 'WooCommerce tax payable reversal' ),
+			);
+			foreach ( $reverse_lines as $code => $line ) {
+				if ( $line[0] > 0 ) {
+					$lines[] = array(
+						'account_id' => (int) $account_ids[ $code ],
+						'debit'      => wc_format_decimal( $line[0], 2 ),
+						'credit'     => '0.00',
+						'memo'       => $line[1],
+					);
+				}
+			}
+			$lines[] = array(
+				'account_id' => (int) $account_ids[ $payment_code ],
+				'debit'      => '0.00',
+				'credit'     => wc_format_decimal( $gross, 2 ),
+				'memo'       => 'WooCommerce refund or cancellation clearing',
+			);
+		} else {
+			$lines[] = array(
+				'account_id' => (int) $account_ids[ $payment_code ],
+				'debit'      => wc_format_decimal( $gross, 2 ),
+				'credit'     => '0.00',
+				'memo'       => 'WooCommerce payment or receivable',
+			);
+			$sale_lines = array(
+				'4000' => array( $sales, 'WooCommerce sales revenue' ),
+				'4200' => array( $shipping, 'WooCommerce shipping income' ),
+				'4300' => array( $fees, 'WooCommerce other sales income' ),
+				'2100' => array( $tax, 'WooCommerce tax payable - verify local treatment' ),
+			);
+			foreach ( $sale_lines as $code => $line ) {
+				if ( $line[0] > 0 ) {
+					$lines[] = array(
+						'account_id' => (int) $account_ids[ $code ],
+						'debit'      => '0.00',
+						'credit'     => wc_format_decimal( $line[0], 2 ),
+						'memo'       => $line[1],
+					);
+				}
+			}
+		}
+		return self::create_entry(
+			array(
+				'entry_date'      => $entry_date,
+				'description'     => $description,
+				'idempotency_key' => $idempotency_key,
+				'source_type'     => $source_type,
+				'source_id'       => absint( $source_id ),
+				'lines'           => $lines,
+			),
+			true
+		);
+	}
+
+	/**
+	 * Choose a default clearing account for a WooCommerce payment method.
+	 *
+	 * A filter allows a gateway-specific account mapping without changing
+	 * WooCommerce or Gshoping core code.
+	 *
+	 * @param WC_Order $order WooCommerce order.
+	 * @return string Account code.
+	 */
+	private static function get_woocommerce_payment_account_code( $order ) {
+		$method = sanitize_key( $order->get_payment_method() );
+		$default = '1100';
+		if ( $order->is_paid() ) {
+			if ( 'cod' === $method ) {
+				$default = '1000';
+			} elseif ( 'bacs' === $method ) {
+				$default = '1010';
+			} elseif ( 'cheque' === $method ) {
+				$default = '1030';
+			} else {
+				$default = '1020';
+			}
+		}
+		$account_code = apply_filters( 'gshoping_woocommerce_payment_account_code', $default, $order );
+		$account_code = is_string( $account_code ) ? $account_code : $default;
+		return preg_match( '/^[0-9]{4}$/', $account_code ) ? $account_code : $default;
+	}
+
+
 	/**
 	 * Reverse a posted entry once, using opposite debit/credit lines.
 	 *

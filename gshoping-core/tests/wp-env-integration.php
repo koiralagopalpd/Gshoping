@@ -980,6 +980,7 @@ $order_opening = Gshoping_Inventory::record_movement(
 );
 gshoping_integration_assert( is_int( $order_opening ), 'Online order test product receives opening ledger stock' );
 $online_order = wc_create_order();
+$online_order->set_payment_method( 'cod' );
 $order_line   = new WC_Order_Item_Product();
 $order_line->set_product( wc_get_product( $order_product_id ) );
 $order_line->set_quantity( 2 );
@@ -1000,10 +1001,38 @@ $order_cogs_codes = array_map(
 	$order_cogs_entry ? $order_cogs_entry->lines : array()
 );
 gshoping_integration_assert( in_array( '5000', $order_cogs_codes, true ) && in_array( '1200', $order_cogs_codes, true ), 'Online order COGS journal debits COGS and credits inventory' );
+$revenue_journal_id = absint( $online_order->get_meta( '_gshoping_accounting_revenue_journal_id', true ) );
+$revenue_entry = $revenue_journal_id ? Gshoping_Accounting::get_entry( $revenue_journal_id ) : false;
+$revenue_codes = array_map(
+	static function ( $journal_line ) {
+		return $journal_line->account_code;
+	},
+	$revenue_entry ? $revenue_entry->lines : array()
+);
+gshoping_integration_assert( $revenue_entry && 'wc_order_revenue' === $revenue_entry->source_type && in_array( '1100', $revenue_codes, true ) && in_array( '4000', $revenue_codes, true ), 'Unpaid COD online order posts sales revenue against accounts receivable' );
 Gshoping_WooCommerce::order_status_changed( $online_order->get_id(), 'processing', 'completed', $online_order );
 gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $order_product_id ), 'Processing-to-completed transition does not deduct online order stock twice' );
 $online_order = wc_get_order( $online_order->get_id() );
 gshoping_integration_assert( absint( $online_order->get_meta( '_gshoping_accounting_cogs_journal_id', true ) ) === $order_cogs_id, 'Processing-to-completed transition does not duplicate the online COGS journal' );
+gshoping_integration_assert( absint( $online_order->get_meta( '_gshoping_accounting_revenue_journal_id', true ) ) === $revenue_journal_id, 'Processing-to-completed transition does not duplicate the online revenue journal' );
+$online_order->payment_complete();
+$online_order = wc_get_order( $online_order->get_id() );
+$settlement_journal_id = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE source_type = %s AND source_id = %d',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'wc_payment_settlement',
+		$online_order->get_id()
+	)
+);
+$settlement_entry = $settlement_journal_id ? Gshoping_Accounting::get_entry( $settlement_journal_id ) : false;
+$settlement_codes = array_map(
+	static function ( $journal_line ) {
+		return $journal_line->account_code;
+	},
+	$settlement_entry ? $settlement_entry->lines : array()
+);
+gshoping_integration_assert( $settlement_entry && in_array( '1000', $settlement_codes, true ) && in_array( '1100', $settlement_codes, true ), 'COD payment completion clears receivable into cash on hand' );
 // Refunds restore only quantities sold and are idempotent per refund.
 wp_set_current_user( 1 );
 $return_product = new WC_Product_Simple();
@@ -1101,6 +1130,16 @@ $refund_cogs_entry_id = (int) $wpdb->get_var(
 );
 $refund_cogs_entry = $refund_cogs_entry_id ? Gshoping_Accounting::get_entry( $refund_cogs_entry_id ) : false;
 gshoping_integration_assert( $refund_cogs_entry && 2 === count( $refund_cogs_entry->lines ), 'Partial online refund posts a balanced COGS reversal and inventory restoration' );
+$refund_revenue_entry_id = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE source_type = %s AND source_id = %d',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'wc_refund_revenue',
+		$return_refund->get_id()
+	)
+);
+$refund_revenue_entry = $refund_revenue_entry_id ? Gshoping_Accounting::get_entry( $refund_revenue_entry_id ) : false;
+gshoping_integration_assert( $refund_revenue_entry && 2 === count( $refund_revenue_entry->lines ), 'Online refund reverses sales revenue against the original receivable' );
 $wpdb->delete(
 	$wpdb->prefix . 'gshoping_journal_lines',
 	array( 'entry_id' => $refund_cogs_entry_id ),
@@ -1154,6 +1193,16 @@ $cancel_cogs_entry_id = (int) $wpdb->get_var(
 );
 $cancel_cogs_entry = $cancel_cogs_entry_id ? Gshoping_Accounting::get_entry( $cancel_cogs_entry_id ) : false;
 gshoping_integration_assert( $cancel_cogs_entry && 2 === count( $cancel_cogs_entry->lines ), 'Online cancellation posts a balanced COGS reversal and inventory restoration' );
+$cancel_revenue_entry_id = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE source_type = %s AND source_id = %d',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'wc_cancel_revenue',
+		$cancel_order->get_id()
+	)
+);
+$cancel_revenue_entry = $cancel_revenue_entry_id ? Gshoping_Accounting::get_entry( $cancel_revenue_entry_id ) : false;
+gshoping_integration_assert( $cancel_revenue_entry && 2 === count( $cancel_revenue_entry->lines ), 'Online cancellation reverses remaining revenue against the receivable' );
 Gshoping_Order_Returns::handle_cancel( $cancel_order->get_id() );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Repeated cancellation callback does not restore stock twice' );
 wp_set_current_user( 1 );
