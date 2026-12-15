@@ -367,6 +367,7 @@ final class Gshoping_Installer {
 		$caps = array(
 			'gshoping_view_dashboard',
 			'gshoping_manage_settings',
+			'gshoping_manage_orders',
 			'gshoping_manage_inventory',
 			'gshoping_manage_purchases',
 			'gshoping_use_pos',
@@ -397,7 +398,7 @@ final class Gshoping_Installer {
 
 		$role_caps = array(
 			'gshoping_owner'       => $caps,
-			'gshoping_manager'     => array( 'gshoping_view_dashboard', 'gshoping_manage_inventory', 'gshoping_manage_purchases', 'gshoping_use_pos', 'gshoping_view_reports' ),
+			'gshoping_manager'     => array( 'gshoping_view_dashboard', 'gshoping_manage_inventory', 'gshoping_manage_purchases', 'gshoping_manage_orders', 'gshoping_use_pos', 'gshoping_view_reports' ),
 			'gshoping_cashier'     => array( 'gshoping_use_pos' ),
 			'gshoping_stock_staff' => array( 'gshoping_manage_inventory' ),
 			'gshoping_accountant'  => array( 'gshoping_manage_accounting', 'gshoping_view_reports' ),
