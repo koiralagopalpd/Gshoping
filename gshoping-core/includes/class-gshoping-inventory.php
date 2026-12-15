@@ -485,11 +485,11 @@ final class Gshoping_Inventory {
 					'unit_cost'     => wc_format_decimal( $unit_cost, 6 ),
 					'total_cost'    => wc_format_decimal( $total_cost, 2 ),
 					'cost_status'   => $cost_status,
-				'reference_type' => $reference_type,
-				'reference_id'  => $reference_id,
-				'note'          => '',
-				'created_by'    => get_current_user_id(),
-				'created_at'    => $now,
+					'reference_type' => $reference_type,
+					'reference_id'   => $reference_id,
+					'note'           => '',
+					'created_by'     => get_current_user_id(),
+					'created_at'     => $now,
 				),
 				array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s' )
 			);
