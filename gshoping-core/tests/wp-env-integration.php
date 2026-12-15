@@ -25,6 +25,7 @@ function gshoping_integration_assert( $condition, $message ) {
 gshoping_integration_assert( class_exists( 'WooCommerce' ), 'WooCommerce is active' );
 gshoping_integration_assert( class_exists( 'Gshoping_Installer' ), 'Gshoping plugin is loaded' );
 gshoping_integration_assert( class_exists( 'Gshoping_Shipping' ), 'Order fulfilment service is loaded' );
+gshoping_integration_assert( class_exists( 'Gshoping_Accounting' ), 'Double-entry accounting service is loaded' );
 gshoping_integration_assert( has_action( 'woocommerce_order_details_after_order_table', array( 'Gshoping_Shipping', 'render_customer_tracking' ) ), 'Customer shipment tracking is hooked into authorized WooCommerce order details' );
 
 gshoping_integration_assert( class_exists( 'Gshoping_Readiness' ), 'Store readiness diagnostics class is loaded' );
@@ -60,6 +61,9 @@ $expected_tables = array(
 	$wpdb->prefix . 'gshoping_pos_parked_sales',
 	$wpdb->prefix . 'gshoping_pos_returns',
 	$wpdb->prefix . 'gshoping_pos_return_items',
+	$wpdb->prefix . 'gshoping_accounts',
+	$wpdb->prefix . 'gshoping_journal_entries',
+	$wpdb->prefix . 'gshoping_journal_lines',
 );
 foreach ( $expected_tables as $table ) {
 	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
@@ -102,7 +106,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '12' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 12' );
+gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 13' );
 
 // Simulate a v9 site and verify the v10 POS tables are added without resetting existing data.
 $pos_sessions_table = $wpdb->prefix . 'gshoping_pos_register_sessions';
@@ -115,7 +119,7 @@ $restored_pos_sessions = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', 
 $restored_pos_parked   = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_parked_table ) ) );
 gshoping_integration_assert( $pos_sessions_table === $restored_pos_sessions, 'Schema-v9 upgrade creates the POS register sessions table' );
 gshoping_integration_assert( $pos_parked_table === $restored_pos_parked, 'Schema-v9 upgrade creates the POS parked sales table' );
-gshoping_integration_assert( '12' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 12' );
+gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 13' );
 
 
 // Simulate a v10 site and verify POS return and credit-note tables are added safely.
@@ -129,7 +133,7 @@ $restored_pos_returns = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $
 $restored_pos_return_items = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_return_items_table ) ) );
 gshoping_integration_assert( $pos_returns_table === $restored_pos_returns, 'Schema-v10 upgrade creates POS return records' );
 gshoping_integration_assert( $pos_return_items_table === $restored_pos_return_items, 'Schema-v10 upgrade creates POS return line records' );
-gshoping_integration_assert( '12' === (string) get_option( 'gshoping_db_version' ), 'Schema-v10 upgrade completes at version 12' );
+gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema-v10 upgrade completes at version 13' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
@@ -141,13 +145,106 @@ gshoping_integration_assert( $manager_role && $manager_role->has_cap( 'gshoping_
 // Existing schema-v11 stores receive the new fulfilment capability without destructive changes.
 update_option( 'gshoping_db_version', '11' );
 gshoping_maybe_upgrade();
-gshoping_integration_assert( '12' === (string) get_option( 'gshoping_db_version' ), 'Schema-v11 upgrade advances safely to version 12' );
+gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema-v11 upgrade advances safely to version 12' );
 $manager_role = get_role( 'gshoping_manager' );
 gshoping_integration_assert( $manager_role && $manager_role->has_cap( 'gshoping_manage_orders' ), 'Schema-v11 upgrade grants order fulfilment permission to managers' );
+
+// Existing schema-v12 stores receive the accounting tables and default chart additively.
+$accounts_table = $wpdb->prefix . 'gshoping_accounts';
+$journal_entries_table = $wpdb->prefix . 'gshoping_journal_entries';
+$journal_lines_table = $wpdb->prefix . 'gshoping_journal_lines';
+$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', $journal_lines_table ) );
+$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', $journal_entries_table ) );
+$wpdb->query( $wpdb->prepare( 'DROP TABLE %i', $accounts_table ) );
+update_option( 'gshoping_db_version', '12' );
+gshoping_maybe_upgrade();
+foreach ( array( $accounts_table, $journal_entries_table, $journal_lines_table ) as $accounting_table ) {
+	$restored_accounting_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $accounting_table ) ) );
+	gshoping_integration_assert( $accounting_table === $restored_accounting_table, 'Schema-v12 upgrade creates accounting table ' . $accounting_table );
+}
+gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema-v12 upgrade advances safely to version 13' );
+$accountant_role = get_role( 'gshoping_accountant' );
+gshoping_integration_assert( $accountant_role && $accountant_role->has_cap( 'gshoping_manage_accounting' ), 'Accountant role can manage accounting' );
 gshoping_integration_assert( taxonomy_exists( 'product_brand' ), 'Product brand taxonomy is registered' );
 
 $user_id = get_current_user_id();
 gshoping_integration_assert( user_can( $user_id, 'manage_woocommerce' ), 'Integration runner has WooCommerce manager capability' );
+
+$accounting_accounts = Gshoping_Accounting::get_accounts();
+gshoping_integration_assert( count( $accounting_accounts ) >= 15, 'Default chart of accounts is seeded on schema installation' );
+$cash_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '1000' ) );
+$sales_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '4000' ) );
+gshoping_integration_assert( $cash_account_id > 0 && $sales_account_id > 0, 'Default cash and sales accounts are available' );
+
+$unbalanced_entry = Gshoping_Accounting::post_entry(
+	array(
+		'entry_date'      => '2026-12-15',
+		'description'     => 'Rejected unbalanced test',
+		'idempotency_key' => 'integration-journal-unbalanced-001',
+		'lines'           => array(
+			array( 'account_id' => $cash_account_id, 'debit' => '100.00', 'credit' => '0' ),
+			array( 'account_id' => $sales_account_id, 'debit' => '0', 'credit' => '90.00' ),
+		),
+	)
+);
+gshoping_integration_assert( is_wp_error( $unbalanced_entry ) && 'gshoping_journal_unbalanced' === $unbalanced_entry->get_error_code(), 'Unbalanced journal entries are rejected before posting' );
+
+$journal_input = array(
+	'entry_date'      => '2026-12-15',
+	'description'     => 'Integration test cash sale journal',
+	'idempotency_key' => 'integration-journal-balanced-001',
+	'lines'           => array(
+		array( 'account_id' => $cash_account_id, 'debit' => '100.00', 'credit' => '0', 'memo' => 'Cash received' ),
+		array( 'account_id' => $sales_account_id, 'debit' => '0', 'credit' => '100.00', 'memo' => 'Sales income' ),
+	),
+);
+$journal_id = Gshoping_Accounting::post_entry( $journal_input );
+gshoping_integration_assert( is_int( $journal_id ) && $journal_id > 0, 'A balanced manual journal entry posts successfully' );
+$journal = Gshoping_Accounting::get_entry( $journal_id );
+gshoping_integration_assert( $journal && 'posted' === $journal->status && 2 === count( $journal->lines ), 'Posted journal header and its two lines are persisted' );
+gshoping_integration_assert( '100.00' === $journal->total_debit && '100.00' === $journal->total_credit, 'Journal header stores equal debit and credit totals' );
+$journal_replay = Gshoping_Accounting::post_entry( $journal_input );
+gshoping_integration_assert( $journal_id === $journal_replay, 'Repeating a journal request key returns the original entry without duplicating it' );
+
+$invalid_account_entry = Gshoping_Accounting::post_entry(
+	array(
+		'entry_date'      => '2026-12-15',
+		'description'     => 'Invalid account test',
+		'idempotency_key' => 'integration-journal-invalid-account-001',
+		'lines'           => array(
+			array( 'account_id' => 999999, 'debit' => '10.00', 'credit' => '0' ),
+			array( 'account_id' => $sales_account_id, 'debit' => '0', 'credit' => '10.00' ),
+		),
+	)
+);
+gshoping_integration_assert( is_wp_error( $invalid_account_entry ) && 'gshoping_journal_account_invalid' === $invalid_account_entry->get_error_code(), 'Journal entries reject unknown or inactive accounts' );
+
+$reversal_id = Gshoping_Accounting::reverse_entry( $journal_id, 'integration-journal-reversal-001', '2026-12-16' );
+gshoping_integration_assert( is_int( $reversal_id ) && $reversal_id > 0, 'A posted journal entry can be reversed with a new balanced entry' );
+$reversal = Gshoping_Accounting::get_entry( $reversal_id );
+gshoping_integration_assert( $reversal && (int) $journal_id === (int) $reversal->reversal_of, 'Reversal entry keeps a permanent link to its original journal' );
+gshoping_integration_assert(
+	'0.00' === $reversal->lines[0]->debit && '100.00' === $reversal->lines[0]->credit && '100.00' === $reversal->lines[1]->debit && '0.00' === $reversal->lines[1]->credit,
+	'Reversal swaps every original debit and credit line'
+);
+$duplicate_reversal = Gshoping_Accounting::reverse_entry( $journal_id, 'integration-journal-reversal-002', '2026-12-17' );
+gshoping_integration_assert( is_wp_error( $duplicate_reversal ) && 'gshoping_journal_already_reversed' === $duplicate_reversal->get_error_code(), 'A journal entry cannot be reversed more than once' );
+
+$trial_balance = Gshoping_Accounting::get_trial_balance();
+$trial_debit_total = 0.0;
+$trial_credit_total = 0.0;
+foreach ( $trial_balance as $trial_row ) {
+	$trial_debit_total += (float) $trial_row->debit_total;
+	$trial_credit_total += (float) $trial_row->credit_total;
+}
+gshoping_integration_assert( abs( $trial_debit_total - $trial_credit_total ) < 0.001, 'Trial balance totals remain equal after posting and reversal' );
+ob_start();
+Gshoping_Accounting::render_page();
+$accounting_page_html = ob_get_clean();
+gshoping_integration_assert(
+	false !== strpos( $accounting_page_html, 'Chart of accounts' ) && false !== strpos( $accounting_page_html, 'Post a manual journal entry' ) && false !== strpos( $accounting_page_html, 'Trial balance' ),
+	'Accounting admin page renders the chart, journal form and trial balance'
+);
 
 $shipment_order = wc_create_order( array( 'status' => 'processing' ) );
 gshoping_integration_assert( $shipment_order instanceof WC_Order, 'A WooCommerce order can be created for fulfilment tests' );
@@ -1444,6 +1541,6 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '12' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v12 after additive install' );
+gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v12 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
