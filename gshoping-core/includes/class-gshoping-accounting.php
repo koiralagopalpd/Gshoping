@@ -970,6 +970,14 @@ final class Gshoping_Accounting {
 		$selected_entry = $selected_id ? self::get_entry( $selected_id ) : null;
 		$selected_account_id = isset( $_GET['account_id'] ) ? absint( wp_unslash( $_GET['account_id'] ) ) : 0;
 		$selected_account = $selected_account_id ? self::get_account( $selected_account_id ) : null;
+		$report_type = isset( $_GET['report'] ) ? sanitize_key( wp_unslash( $_GET['report'] ) ) : '';
+		$report_from = isset( $_GET['report_from'] ) ? sanitize_text_field( wp_unslash( $_GET['report_from'] ) ) : current_time( 'Y-01-01' );
+		$report_to = isset( $_GET['report_to'] ) ? sanitize_text_field( wp_unslash( $_GET['report_to'] ) ) : current_time( 'Y-m-d' );
+		$ledger_account_id = isset( $_GET['ledger_account'] ) ? absint( wp_unslash( $_GET['ledger_account'] ) ) : 0;
+		$balance_as_of = isset( $_GET['balance_as_of'] ) ? sanitize_text_field( wp_unslash( $_GET['balance_as_of'] ) ) : current_time( 'Y-m-d' );
+		$general_ledger = 'general_ledger' === $report_type ? self::get_general_ledger( $ledger_account_id, $report_from, $report_to ) : null;
+		$income_statement = 'income_statement' === $report_type ? self::get_income_statement( $report_from, $report_to ) : null;
+		$balance_sheet = 'balance_sheet' === $report_type ? self::get_balance_sheet( $balance_as_of ) : null;
 		$account_has_entries = false;
 		if ( $selected_account ) {
 			$account_has_entries = (bool) $wpdb->get_var(
