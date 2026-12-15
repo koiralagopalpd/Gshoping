@@ -2122,7 +2122,7 @@ final class Gshoping_Accounting {
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Accounting', 'gshoping' ); ?></h1>
 			<div class="notice notice-info inline">
-				<p><?php echo esc_html__( 'POS tender and revenue, POS returns, and known inventory cost/COGS for supported POS and online WooCommerce sales and returns are posted automatically when stock-cost history is complete. Immediate cash/bank income and expense entries are supported. Supplier invoice/payment journals, cash/bank reconciliation, dedicated cash-flow reporting and statutory tax treatment are not yet fully automated. These are management reports, not approved statutory filings; have an accountant verify the chart and tax treatment before relying on them.', 'gshoping' ); ?></p>
+				<p><?php echo esc_html__( 'POS tender and revenue, POS returns, and known inventory cost/COGS for supported POS and online WooCommerce sales and returns are posted automatically when stock-cost history is complete. Supplier stock invoices post to Inventory and Accounts Payable; supplier payments post against Accounts Payable and the selected cash/bank method. Immediate cash/bank income and expense entries are also supported. Supplier credit notes, cash/bank statement reconciliation, dedicated cash-flow reporting and statutory tax treatment are not yet fully automated. These are management reports, not approved statutory filings; have an accountant verify the chart and tax treatment before relying on them.', 'gshoping' ); ?></p>
 			</div>
 			<?php if ( isset( $_GET['journal'] ) && 'posted' === sanitize_key( wp_unslash( $_GET['journal'] ) ) ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Balanced journal entry posted.', 'gshoping' ); ?></p></div>
