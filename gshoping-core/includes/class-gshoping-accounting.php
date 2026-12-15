@@ -666,21 +666,24 @@ final class Gshoping_Accounting {
 		$accounts = $wpdb->prefix . 'gshoping_accounts';
 		$lines = $wpdb->prefix . 'gshoping_journal_lines';
 		$entries = $wpdb->prefix . 'gshoping_journal_entries';
-		$placeholders = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
-		$sql = 'SELECT a.id, a.account_code, a.name, a.account_type, a.normal_balance,
-			COALESCE(SUM(l.debit), 0.00) AS debit_total, COALESCE(SUM(l.credit), 0.00) AS credit_total
-			FROM %i a
-			INNER JOIN %i l ON l.account_id = a.id
-			INNER JOIN %i e ON e.id = l.entry_id
-			WHERE e.status = %s AND e.entry_date <= %s';
-		$args = array( $accounts, $lines, $entries, 'posted', $to_date );
-		if ( '' !== $from_date ) {
-			$sql .= ' AND e.entry_date >= %s';
-			$args[] = $from_date;
-		}
-		$sql .= ' AND a.account_type IN (' . $placeholders . ') GROUP BY a.id ORDER BY a.account_code ASC';
-		$args = array_merge( $args, $types );
-		return $wpdb->get_results( $wpdb->prepare( $sql, $args ) );
+		$types = array_pad( array_slice( array_values( $types ), 0, 5 ), 5, '__none__' );
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT a.id, a.account_code, a.name, a.account_type, a.normal_balance,
+					COALESCE(SUM(l.debit), 0.00) AS debit_total, COALESCE(SUM(l.credit), 0.00) AS credit_total
+				FROM %i a
+				INNER JOIN %i l ON l.account_id = a.id
+				INNER JOIN %i e ON e.id = l.entry_id
+				WHERE e.status = %s AND e.entry_date <= %s
+					AND ( %s = %s OR e.entry_date >= %s )
+					AND a.account_type IN (%s, %s, %s, %s, %s)
+				GROUP BY a.id ORDER BY a.account_code ASC',
+				array_merge(
+					array( $accounts, $lines, $entries, 'posted', $to_date, $from_date, '' === $from_date ? '' : 'not-empty', $from_date ),
+					$types
+				)
+			)
+		);
 	}
 
 	/**
