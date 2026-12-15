@@ -725,14 +725,28 @@ final class Gshoping_Accounting {
 	 * Render chart of accounts, manual journal form and trial balance.
 	 */
 	public static function render_page() {
+		global $wpdb;
 		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
 			wp_die( esc_html__( 'You do not have permission to view accounting.', 'gshoping' ), '', array( 'response' => 403 ) );
 		}
-		$accounts = self::get_accounts();
+		$accounts = self::get_accounts( true );
+		$active_accounts = self::get_accounts();
 		$entries = self::get_recent_entries( 25 );
 		$trial_balance = self::get_trial_balance();
 		$selected_id = isset( $_GET['entry_id'] ) ? absint( wp_unslash( $_GET['entry_id'] ) ) : 0;
 		$selected_entry = $selected_id ? self::get_entry( $selected_id ) : null;
+		$selected_account_id = isset( $_GET['account_id'] ) ? absint( wp_unslash( $_GET['account_id'] ) ) : 0;
+		$selected_account = $selected_account_id ? self::get_account( $selected_account_id ) : null;
+		$account_has_entries = false;
+		if ( $selected_account ) {
+			$account_has_entries = (bool) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT COUNT(*) FROM %i WHERE account_id = %d',
+					$wpdb->prefix . 'gshoping_journal_lines',
+					$selected_account_id
+				)
+			);
+		}
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Accounting', 'gshoping' ); ?></h1>
@@ -741,38 +755,187 @@ final class Gshoping_Accounting {
 			</div>
 			<?php if ( isset( $_GET['journal'] ) && 'posted' === sanitize_key( wp_unslash( $_GET['journal'] ) ) ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Balanced journal entry posted.', 'gshoping' ); ?></p></div>
+			<?php elseif ( isset( $_GET['journal'] ) && 'reversed' === sanitize_key( wp_unslash( $_GET['journal'] ) ) ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'A full reversal journal entry was posted.', 'gshoping' ); ?></p></div>
 			<?php elseif ( isset( $_GET['journal'] ) && 'error' === sanitize_key( wp_unslash( $_GET['journal'] ) ) ) : ?>
-				<div class="notice notice-error"><p><?php echo esc_html__( 'Journal entry was not posted. Check that every line has one amount and total debits equal credits.', 'gshoping' ); ?></p></div>
+				<div class="notice notice-error"><p><?php echo esc_html__( 'Journal action was not completed. Check the entry, date and balanced amounts.', 'gshoping' ); ?></p></div>
+			<?php endif; ?>
+			<?php if ( isset( $_GET['account'] ) && in_array( sanitize_key( wp_unslash( $_GET['account'] ) ), array( 'saved', 'updated' ), true ) ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Account information saved.', 'gshoping' ); ?></p></div>
+			<?php elseif ( isset( $_GET['account'] ) && 'error' === sanitize_key( wp_unslash( $_GET['account'] ) ) ) : ?>
+				<div class="notice notice-error"><p><?php echo esc_html__( 'Account was not saved. Check the code, name and whether the account has posted history.', 'gshoping' ); ?></p></div>
 			<?php endif; ?>
 
 			<h2><?php echo esc_html__( 'Chart of accounts', 'gshoping' ); ?></h2>
 			<table class="widefat striped">
-				<thead><tr><th><?php echo esc_html__( 'Code', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Type', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Normal balance', 'gshoping' ); ?></th></tr></thead>
+				<thead>
+					<tr>
+						<th><?php echo esc_html__( 'Code', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Type', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Normal balance', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Status', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Action', 'gshoping' ); ?></th>
+					</tr>
+				</thead>
 				<tbody>
 				<?php foreach ( $accounts as $account ) : ?>
-					<tr><td><?php echo esc_html( $account->account_code ); ?></td><td><?php echo esc_html( $account->name ); ?></td><td><?php echo esc_html( ucfirst( $account->account_type ) ); ?></td><td><?php echo esc_html( ucfirst( $account->normal_balance ) ); ?></td></tr>
+					<?php
+					$account_url = add_query_arg(
+						array(
+							'page'       => 'gshoping-accounting',
+							'account_id' => $account->id,
+						),
+						admin_url( 'admin.php' )
+					);
+					?>
+					<tr>
+						<td><?php echo esc_html( $account->account_code ); ?></td>
+						<td><?php echo esc_html( $account->name ); ?></td>
+						<td><?php echo esc_html( ucfirst( $account->account_type ) ); ?></td>
+						<td><?php echo esc_html( ucfirst( $account->normal_balance ) ); ?></td>
+						<td><?php echo esc_html( (int) $account->is_active ? __( 'Active', 'gshoping' ) : __( 'Inactive', 'gshoping' ) ); ?></td>
+						<td>
+							<?php if ( ! (int) $account->is_system ) : ?>
+								<a class="button button-small" href="<?php echo esc_url( $account_url ); ?>"><?php echo esc_html__( 'Edit', 'gshoping' ); ?></a>
+							<?php else : ?>
+								<?php echo esc_html__( 'System account', 'gshoping' ); ?>
+							<?php endif; ?>
+						</td>
+					</tr>
 				<?php endforeach; ?>
 				</tbody>
 			</table>
+
+			<h3><?php echo esc_html__( 'Add a custom account', 'gshoping' ); ?></h3>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="gshoping_create_account">
+				<?php wp_nonce_field( 'gshoping_create_account' ); ?>
+				<table class="form-table">
+					<tbody>
+						<tr>
+							<th><label for="gshoping-new-account-code"><?php echo esc_html__( 'Account code', 'gshoping' ); ?></label></th>
+							<td><input class="regular-text" id="gshoping-new-account-code" name="account_code" maxlength="30" required></td>
+						</tr>
+						<tr>
+							<th><label for="gshoping-new-account-name"><?php echo esc_html__( 'Account name', 'gshoping' ); ?></label></th>
+							<td><input class="regular-text" id="gshoping-new-account-name" name="name" maxlength="190" required></td>
+						</tr>
+						<tr>
+							<th><label for="gshoping-new-account-type"><?php echo esc_html__( 'Account type', 'gshoping' ); ?></label></th>
+							<td>
+								<select id="gshoping-new-account-type" name="account_type">
+									<option value="asset"><?php echo esc_html__( 'Asset', 'gshoping' ); ?></option>
+									<option value="liability"><?php echo esc_html__( 'Liability', 'gshoping' ); ?></option>
+									<option value="equity"><?php echo esc_html__( 'Equity', 'gshoping' ); ?></option>
+									<option value="income"><?php echo esc_html__( 'Income', 'gshoping' ); ?></option>
+									<option value="expense"><?php echo esc_html__( 'Expense', 'gshoping' ); ?></option>
+								</select>
+							</td>
+						</tr>
+						<tr>
+							<th><label for="gshoping-new-account-balance"><?php echo esc_html__( 'Normal balance', 'gshoping' ); ?></label></th>
+							<td>
+								<select id="gshoping-new-account-balance" name="normal_balance">
+									<option value="debit"><?php echo esc_html__( 'Debit', 'gshoping' ); ?></option>
+									<option value="credit"><?php echo esc_html__( 'Credit', 'gshoping' ); ?></option>
+								</select>
+							</td>
+						</tr>
+					</tbody>
+				</table>
+				<?php submit_button( __( 'Add account', 'gshoping' ) ); ?>
+			</form>
+
+			<?php if ( $selected_account && ! (int) $selected_account->is_system ) : ?>
+				<h3><?php echo esc_html__( 'Edit custom account', 'gshoping' ); ?></h3>
+				<?php if ( $account_has_entries ) : ?>
+					<div class="notice notice-info inline"><p><?php echo esc_html__( 'This account has posted journal activity. Its code, type and normal balance are locked to preserve historical meaning; only its name can change.', 'gshoping' ); ?></p></div>
+				<?php endif; ?>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="gshoping_update_account">
+					<input type="hidden" name="account_id" value="<?php echo esc_attr( $selected_account_id ); ?>">
+					<?php wp_nonce_field( 'gshoping_update_account_' . $selected_account_id ); ?>
+					<table class="form-table">
+						<tbody>
+							<tr>
+								<th><label for="gshoping-edit-account-code"><?php echo esc_html__( 'Account code', 'gshoping' ); ?></label></th>
+								<td><input class="regular-text" id="gshoping-edit-account-code" name="account_code" value="<?php echo esc_attr( $selected_account->account_code ); ?>" maxlength="30" <?php disabled( $account_has_entries ); ?>></td>
+							</tr>
+							<tr>
+								<th><label for="gshoping-edit-account-name"><?php echo esc_html__( 'Account name', 'gshoping' ); ?></label></th>
+								<td><input class="regular-text" id="gshoping-edit-account-name" name="name" value="<?php echo esc_attr( $selected_account->name ); ?>" maxlength="190" required></td>
+							</tr>
+							<tr>
+								<th><label for="gshoping-edit-account-type"><?php echo esc_html__( 'Account type', 'gshoping' ); ?></label></th>
+								<td>
+									<select id="gshoping-edit-account-type" name="account_type" <?php disabled( $account_has_entries ); ?>>
+										<?php foreach ( array( 'asset', 'liability', 'equity', 'income', 'expense' ) as $type ) : ?>
+											<option value="<?php echo esc_attr( $type ); ?>" <?php selected( $selected_account->account_type, $type ); ?>><?php echo esc_html( ucfirst( $type ) ); ?></option>
+										<?php endforeach; ?>
+									</select>
+									<?php if ( $account_has_entries ) : ?><input type="hidden" name="account_type" value="<?php echo esc_attr( $selected_account->account_type ); ?>"><?php endif; ?>
+								</td>
+							</tr>
+							<tr>
+								<th><label for="gshoping-edit-account-balance"><?php echo esc_html__( 'Normal balance', 'gshoping' ); ?></label></th>
+								<td>
+									<select id="gshoping-edit-account-balance" name="normal_balance" <?php disabled( $account_has_entries ); ?>>
+										<option value="debit" <?php selected( $selected_account->normal_balance, 'debit' ); ?>><?php echo esc_html__( 'Debit', 'gshoping' ); ?></option>
+										<option value="credit" <?php selected( $selected_account->normal_balance, 'credit' ); ?>><?php echo esc_html__( 'Credit', 'gshoping' ); ?></option>
+									</select>
+									<?php if ( $account_has_entries ) : ?><input type="hidden" name="normal_balance" value="<?php echo esc_attr( $selected_account->normal_balance ); ?>"><?php endif; ?>
+								</td>
+							</tr>
+							<tr>
+								<th><label for="gshoping-edit-account-active"><?php echo esc_html__( 'Status', 'gshoping' ); ?></label></th>
+								<td>
+									<select id="gshoping-edit-account-active" name="is_active" <?php disabled( $account_has_entries ); ?>>
+										<option value="1" <?php selected( (int) $selected_account->is_active, 1 ); ?>><?php echo esc_html__( 'Active', 'gshoping' ); ?></option>
+										<option value="0" <?php selected( (int) $selected_account->is_active, 0 ); ?>><?php echo esc_html__( 'Inactive', 'gshoping' ); ?></option>
+									</select>
+									<?php if ( $account_has_entries ) : ?><input type="hidden" name="is_active" value="1"><?php endif; ?>
+								</td>
+							</tr>
+						</tbody>
+					</table>
+					<?php submit_button( __( 'Save account', 'gshoping' ) ); ?>
+				</form>
+			<?php endif; ?>
 
 			<h2><?php echo esc_html__( 'Post a manual journal entry', 'gshoping' ); ?></h2>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="gshoping_post_journal_entry">
 				<input type="hidden" name="idempotency_key" value="<?php echo esc_attr( wp_generate_uuid4() ); ?>">
 				<?php wp_nonce_field( 'gshoping_post_journal_entry' ); ?>
-				<table class="form-table"><tbody>
-					<tr><th><label for="gshoping-journal-date"><?php echo esc_html__( 'Date', 'gshoping' ); ?></label></th><td><input type="date" id="gshoping-journal-date" name="entry_date" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>" required></td></tr>
-					<tr><th><label for="gshoping-journal-description"><?php echo esc_html__( 'Description', 'gshoping' ); ?></label></th><td><input class="regular-text" id="gshoping-journal-description" name="description" maxlength="255" required></td></tr>
-				</tbody></table>
+				<table class="form-table">
+					<tbody>
+						<tr>
+							<th><label for="gshoping-journal-date"><?php echo esc_html__( 'Date', 'gshoping' ); ?></label></th>
+							<td><input type="date" id="gshoping-journal-date" name="entry_date" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>" required></td>
+						</tr>
+						<tr>
+							<th><label for="gshoping-journal-description"><?php echo esc_html__( 'Description', 'gshoping' ); ?></label></th>
+							<td><input class="regular-text" id="gshoping-journal-description" name="description" maxlength="255" required></td>
+						</tr>
+					</tbody>
+				</table>
 				<table class="widefat striped">
-					<thead><tr><th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Debit', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Credit', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Line memo', 'gshoping' ); ?></th></tr></thead>
+					<thead>
+						<tr>
+							<th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th>
+							<th><?php echo esc_html__( 'Debit', 'gshoping' ); ?></th>
+							<th><?php echo esc_html__( 'Credit', 'gshoping' ); ?></th>
+							<th><?php echo esc_html__( 'Line memo', 'gshoping' ); ?></th>
+						</tr>
+					</thead>
 					<tbody>
 					<?php for ( $row = 0; $row < 6; ++$row ) : ?>
 						<tr>
 							<td>
 								<select name="line_account[]" aria-label="<?php echo esc_attr__( 'Account', 'gshoping' ); ?>">
 									<option value="0"><?php echo esc_html__( 'Select account', 'gshoping' ); ?></option>
-									<?php foreach ( $accounts as $account ) : ?>
+									<?php foreach ( $active_accounts as $account ) : ?>
 										<option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name ); ?></option>
 									<?php endforeach; ?>
 								</select>
@@ -789,7 +952,14 @@ final class Gshoping_Accounting {
 
 			<h2><?php echo esc_html__( 'Trial balance', 'gshoping' ); ?></h2>
 			<table class="widefat striped">
-				<thead><tr><th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Type', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Debit total', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Credit total', 'gshoping' ); ?></th></tr></thead>
+				<thead>
+					<tr>
+						<th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Type', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Debit total', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Credit total', 'gshoping' ); ?></th>
+					</tr>
+				</thead>
 				<tbody>
 				<?php
 				$trial_debit = 0.0;
@@ -798,15 +968,35 @@ final class Gshoping_Accounting {
 					$trial_debit += (float) $balance->debit_total;
 					$trial_credit += (float) $balance->credit_total;
 					?>
-					<tr><td><?php echo esc_html( $balance->account_code . ' — ' . $balance->name ); ?></td><td><?php echo esc_html( ucfirst( $balance->account_type ) ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $balance->debit_total, 2 ) ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $balance->credit_total, 2 ) ); ?></td></tr>
+					<tr>
+						<td><?php echo esc_html( $balance->account_code . ' — ' . $balance->name ); ?></td>
+						<td><?php echo esc_html( ucfirst( $balance->account_type ) ); ?></td>
+						<td><?php echo esc_html( number_format_i18n( (float) $balance->debit_total, 2 ) ); ?></td>
+						<td><?php echo esc_html( number_format_i18n( (float) $balance->credit_total, 2 ) ); ?></td>
+					</tr>
 				<?php endforeach; ?>
 				</tbody>
-				<tfoot><tr><th colspan="2"><?php echo esc_html__( 'Totals', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( $trial_debit, 2 ) ); ?></th><th><?php echo esc_html( number_format_i18n( $trial_credit, 2 ) ); ?></th></tr></tfoot>
+				<tfoot>
+					<tr>
+						<th colspan="2"><?php echo esc_html__( 'Totals', 'gshoping' ); ?></th>
+						<th><?php echo esc_html( number_format_i18n( $trial_debit, 2 ) ); ?></th>
+						<th><?php echo esc_html( number_format_i18n( $trial_credit, 2 ) ); ?></th>
+					</tr>
+				</tfoot>
 			</table>
 
 			<h2><?php echo esc_html__( 'Recent journal entries', 'gshoping' ); ?></h2>
 			<table class="widefat striped">
-				<thead><tr><th><?php echo esc_html__( 'Entry', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Date', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Description', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Debit total', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Credit total', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Details', 'gshoping' ); ?></th></tr></thead>
+				<thead>
+					<tr>
+						<th><?php echo esc_html__( 'Entry', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Date', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Description', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Debit total', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Credit total', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Details', 'gshoping' ); ?></th>
+					</tr>
+				</thead>
 				<tbody>
 				<?php foreach ( $entries as $entry ) : ?>
 					<?php
@@ -835,11 +1025,42 @@ final class Gshoping_Accounting {
 			<?php if ( $selected_entry ) : ?>
 				<?php /* translators: %s: Journal entry number. */ ?>
 				<h2><?php echo esc_html( sprintf( __( 'Journal details: %s', 'gshoping' ), $selected_entry->entry_number ) ); ?></h2>
-				<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Memo', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Debit', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Credit', 'gshoping' ); ?></th></tr></thead><tbody>
-				<?php foreach ( $selected_entry->lines as $line ) : ?>
-					<tr><td><?php echo esc_html( $line->account_code . ' — ' . $line->account_name ); ?></td><td><?php echo esc_html( $line->memo ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $line->debit, 2 ) ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $line->credit, 2 ) ); ?></td></tr>
-				<?php endforeach; ?>
-				</tbody></table>
+				<table class="widefat striped">
+					<thead>
+						<tr>
+							<th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th>
+							<th><?php echo esc_html__( 'Memo', 'gshoping' ); ?></th>
+							<th><?php echo esc_html__( 'Debit', 'gshoping' ); ?></th>
+							<th><?php echo esc_html__( 'Credit', 'gshoping' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+					<?php foreach ( $selected_entry->lines as $line ) : ?>
+						<tr>
+							<td><?php echo esc_html( $line->account_code . ' — ' . $line->account_name ); ?></td>
+							<td><?php echo esc_html( $line->memo ); ?></td>
+							<td><?php echo esc_html( number_format_i18n( (float) $line->debit, 2 ) ); ?></td>
+							<td><?php echo esc_html( number_format_i18n( (float) $line->credit, 2 ) ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+					</tbody>
+				</table>
+				<?php if ( $selected_entry->reversal_of ) : ?>
+					<p><?php echo esc_html( sprintf( __( 'This is a reversal of journal entry #%d.', 'gshoping' ), (int) $selected_entry->reversal_of ) ); ?></p>
+				<?php elseif ( $selected_entry->reversed_by_id ) : ?>
+					<p><?php echo esc_html( sprintf( __( 'This entry has been reversed by journal entry #%d.', 'gshoping' ), $selected_entry->reversed_by_id ) ); ?></p>
+				<?php else : ?>
+					<h3><?php echo esc_html__( 'Reverse this posted entry', 'gshoping' ); ?></h3>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+						<input type="hidden" name="action" value="gshoping_reverse_journal_entry">
+						<input type="hidden" name="entry_id" value="<?php echo esc_attr( $selected_entry->id ); ?>">
+						<input type="hidden" name="request_key" value="<?php echo esc_attr( wp_generate_uuid4() ); ?>">
+						<?php wp_nonce_field( 'gshoping_reverse_journal_entry_' . $selected_entry->id ); ?>
+						<label for="gshoping-reversal-date"><?php echo esc_html__( 'Reversal date', 'gshoping' ); ?></label>
+						<input type="date" id="gshoping-reversal-date" name="reversal_date" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>" required>
+						<?php submit_button( __( 'Create full reversal', 'gshoping' ), 'secondary', 'submit', false ); ?>
+					</form>
+				<?php endif; ?>
 			<?php endif; ?>
 		</div>
 		<?php
