@@ -522,11 +522,13 @@ final class Gshoping_Accounting {
 				return new WP_Error( 'gshoping_pos_payment_account_missing', __( 'A required POS payment clearing account is missing or inactive.', 'gshoping' ) );
 			}
 			$tender_total += $amount['cents'];
+			/* translators: %s: POS payment method. */
+			$memo = sprintf( __( 'POS tender: %s', 'gshoping' ), $method );
 			$lines[] = array(
 				'account_id' => (int) $account_id,
 				'debit'      => $amount['amount'],
 				'credit'     => '0.00',
-				'memo'       => sprintf( __( 'POS tender: %s', 'gshoping' ), $method ),
+				'memo'       => $memo,
 			);
 		}
 
@@ -586,10 +588,12 @@ final class Gshoping_Accounting {
 
 		$created = $order->get_date_created();
 		$entry_date = $created ? $created->date( 'Y-m-d' ) : current_time( 'Y-m-d' );
+		/* translators: %s: WooCommerce order number. */
+		$description = sprintf( __( 'POS sale #%s', 'gshoping' ), $order->get_order_number() );
 		$journal_id = self::create_entry(
 			array(
 				'entry_date'      => $entry_date,
-				'description'     => sprintf( __( 'POS sale #%s', 'gshoping' ), $order->get_order_number() ),
+				'description'     => $description,
 				'idempotency_key' => 'gshoping-pos-sale-order-' . $order->get_id(),
 				'source_type'     => 'pos_sale',
 				'source_id'       => $order->get_id(),
