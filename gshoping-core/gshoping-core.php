@@ -74,7 +74,6 @@ function gshoping_init_admin() {
 	if ( is_admin() ) {
 		Gshoping_Admin::init();
 		Gshoping_Readiness::init();
-		Gshoping_Shipping::init();
 		Gshoping_Suppliers::init();
 		Gshoping_Purchases::init();
 		Gshoping_Receiving::init();
@@ -95,5 +94,6 @@ function gshoping_init_woocommerce() {
 	Gshoping_Order_Returns::init();
 	Gshoping_Catalogue::init();
 	Gshoping_Storefront::init();
+	Gshoping_Shipping::init();
 }
 add_action( 'plugins_loaded', 'gshoping_init_woocommerce', 20 );
