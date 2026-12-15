@@ -1620,6 +1620,10 @@ gshoping_integration_assert(
 	$supplier_credit_journal && 'supplier_credit' === $supplier_credit_journal->source_type && (int) $supplier_credit_journal->source_id === (int) $credit_row->id && (float) $supplier_credit_journal->total_debit === (float) $supplier_credit_journal->total_credit,
 	'Supplier return automatically posts an idempotent balanced supplier-credit journal'
 );
+gshoping_integration_assert(
+	$supplier_credit_journal && abs( (float) $supplier_credit_journal->total_debit - (float) wc_format_decimal( $return_row->credit_amount, 2 ) ) < 0.001,
+	'Supplier return journal rounds the original-cost credit to the accounting currency precision'
+);
 $supplier_credit_lines = $wpdb->get_results(
 	$wpdb->prepare(
 		'SELECT a.account_code, l.debit, l.credit FROM %i l INNER JOIN %i a ON a.id = l.account_id WHERE l.entry_id = %d',

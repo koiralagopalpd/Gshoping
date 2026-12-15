@@ -325,7 +325,7 @@ final class Gshoping_Accounting {
 		if ( ! $credit_id || ! $inventory_id || ! $payable_id ) {
 			return new WP_Error( 'gshoping_supplier_credit_accounts_missing', __( 'Inventory and accounts payable accounts are required.', 'gshoping' ) );
 		}
-		$amount = self::parse_amount( $amount );
+		$amount = self::parse_amount( wc_format_decimal( $amount, 2 ) );
 		if ( is_wp_error( $amount ) || 0 >= $amount['cents'] ) {
 			return new WP_Error( 'gshoping_supplier_credit_amount_invalid', __( 'Supplier credit amount must be positive.', 'gshoping' ) );
 		}
@@ -341,7 +341,7 @@ final class Gshoping_Accounting {
 						'account_id' => $payable_id,
 						'debit'      => $amount['amount'],
 						'credit'     => '0',
-				),
+						),
 					array(
 						'account_id' => $inventory_id,
 						'debit'      => '0',
