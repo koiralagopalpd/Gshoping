@@ -1872,6 +1872,88 @@ final class Gshoping_Accounting {
 		);
 	}
 
+
+	/**
+	 * Reconcile WooCommerce order receivables against the Accounts Receivable ledger.
+	 *
+	 * Only supported online-order journal sources are assigned to an order. Any
+	 * other posted movement on account 1100 remains visible as an unallocated difference.
+	 *
+	 * @return array Receivable order rows and control totals.
+	 */
+	public static function get_customer_receivables_reconciliation() {
+		global $wpdb;
+		$entries = $wpdb->prefix . 'gshoping_journal_entries';
+		$lines = $wpdb->prefix . 'gshoping_journal_lines';
+		$accounts = $wpdb->prefix . 'gshoping_accounts';
+		$activity = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT e.id AS entry_id, e.source_type, e.source_id, l.debit, l.credit
+				FROM %i e
+				INNER JOIN %i l ON l.entry_id = e.id
+				INNER JOIN %i a ON a.id = l.account_id
+				WHERE e.status = %s AND a.account_code = %s
+				ORDER BY e.entry_date ASC, e.id ASC, l.line_number ASC',
+				$entries,
+				$lines,
+				$accounts,
+				'posted',
+				'1100'
+			)
+		);
+		$orders = array();
+		$ledger_balance = 0.0;
+		$mapped_balance = 0.0;
+		foreach ( $activity as $line ) {
+			$movement = round( (float) $line->debit - (float) $line->credit, 2 );
+			$ledger_balance = round( $ledger_balance + $movement, 2 );
+			$order_id = 0;
+			if ( in_array( $line->source_type, array( 'wc_order_revenue', 'wc_payment_settlement', 'wc_cancel_revenue' ), true ) ) {
+				$order_id = absint( $line->source_id );
+			} elseif ( 'wc_refund_revenue' === $line->source_type ) {
+				$refund = wc_get_order( absint( $line->source_id ) );
+				if ( $refund instanceof WC_Order_Refund ) {
+					$order_id = absint( $refund->get_parent_id() );
+				}
+			}
+			if ( ! $order_id || ! wc_get_order( $order_id ) ) {
+				continue;
+			}
+			if ( ! isset( $orders[ $order_id ] ) ) {
+				$orders[ $order_id ] = 0.0;
+			}
+			$orders[ $order_id ] = round( $orders[ $order_id ] + $movement, 2 );
+			$mapped_balance = round( $mapped_balance + $movement, 2 );
+		}
+		$report = array();
+		foreach ( $orders as $order_id => $balance ) {
+			if ( abs( $balance ) < 0.005 ) {
+				continue;
+			}
+			$order = wc_get_order( $order_id );
+			if ( ! $order ) {
+				continue;
+			}
+			$created = $order->get_date_created();
+			$report[] = array(
+				'order_id' => (int) $order_id,
+				'order_number' => $order->get_order_number(),
+				'order_date' => $created ? $created->date( 'Y-m-d' ) : '',
+				'customer' => $order->get_formatted_billing_full_name(),
+				'email' => $order->get_billing_email(),
+				'status' => wc_get_order_status_name( $order->get_status() ),
+				'order_total' => number_format( (float) $order->get_total(), 2, '.', '' ),
+				'receivable_balance' => number_format( $balance, 2, '.', '' ),
+			);
+		}
+		return array(
+			'orders' => $report,
+			'ledger_balance' => number_format( $ledger_balance, 2, '.', '' ),
+			'mapped_balance' => number_format( $mapped_balance, 2, '.', '' ),
+			'unallocated_difference' => number_format( round( $ledger_balance - $mapped_balance, 2 ), 2, '.', '' ),
+		);
+	}
+
 	/**
 	 * Compare supplier invoice/credit subledgers with posted accounts-payable journals.
 	 *
@@ -2444,6 +2526,7 @@ final class Gshoping_Accounting {
 		$balance_sheet = 'balance_sheet' === $report_type ? self::get_balance_sheet( $balance_as_of ) : null;
 		$cash_flow = 'cash_flow' === $report_type ? self::get_cash_flow_summary( $report_from, $report_to ) : null;
 		$supplier_reconciliation = self::get_supplier_reconciliation();
+		$customer_receivables = self::get_customer_receivables_reconciliation();
 		$account_has_entries = false;
 		if ( $selected_account ) {
 			$account_has_entries = (bool) $wpdb->get_var(
@@ -2796,6 +2879,43 @@ final class Gshoping_Accounting {
 					<?php endforeach; ?>
 				<?php endif; ?>
 				</tbody>
+			</table>
+
+
+			<h2><?php echo esc_html__( 'Customer receivables reconciliation', 'gshoping' ); ?></h2>
+			<p><?php echo esc_html__( 'This read-only report groups supported online WooCommerce revenue, payment settlement, refund and cancellation journals by order. Other postings to Accounts Receivable remain visible as an unallocated difference. It does not create customer invoices or manage manual/partial receipts.', 'gshoping' ); ?></p>
+			<table class="widefat striped">
+				<thead><tr>
+					<th><?php echo esc_html__( 'Order', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Date', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Customer', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Email', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Status', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Order total', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Receivable balance', 'gshoping' ); ?></th>
+				</tr></thead>
+				<tbody>
+				<?php if ( empty( $customer_receivables['orders'] ) ) : ?>
+					<tr><td colspan="7"><?php echo esc_html__( 'No supported customer receivables are outstanding.', 'gshoping' ); ?></td></tr>
+				<?php else : ?>
+					<?php foreach ( $customer_receivables['orders'] as $receivable_row ) : ?>
+						<tr>
+							<td><?php echo esc_html( '#' . $receivable_row['order_number'] ); ?></td>
+							<td><?php echo esc_html( $receivable_row['order_date'] ); ?></td>
+							<td><?php echo esc_html( $receivable_row['customer'] ); ?></td>
+							<td><?php echo esc_html( $receivable_row['email'] ); ?></td>
+							<td><?php echo esc_html( $receivable_row['status'] ); ?></td>
+							<td><?php echo esc_html( $receivable_row['order_total'] ); ?></td>
+							<td><?php echo esc_html( $receivable_row['receivable_balance'] ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				<?php endif; ?>
+				</tbody>
+				<tfoot>
+					<tr><th colspan="6"><?php echo esc_html__( 'Accounts Receivable ledger balance (1100)', 'gshoping' ); ?></th><th><?php echo esc_html( $customer_receivables['ledger_balance'] ); ?></th></tr>
+					<tr><th colspan="6"><?php echo esc_html__( 'Mapped WooCommerce order balance', 'gshoping' ); ?></th><th><?php echo esc_html( $customer_receivables['mapped_balance'] ); ?></th></tr>
+					<tr><th colspan="6"><?php echo esc_html__( 'Unallocated / unsupported difference', 'gshoping' ); ?></th><th><?php echo esc_html( $customer_receivables['unallocated_difference'] ); ?></th></tr>
+				</tfoot>
 			</table>
 
 			<h2><?php echo esc_html__( 'Financial reports', 'gshoping' ); ?></h2>

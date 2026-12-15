@@ -1123,6 +1123,18 @@ $revenue_codes = array_map(
 	$revenue_entry ? $revenue_entry->lines : array()
 );
 gshoping_integration_assert( $revenue_entry && 'wc_order_revenue' === $revenue_entry->source_type && in_array( '1100', $revenue_codes, true ) && in_array( '4000', $revenue_codes, true ), 'Unpaid COD online order posts sales revenue against accounts receivable' );
+
+$receivables_before_payment = Gshoping_Accounting::get_customer_receivables_reconciliation();
+$online_order_receivable = null;
+foreach ( $receivables_before_payment['orders'] as $receivable_row ) {
+	if ( (int) $online_order->get_id() === $receivable_row['order_id'] ) {
+		$online_order_receivable = $receivable_row;
+		break;
+	}
+}
+gshoping_integration_assert( $online_order_receivable && '20.00' === $online_order_receivable['receivable_balance'], 'Customer receivables report identifies the unpaid COD order balance' );
+gshoping_integration_assert( '0.00' === $receivables_before_payment['unallocated_difference'], 'Supported WooCommerce receivables reconcile to the account 1100 ledger' );
+
 Gshoping_WooCommerce::order_status_changed( $online_order->get_id(), 'processing', 'completed', $online_order );
 gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $order_product_id ), 'Processing-to-completed transition does not deduct online order stock twice' );
 $online_order = wc_get_order( $online_order->get_id() );
@@ -1148,6 +1160,16 @@ $settlement_codes = array_map(
 	$settlement_entry ? $settlement_entry->lines : array()
 );
 gshoping_integration_assert( $settlement_entry && in_array( '1000', $settlement_codes, true ) && in_array( '1100', $settlement_codes, true ), 'COD payment completion clears receivable into cash on hand' );
+$receivables_after_payment = Gshoping_Accounting::get_customer_receivables_reconciliation();
+$settled_order_receivable = null;
+foreach ( $receivables_after_payment['orders'] as $receivable_row ) {
+	if ( (int) $online_order->get_id() === $receivable_row['order_id'] ) {
+		$settled_order_receivable = $receivable_row;
+		break;
+	}
+}
+gshoping_integration_assert( null === $settled_order_receivable, 'Paid COD order no longer appears as an outstanding customer receivable' );
+gshoping_integration_assert( '0.00' === $receivables_after_payment['unallocated_difference'], 'Customer receivables ledger remains reconciled after payment settlement' );
 // Refunds restore only quantities sold and are idempotent per refund.
 wp_set_current_user( 1 );
 $return_product = new WC_Product_Simple();
