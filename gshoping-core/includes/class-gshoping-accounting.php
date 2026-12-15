@@ -263,6 +263,84 @@ final class Gshoping_Accounting {
 	}
 
 	/**
+	 * Post a supplier invoice to inventory and accounts payable.
+	 *
+	 * Supplier invoice amounts are treated as inventory purchases; tax and
+	 * non-inventory charges need separate verified workflows.
+	 *
+	 * @param int    $invoice_id Supplier invoice ID.
+	 * @param string $invoice_number Supplier invoice number.
+	 * @param string $entry_date Invoice date.
+	 * @param string $amount Invoice total.
+	 * @return int|WP_Error Journal entry ID or error.
+	 */
+	public static function post_supplier_invoice( $invoice_id, $invoice_number, $entry_date, $amount ) {
+		global $wpdb;
+		$inventory_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s AND is_active = 1', $wpdb->prefix . 'gshoping_accounts', '1200' ) );
+		$payable_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s AND is_active = 1', $wpdb->prefix . 'gshoping_accounts', '2000' ) );
+		if ( ! $invoice_id || ! $inventory_id || ! $payable_id ) {
+			return new WP_Error( 'gshoping_supplier_invoice_accounts_missing', __( 'Inventory and accounts payable accounts are required.', 'gshoping' ) );
+		}
+		$amount = self::parse_amount( $amount );
+		if ( is_wp_error( $amount ) || 0 >= $amount['cents'] ) {
+			return new WP_Error( 'gshoping_supplier_invoice_amount_invalid', __( 'Supplier invoice amount must be positive.', 'gshoping' ) );
+		}
+		return self::create_entry(
+			array(
+				'entry_date'      => $entry_date,
+				'description'     => sprintf( __( 'Supplier invoice %s', 'gshoping' ), self::text_value( $invoice_number ) ),
+				'idempotency_key' => 'supplier-invoice-' . absint( $invoice_id ),
+				'source_type'     => 'supplier_invoice',
+				'source_id'       => absint( $invoice_id ),
+				'lines'           => array(
+					array( 'account_id' => $inventory_id, 'debit' => $amount['amount'], 'credit' => '0' ),
+					array( 'account_id' => $payable_id, 'debit' => '0', 'credit' => $amount['amount'] ),
+				),
+			),
+			true
+		);
+	}
+
+	/**
+	 * Post a supplier payment against accounts payable and its cash/bank account.
+	 *
+	 * @param int    $payment_id Supplier payment ID.
+	 * @param int    $invoice_id Related invoice ID.
+	 * @param string $entry_date Payment date.
+	 * @param string $amount Payment amount.
+	 * @param string $method Payment method.
+	 * @return int|WP_Error Journal entry ID or error.
+	 */
+	public static function post_supplier_payment( $payment_id, $invoice_id, $entry_date, $amount, $method ) {
+		global $wpdb;
+		$method = sanitize_key( $method );
+		$payment_codes = array( 'cash' => '1000', 'bank' => '1010', 'cheque' => '1010', 'card' => '1020', 'other' => '1030' );
+		if ( ! $payment_id || ! $invoice_id || ! isset( $payment_codes[ $method ] ) ) {
+			return new WP_Error( 'gshoping_supplier_payment_invalid', __( 'Supplier payment details are invalid.', 'gshoping' ) );
+		}
+		$payable_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s AND is_active = 1', $wpdb->prefix . 'gshoping_accounts', '2000' ) );
+		$payment_id_account = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s AND is_active = 1', $wpdb->prefix . 'gshoping_accounts', $payment_codes[ $method ] ) );
+		$amount = self::parse_amount( $amount );
+		if ( ! $payable_id || ! $payment_id_account || is_wp_error( $amount ) || 0 >= $amount['cents'] ) {
+			return new WP_Error( 'gshoping_supplier_payment_accounts_invalid', __( 'Accounts payable and a valid payment account are required.', 'gshoping' ) );
+		}
+		return self::create_entry(
+			array(
+				'entry_date'      => $entry_date,
+				'description'     => sprintf( __( 'Payment for supplier invoice #%d', 'gshoping' ), absint( $invoice_id ) ),
+				'idempotency_key' => 'supplier-payment-' . absint( $payment_id ),
+				'source_type'     => 'supplier_payment',
+				'source_id'       => absint( $payment_id ),
+				'lines'           => array(
+					array( 'account_id' => $payable_id, 'debit' => $amount['amount'], 'credit' => '0' ),
+					array( 'account_id' => $payment_id_account, 'debit' => '0', 'credit' => $amount['amount'] ),
+				),
+			),
+			true
+		);
+	}
+
+	/**
 	 * Post a simple cash or bank expense/income transaction.
 	 *
 	 * @param array $input Transaction fields.
