@@ -244,7 +244,12 @@ final class Gshoping_Admin {
 				<p><?php echo esc_html__( 'Valuation uses the moving weighted-average cost stored with stock movements. Balances with incomplete historical cost are excluded and shown separately until reconciled.', 'gshoping' ); ?></p>
 				<p><strong><?php echo esc_html__( 'Total valued stock:', 'gshoping' ); ?></strong> <?php echo wp_kses_post( wc_price( $stock_valuation['total'] ) ); ?></p>
 				<?php if ( ! empty( $stock_valuation['unvalued_items'] ) ) : ?>
-					<div class="notice notice-warning inline"><p><?php echo esc_html( sprintf( __( '%1$d stock balances (%2$s total quantity) have incomplete cost history and are excluded from this valuation.', 'gshoping' ), count( $stock_valuation['unvalued_items'] ), $stock_valuation['unvalued_quantity'] ) ); ?></p></div>
+					<?php
+					/* translators: 1: Number of stock balances, 2: Total quantity in those balances. */
+					$unvalued_notice_template = __( '%1$d stock balances (%2$s total quantity) have incomplete cost history and are excluded from this valuation.', 'gshoping' );
+					$unvalued_notice = sprintf( $unvalued_notice_template, count( $stock_valuation['unvalued_items'] ), $stock_valuation['unvalued_quantity'] );
+					?>
+					<div class="notice notice-warning inline"><p><?php echo esc_html( $unvalued_notice ); ?></p></div>
 				<?php endif; ?>
 				<table class="widefat striped">
 					<thead><tr>
