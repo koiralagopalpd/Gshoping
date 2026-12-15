@@ -106,7 +106,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 13' );
+gshoping_integration_assert( '14' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 13' );
 
 // Simulate a v9 site and verify the v10 POS tables are added without resetting existing data.
 $pos_sessions_table = $wpdb->prefix . 'gshoping_pos_register_sessions';
@@ -119,7 +119,7 @@ $restored_pos_sessions = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', 
 $restored_pos_parked   = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_parked_table ) ) );
 gshoping_integration_assert( $pos_sessions_table === $restored_pos_sessions, 'Schema-v9 upgrade creates the POS register sessions table' );
 gshoping_integration_assert( $pos_parked_table === $restored_pos_parked, 'Schema-v9 upgrade creates the POS parked sales table' );
-gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 13' );
+gshoping_integration_assert( '14' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 14' );
 
 
 // Simulate a v10 site and verify POS return and credit-note tables are added safely.
@@ -133,7 +133,7 @@ $restored_pos_returns = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $
 $restored_pos_return_items = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_return_items_table ) ) );
 gshoping_integration_assert( $pos_returns_table === $restored_pos_returns, 'Schema-v10 upgrade creates POS return records' );
 gshoping_integration_assert( $pos_return_items_table === $restored_pos_return_items, 'Schema-v10 upgrade creates POS return line records' );
-gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema-v10 upgrade completes at version 13' );
+gshoping_integration_assert( '14' === (string) get_option( 'gshoping_db_version' ), 'Schema-v10 upgrade completes at version 14' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
@@ -145,7 +145,7 @@ gshoping_integration_assert( $manager_role && $manager_role->has_cap( 'gshoping_
 // Existing schema-v11 stores receive the new fulfilment capability without destructive changes.
 update_option( 'gshoping_db_version', '11' );
 gshoping_maybe_upgrade();
-gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema-v11 upgrade advances safely to version 13' );
+gshoping_integration_assert( '14' === (string) get_option( 'gshoping_db_version' ), 'Schema-v11 upgrade advances safely to version 14' );
 $manager_role = get_role( 'gshoping_manager' );
 gshoping_integration_assert( $manager_role && $manager_role->has_cap( 'gshoping_manage_orders' ), 'Schema-v11 upgrade grants order fulfilment permission to managers' );
 
@@ -162,7 +162,22 @@ foreach ( array( $accounts_table, $journal_entries_table, $journal_lines_table )
 	$restored_accounting_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $accounting_table ) ) );
 	gshoping_integration_assert( $accounting_table === $restored_accounting_table, 'Schema-v12 upgrade creates accounting table ' . $accounting_table );
 }
-gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema-v12 upgrade advances safely to version 13' );
+gshoping_integration_assert( '14' === (string) get_option( 'gshoping_db_version' ), 'Schema-v12 upgrade advances safely to version 14' );
+
+$pos_returns_table = $wpdb->prefix . 'gshoping_pos_returns';
+foreach ( array( 'net_amount', 'tax_amount', 'journal_entry_id', 'accounting_error' ) as $return_column ) {
+	$return_column_exists = $wpdb->get_var(
+		$wpdb->prepare(
+			'SHOW COLUMNS FROM %i LIKE %s',
+			$pos_returns_table,
+			$return_column
+		)
+	);
+	gshoping_integration_assert( $return_column_exists, 'Schema-v13 migration adds POS return accounting column ' . $return_column );
+}
+update_option( 'gshoping_db_version', '13' );
+gshoping_maybe_upgrade();
+gshoping_integration_assert( '14' === (string) get_option( 'gshoping_db_version' ), 'Schema-v13 upgrade completes at version 14' );
 $accountant_role = get_role( 'gshoping_accountant' );
 gshoping_integration_assert( $accountant_role && $accountant_role->has_cap( 'gshoping_manage_accounting' ), 'Accountant role can manage accounting' );
 gshoping_integration_assert( taxonomy_exists( 'product_brand' ), 'Product brand taxonomy is registered' );
@@ -181,7 +196,7 @@ $invalid_journal_header = Gshoping_Accounting::post_entry(
 gshoping_integration_assert( is_wp_error( $invalid_journal_header ) && 'gshoping_journal_date_invalid' === $invalid_journal_header->get_error_code(), 'Journal header rejects array values instead of triggering a type error' );
 
 $accounting_accounts = Gshoping_Accounting::get_accounts();
-gshoping_integration_assert( count( $accounting_accounts ) >= 19, 'Default chart of accounts is seeded on schema installation' );
+gshoping_integration_assert( count( $accounting_accounts ) >= 20, 'Default chart of accounts is seeded on schema installation' );
 $cash_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '1000' ) );
 $sales_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '4000' ) );
 gshoping_integration_assert( $cash_account_id > 0 && $sales_account_id > 0, 'Default cash and sales accounts are available' );
@@ -1791,6 +1806,6 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '13' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v13 after additive install' );
+gshoping_integration_assert( '14' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v14 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
