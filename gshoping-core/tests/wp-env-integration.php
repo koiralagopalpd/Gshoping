@@ -2037,6 +2037,66 @@ gshoping_integration_assert( 'kg' === $product->get_meta( '_gshoping_unit', true
 gshoping_integration_assert( '75.50' === $product->get_meta( '_gshoping_cost_price', true ), 'Native CSV round trip preserves privileged internal cost price' );
 wp_delete_file( $roundtrip_path );
 
+
+gshoping_integration_assert(
+	has_action( 'woocommerce_product_object_updated_props', array( 'Gshoping_WooCommerce', 'product_price_updated' ) ),
+	'WooCommerce price changes are connected to the Gshoping audit trail'
+);
+do_action( 'woocommerce_product_object_updated_props', wc_get_product( $product_id ), array( 'regular_price', 'sale_price', 'description' ) );
+$price_audit = $wpdb->get_row(
+	$wpdb->prepare(
+		"SELECT * FROM {$wpdb->prefix}gshoping_audit_logs WHERE action = %s AND object_type = %s AND object_id = %d ORDER BY id DESC LIMIT 1",
+		'woocommerce_product_price_changed',
+		'product',
+		$product_id
+	)
+);
+$price_audit_details = $price_audit ? json_decode( $price_audit->details, true ) : array();
+gshoping_integration_assert(
+	$price_audit && array( 'regular_price', 'sale_price' ) === $price_audit_details['changed_fields'],
+	'Product price audit records only changed price-field names, not price values'
+);
+do_action( 'woocommerce_product_object_updated_props', wc_get_product( $product_id ), array( 'description', 'short_description' ) );
+$price_audit_count = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		"SELECT COUNT(*) FROM {$wpdb->prefix}gshoping_audit_logs WHERE action = %s AND object_type = %s AND object_id = %d",
+		'woocommerce_product_price_changed',
+		'product',
+		$product_id
+	)
+);
+gshoping_integration_assert( 1 === $price_audit_count, 'Non-price product edits do not create price-change audit events' );
+
+$role_test_user_id = wp_insert_user(
+	array(
+		'user_login' => 'gshoping-role-audit-' . wp_generate_password( 8, false ),
+		'user_pass'  => wp_generate_password( 24 ),
+		'user_email' => 'gshoping-role-audit-' . wp_generate_password( 8, false ) . '@example.test',
+		'role'       => 'subscriber',
+	)
+);
+gshoping_integration_assert( ! is_wp_error( $role_test_user_id ), 'Integration fixture creates a temporary user for role-audit testing' );
+if ( ! is_wp_error( $role_test_user_id ) ) {
+	$role_test_user = new WP_User( $role_test_user_id );
+	$role_test_user->set_role( 'author' );
+	$role_audit = $wpdb->get_row(
+		$wpdb->prepare(
+			"SELECT * FROM {$wpdb->prefix}gshoping_audit_logs WHERE action = %s AND object_type = %s AND object_id = %d ORDER BY id DESC LIMIT 1",
+			'wordpress_user_role_changed',
+			'user',
+			$role_test_user_id
+		)
+	);
+	$role_audit_details = $role_audit ? json_decode( $role_audit->details, true ) : array();
+	gshoping_integration_assert(
+		$role_audit && 'author' === $role_audit_details['new_role'] && in_array( 'subscriber', $role_audit_details['old_roles'], true ),
+		'WordPress role changes record previous and new roles without storing user contact details'
+	);
+	require_once ABSPATH . 'wp-admin/includes/user.php';
+	wp_delete_user( $role_test_user_id );
+}
+
+
 $audit_id = Gshoping_Audit::record( 'integration_test', 'product', $product_id, array( 'source' => 'wp-env' ) );
 gshoping_integration_assert( $audit_id > 0, 'Audit event writes to the real WordPress database' );
 

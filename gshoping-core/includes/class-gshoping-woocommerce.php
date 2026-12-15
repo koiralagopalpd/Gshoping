@@ -28,6 +28,56 @@ final class Gshoping_WooCommerce {
 		add_action( 'woocommerce_order_status_changed', array( __CLASS__, 'order_status_changed' ), 10, 4 );
 		add_action( 'woocommerce_order_refunded', array( __CLASS__, 'order_refunded' ), 10, 2 );
 		add_action( 'woocommerce_payment_complete', array( __CLASS__, 'payment_complete' ), 10, 1 );
+		add_action( 'woocommerce_product_object_updated_props', array( __CLASS__, 'product_price_updated' ), 10, 2 );
+		add_action( 'set_user_role', array( __CLASS__, 'user_role_changed' ), 10, 3 );
+	}
+
+
+
+	/**
+	 * Audit product price-field changes without storing the actual prices.
+	 *
+	 * @param WC_Product $product Product object.
+	 * @param array      $updated_props Updated property names.
+	 */
+	public static function product_price_updated( $product, $updated_props ) {
+		if ( ! $product instanceof WC_Product || ! is_array( $updated_props ) ) {
+			return;
+		}
+
+		$price_fields = array_intersect(
+			array_map( 'sanitize_key', $updated_props ),
+			array( 'regular_price', 'sale_price', 'date_on_sale_from', 'date_on_sale_to' )
+		);
+		if ( empty( $price_fields ) ) {
+			return;
+		}
+
+		Gshoping_Audit::record(
+			'woocommerce_product_price_changed',
+			'product',
+			$product->get_id(),
+			array( 'changed_fields' => array_values( $price_fields ) )
+		);
+	}
+
+	/**
+	 * Audit staff/customer role changes without recording personal data.
+	 *
+	 * @param int    $user_id User whose role changed.
+	 * @param string $role New primary role.
+	 * @param array  $old_roles Previous roles.
+	 */
+	public static function user_role_changed( $user_id, $role, $old_roles ) {
+		Gshoping_Audit::record(
+			'wordpress_user_role_changed',
+			'user',
+			absint( $user_id ),
+			array(
+				'new_role'  => sanitize_key( $role ),
+				'old_roles' => array_values( array_filter( array_map( 'sanitize_key', (array) $old_roles ) ) ),
+			)
+		);
 	}
 
 
