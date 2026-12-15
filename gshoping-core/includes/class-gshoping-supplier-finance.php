@@ -28,7 +28,7 @@ final class Gshoping_Supplier_Finance {
 	 */
 	public static function create_invoice( $input ) {
 		global $wpdb;
-		if ( ! current_user_can( 'gshoping_manage_purchases' ) ) {
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) || ! current_user_can( 'gshoping_manage_accounting' ) ) {
 			return new WP_Error( 'gshoping_invoice_forbidden', __( 'You cannot manage supplier invoices.', 'gshoping' ) );
 		}
 		$supplier_id = isset( $input['supplier_id'] ) ? absint( $input['supplier_id'] ) : 0;
@@ -69,6 +69,11 @@ final class Gshoping_Supplier_Finance {
 			return new WP_Error( 'gshoping_invoice_duplicate', __( 'Invoice could not be saved; check for a duplicate invoice number.', 'gshoping' ) );
 		}
 		$id = (int) $wpdb->insert_id;
+		$journal_id = Gshoping_Accounting::post_supplier_invoice( $id, $invoice_number, $invoice_date, $amount );
+		if ( is_wp_error( $journal_id ) ) {
+			$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+			return $journal_id;
+		}
 		Gshoping_Audit::record(
 			'supplier_invoice_created',
 			'supplier_invoice',
@@ -161,6 +166,16 @@ final class Gshoping_Supplier_Finance {
 			return new WP_Error( 'gshoping_payment_commit_failed', __( 'Payment could not be committed.', 'gshoping' ) );
 		}
 		$payment_id = (int) $wpdb->insert_id;
+		$journal_id = Gshoping_Accounting::post_supplier_payment( $payment_id, $invoice_id, substr( $now, 0, 10 ), $amount, $method );
+		if ( is_wp_error( $journal_id ) ) {
+			$wpdb->query( 'START TRANSACTION' );
+			$wpdb->delete( $payments, array( 'id' => $payment_id ), array( '%d' ) );
+			$rollback_paid = max( 0, round( $new_paid - (float) $amount, 2 ) );
+			$rollback_status = $rollback_paid >= (float) $invoice->amount - 0.00001 ? 'paid' : ( $rollback_paid > 0 ? 'partial' : 'unpaid' );
+			$wpdb->update( $invoices, array( 'paid_amount' => wc_format_decimal( $rollback_paid, 2 ), 'status' => $rollback_status ), array( 'id' => $invoice_id ), array( '%f', '%s' ), array( '%d' ) );
+			$wpdb->query( 'COMMIT' );
+			return $journal_id;
+		}
 		Gshoping_Audit::record(
 			'supplier_payment_recorded',
 			'supplier_payment',
