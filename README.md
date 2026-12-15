@@ -97,7 +97,8 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] Automatically post finalized POS cash/bank/card/other tenders against net sales, shipping/fee income and tax; post POS cash refunds and store-credit returns with linked, idempotent journal entries. POS return records retain net/tax split and use a customer credit-note liability account.
 - [x] Post known weighted-average inventory cost and COGS for POS sales/returns and supported online WooCommerce sales/refunds/cancellations. Entries use immutable stock-cost movements; incomplete historical cost is flagged rather than guessed. Stock valuation and cost-posting integration tests pass.
 - [x] Record immediate cash/bank income and expense transactions using balanced, idempotent double-entry journals, validated income/expense categories and active cash/bank asset accounts. Integration tests cover balanced entries, replay protection and invalid-account rejection (workflow #476).
-- [ ] Automate supplier invoice/payment journals and reconcile supplier subledger balances with accounting.
+- [x] Automatically post supplier stock invoices to Inventory and Accounts Payable, and partial/full cash, bank, cheque, card or other payments to Accounts Payable and the matching payment asset account. Posting is idempotent and supplier records are rolled back if journal posting fails. This basic invoice posting assumes the full invoice is stock cost; tax and non-stock charges need separate workflows.
+- [ ] Reconcile supplier subledger balances, credits and purchase returns with accounting.
 - [ ] Build dedicated cash/bank reconciliation and cash-flow reporting.
 - [ ] Add customer receivables and supplier payables accounting integration.
 - [ ] Add tax summaries and exportable accounting records; verify treatment with a Nepal tax professional.
