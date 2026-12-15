@@ -178,9 +178,20 @@ $dispatched_shipment = Gshoping_Shipping::save_shipment(
 	)
 );
 gshoping_integration_assert( is_array( $dispatched_shipment ) && 'dispatched' === $dispatched_shipment['status'], 'Dispatch status and tracking details save successfully' );
+$duplicate_shipment = Gshoping_Shipping::save_shipment(
+	$shipment_order->get_id(),
+	array(
+		'status'          => 'dispatched',
+		'carrier'         => 'Nepal Delivery',
+		'tracking_number' => 'GSHOP-TRACK-001',
+		'tracking_url'    => 'https://tracking.example.test/GSHOP-TRACK-001',
+		'note'            => 'Your parcel has been dispatched.',
+	)
+);
+gshoping_integration_assert( is_array( $duplicate_shipment ) && 'dispatched' === $duplicate_shipment['status'], 'Repeated identical shipment save is safely accepted' );
 $shipment_order = wc_get_order( $shipment_order->get_id() );
 $shipment_history = $shipment_order->get_meta( '_gshoping_shipment_history', true );
-gshoping_integration_assert( is_array( $shipment_history ) && 2 === count( $shipment_history ), 'Shipment status changes append an order history event' );
+gshoping_integration_assert( is_array( $shipment_history ) && 2 === count( $shipment_history ), 'Shipment history does not create duplicate events for unchanged data' );
 ob_start();
 Gshoping_Shipping::render_customer_tracking( $shipment_order );
 $customer_shipment_html = ob_get_clean();
