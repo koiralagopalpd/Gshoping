@@ -159,7 +159,7 @@ final class Gshoping_Accounting {
 		if ( $has_entries && ( $code !== $account->account_code || $type !== $account->account_type || $normal_balance !== $account->normal_balance ) ) {
 			return new WP_Error( 'gshoping_account_history_locked', __( 'Account code, type and normal balance cannot change after journal activity exists.', 'gshoping' ) );
 		}
-		$is_active = isset( $input['is_active'] ) && '0' !== (string) $input['is_active'] ? 1 : 0;
+		$is_active = isset( $input['is_active'] ) ? ( '0' !== (string) $input['is_active'] ? 1 : 0 ) : (int) $account->is_active;
 		if ( $has_entries && ! $is_active ) {
 			return new WP_Error( 'gshoping_account_has_activity', __( 'An account with journal activity cannot be deactivated.', 'gshoping' ) );
 		}
@@ -439,7 +439,9 @@ final class Gshoping_Accounting {
 	 * @return int|WP_Error
 	 */
 	public static function reverse_entry( $entry_id, $request_key, $date ) {
-		global $wpdb;
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			return new WP_Error( 'gshoping_journal_forbidden', __( 'You do not have permission to reverse journal entries.', 'gshoping' ) );
+		}
 		$entry = self::get_entry( absint( $entry_id ) );
 		if ( ! $entry || 'posted' !== $entry->status ) {
 			return new WP_Error( 'gshoping_journal_reversal_missing', __( 'The posted journal entry to reverse was not found.', 'gshoping' ) );
@@ -495,6 +497,13 @@ final class Gshoping_Accounting {
 				WHERE l.entry_id = %d ORDER BY l.line_number ASC',
 				$lines,
 				$accounts,
+				$entry->id
+			)
+		);
+		$entry->reversed_by_id = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE reversal_of = %d',
+				$entries,
 				$entry->id
 			)
 		);
@@ -558,6 +567,9 @@ final class Gshoping_Accounting {
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 40 );
 		add_action( 'admin_post_gshoping_post_journal_entry', array( __CLASS__, 'handle_post' ) );
+		add_action( 'admin_post_gshoping_create_account', array( __CLASS__, 'handle_create_account' ) );
+		add_action( 'admin_post_gshoping_update_account', array( __CLASS__, 'handle_update_account' ) );
+		add_action( 'admin_post_gshoping_reverse_journal_entry', array( __CLASS__, 'handle_reverse' ) );
 	}
 
 	/**
@@ -611,6 +623,97 @@ final class Gshoping_Accounting {
 				'journal'  => is_wp_error( $result ) ? 'error' : 'posted',
 				'entry_id' => is_wp_error( $result ) ? 0 : $result,
 				'error'    => is_wp_error( $result ) ? $result->get_error_code() : '',
+			),
+			admin_url( 'admin.php' )
+		);
+		wp_safe_redirect( $redirect );
+		exit;
+	}
+
+	/**
+	 * Handle creation of a custom account.
+	 */
+	public static function handle_create_account() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You do not have permission to manage accounts.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gshoping_create_account' );
+		$raw = map_deep( wp_unslash( $_POST ), 'sanitize_text_field' );
+		$result = self::create_account(
+			array(
+				'account_code'   => isset( $raw['account_code'] ) ? $raw['account_code'] : '',
+				'name'           => isset( $raw['name'] ) ? $raw['name'] : '',
+				'account_type'   => isset( $raw['account_type'] ) ? $raw['account_type'] : '',
+				'normal_balance' => isset( $raw['normal_balance'] ) ? $raw['normal_balance'] : '',
+			)
+		);
+		$redirect = add_query_arg(
+			array(
+				'page'        => 'gshoping-accounting',
+				'account'     => is_wp_error( $result ) ? 'error' : 'saved',
+				'account_id'  => is_wp_error( $result ) ? 0 : $result,
+				'account_err' => is_wp_error( $result ) ? $result->get_error_code() : '',
+			),
+			admin_url( 'admin.php' )
+		);
+		wp_safe_redirect( $redirect );
+		exit;
+	}
+
+	/**
+	 * Handle editing a custom account.
+	 */
+	public static function handle_update_account() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You do not have permission to manage accounts.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		$raw = map_deep( wp_unslash( $_POST ), 'sanitize_text_field' );
+		$account_id = isset( $raw['account_id'] ) ? absint( $raw['account_id'] ) : 0;
+		check_admin_referer( 'gshoping_update_account_' . $account_id );
+		$result = self::update_account(
+			$account_id,
+			array(
+				'account_code'   => isset( $raw['account_code'] ) ? $raw['account_code'] : '',
+				'name'           => isset( $raw['name'] ) ? $raw['name'] : '',
+				'account_type'   => isset( $raw['account_type'] ) ? $raw['account_type'] : '',
+				'normal_balance' => isset( $raw['normal_balance'] ) ? $raw['normal_balance'] : '',
+				'is_active'      => isset( $raw['is_active'] ) ? $raw['is_active'] : '0',
+			)
+		);
+		$redirect = add_query_arg(
+			array(
+				'page'        => 'gshoping-accounting',
+				'account'     => is_wp_error( $result ) ? 'error' : 'updated',
+				'account_id'  => $account_id,
+				'account_err' => is_wp_error( $result ) ? $result->get_error_code() : '',
+			),
+			admin_url( 'admin.php' )
+		);
+		wp_safe_redirect( $redirect );
+		exit;
+	}
+
+	/**
+	 * Handle a full reversal of a posted journal entry.
+	 */
+	public static function handle_reverse() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You do not have permission to reverse journal entries.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		$raw = map_deep( wp_unslash( $_POST ), 'sanitize_text_field' );
+		$entry_id = isset( $raw['entry_id'] ) ? absint( $raw['entry_id'] ) : 0;
+		check_admin_referer( 'gshoping_reverse_journal_entry_' . $entry_id );
+		$result = self::reverse_entry(
+			$entry_id,
+			isset( $raw['request_key'] ) ? $raw['request_key'] : '',
+			isset( $raw['reversal_date'] ) ? $raw['reversal_date'] : ''
+		);
+		$redirect = add_query_arg(
+			array(
+				'page'     => 'gshoping-accounting',
+				'entry_id' => $entry_id,
+				'journal'  => is_wp_error( $result ) ? 'error' : 'reversed',
+				'reversal_id' => is_wp_error( $result ) ? 0 : $result,
 			),
 			admin_url( 'admin.php' )
 		);
