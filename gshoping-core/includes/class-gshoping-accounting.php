@@ -1,0 +1,550 @@
+<?php
+/**
+ * Double-entry accounting journal and chart of accounts.
+ *
+ * @package Gshoping
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Provides an append-only, balanced manual journal.
+ *
+ * Sales, purchases, supplier payments and POS are not automatically posted yet.
+ */
+final class Gshoping_Accounting {
+	/**
+	 * List active chart-of-account records.
+	 *
+	 * @return array
+	 */
+	public static function get_accounts() {
+		global $wpdb;
+		$table = $wpdb->prefix . 'gshoping_accounts';
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT id, account_code, name, account_type, normal_balance
+				FROM %i WHERE is_active = 1 ORDER BY account_code ASC',
+				$table
+			)
+		);
+	}
+
+	/**
+	 * Convert a non-negative decimal amount into an exact two-decimal string and cents.
+	 *
+	 * @param mixed $value Submitted amount.
+	 * @return array|WP_Error
+	 */
+	private static function parse_amount( $value ) {
+		$value = is_scalar( $value ) ? trim( (string) $value ) : '';
+		if ( '' === $value ) {
+			$value = '0';
+		}
+		if ( ! preg_match( '/^\d{1,14}(?:\.\d{1,2})?$/', $value ) ) {
+			return new WP_Error( 'gshoping_journal_amount_invalid', __( 'Enter a non-negative amount with up to two decimal places.', 'gshoping' ) );
+		}
+		$parts = explode( '.', $value );
+		$whole = (int) $parts[0];
+		$fraction = isset( $parts[1] ) ? (int) str_pad( $parts[1], 2, '0' ) : 0;
+		return array(
+			'amount' => (string) $whole . '.' . str_pad( (string) $fraction, 2, '0', STR_PAD_LEFT ),
+			'cents'  => ( $whole * 100 ) + $fraction,
+		);
+	}
+
+	/**
+	 * Validate and atomically post one balanced journal entry.
+	 *
+	 * @param array $input Journal header and lines.
+	 * @return int|WP_Error Entry ID, or an error.
+	 */
+	public static function post_entry( $input ) {
+		global $wpdb;
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			return new WP_Error( 'gshoping_journal_forbidden', __( 'You do not have permission to post journal entries.', 'gshoping' ) );
+		}
+		if ( ! is_array( $input ) ) {
+			return new WP_Error( 'gshoping_journal_input_invalid', __( 'Journal entry data is invalid.', 'gshoping' ) );
+		}
+
+		$entry_date = isset( $input['entry_date'] ) ? sanitize_text_field( $input['entry_date'] ) : '';
+		$date = DateTime::createFromFormat( '!Y-m-d', $entry_date );
+		if ( ! $date || $date->format( 'Y-m-d' ) !== $entry_date ) {
+			return new WP_Error( 'gshoping_journal_date_invalid', __( 'Enter a valid journal date in YYYY-MM-DD format.', 'gshoping' ) );
+		}
+		$description = isset( $input['description'] ) ? sanitize_text_field( $input['description'] ) : '';
+		$description = substr( $description, 0, 255 );
+		$idempotency_key = isset( $input['idempotency_key'] ) ? sanitize_text_field( $input['idempotency_key'] ) : '';
+		if ( '' === $description || '' === $idempotency_key || strlen( $idempotency_key ) > 191 ) {
+			return new WP_Error( 'gshoping_journal_header_invalid', __( 'A description and unique request key are required.', 'gshoping' ) );
+		}
+		$source_type = isset( $input['source_type'] ) ? sanitize_key( $input['source_type'] ) : 'manual';
+		$source_type = '' !== $source_type ? substr( $source_type, 0, 40 ) : 'manual';
+		$source_id = isset( $input['source_id'] ) ? absint( $input['source_id'] ) : 0;
+		$reversal_of = isset( $input['reversal_of'] ) && $input['reversal_of'] ? absint( $input['reversal_of'] ) : 0;
+		$raw_lines = isset( $input['lines'] ) && is_array( $input['lines'] ) ? $input['lines'] : array();
+		if ( count( $raw_lines ) < 2 || count( $raw_lines ) > 50 ) {
+			return new WP_Error( 'gshoping_journal_lines_invalid', __( 'A journal entry must contain between 2 and 50 lines.', 'gshoping' ) );
+		}
+
+		$account_table = $wpdb->prefix . 'gshoping_accounts';
+		$line_table = $wpdb->prefix . 'gshoping_journal_lines';
+		$entry_table = $wpdb->prefix . 'gshoping_journal_entries';
+		$lines = array();
+		$account_ids = array();
+		$total_debit = 0;
+		$total_credit = 0;
+
+		foreach ( array_values( $raw_lines ) as $index => $raw_line ) {
+			if ( ! is_array( $raw_line ) ) {
+				return new WP_Error( 'gshoping_journal_line_invalid', __( 'One of the journal lines is invalid.', 'gshoping' ) );
+			}
+			$account_id = isset( $raw_line['account_id'] ) ? absint( $raw_line['account_id'] ) : 0;
+			$debit = self::parse_amount( isset( $raw_line['debit'] ) ? $raw_line['debit'] : '0' );
+			$credit = self::parse_amount( isset( $raw_line['credit'] ) ? $raw_line['credit'] : '0' );
+			if ( is_wp_error( $debit ) || is_wp_error( $credit ) ) {
+				return new WP_Error( 'gshoping_journal_line_amount_invalid', __( 'Every journal line must have valid debit and credit amounts.', 'gshoping' ) );
+			}
+			if ( ! $account_id || ( $debit['cents'] > 0 && $credit['cents'] > 0 ) || ( 0 === $debit['cents'] && 0 === $credit['cents'] ) ) {
+				return new WP_Error( 'gshoping_journal_line_invalid', __( 'Each line needs an account and exactly one positive debit or credit amount.', 'gshoping' ) );
+			}
+			$memo = isset( $raw_line['memo'] ) ? substr( sanitize_text_field( $raw_line['memo'] ), 0, 255 ) : '';
+			$lines[] = array(
+				'account_id' => $account_id,
+				'line_number' => $index + 1,
+				'memo'        => $memo,
+				'debit'       => $debit['amount'],
+				'credit'      => $credit['amount'],
+			);
+			$account_ids[ $account_id ] = $account_id;
+			$total_debit += $debit['cents'];
+			$total_credit += $credit['cents'];
+		}
+		if ( $total_debit <= 0 || $total_debit !== $total_credit ) {
+			return new WP_Error( 'gshoping_journal_unbalanced', __( 'Total debits and credits must be equal and greater than zero.', 'gshoping' ) );
+		}
+
+		foreach ( $account_ids as $account_id ) {
+			$account = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE id = %d AND is_active = 1',
+					$account_table,
+					$account_id
+				)
+			);
+			if ( ! $account ) {
+				return new WP_Error( 'gshoping_journal_account_invalid', __( 'A selected account is missing or inactive.', 'gshoping' ) );
+			}
+		}
+
+		$existing_id = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE idempotency_key = %s',
+				$entry_table,
+				$idempotency_key
+			)
+		);
+		if ( $existing_id ) {
+			return (int) $existing_id;
+		}
+
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return new WP_Error( 'gshoping_journal_transaction_failed', __( 'Could not start the journal transaction.', 'gshoping' ) );
+		}
+		$existing_id = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE idempotency_key = %s FOR UPDATE',
+				$entry_table,
+				$idempotency_key
+			)
+		);
+		if ( $existing_id ) {
+			$wpdb->query( 'ROLLBACK' );
+			return (int) $existing_id;
+		}
+		if ( $reversal_of ) {
+			$original = $wpdb->get_row(
+				$wpdb->prepare(
+					'SELECT id, status FROM %i WHERE id = %d FOR UPDATE',
+					$entry_table,
+					$reversal_of
+				)
+			);
+			if ( ! $original || 'posted' !== $original->status ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_journal_reversal_source_invalid', __( 'The original posted journal entry could not be found.', 'gshoping' ) );
+			}
+			$existing_reversal = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE reversal_of = %d',
+					$entry_table,
+					$reversal_of
+				)
+			);
+			if ( $existing_reversal ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_journal_already_reversed', __( 'This journal entry has already been reversed.', 'gshoping' ) );
+			}
+		}
+
+		$now = current_time( 'mysql', true );
+		$inserted = $wpdb->insert(
+			$entry_table,
+			array(
+				'entry_number'    => 'TEMP-' . wp_generate_password( 12, false, false ),
+				'idempotency_key' => $idempotency_key,
+				'entry_date'      => $entry_date,
+				'description'     => $description,
+				'source_type'     => $source_type,
+				'source_id'       => $source_id,
+				'reversal_of'     => $reversal_of ? $reversal_of : null,
+				'status'          => 'posted',
+				'total_debit'     => number_format( $total_debit / 100, 2, '.', '' ),
+				'total_credit'    => number_format( $total_credit / 100, 2, '.', '' ),
+				'created_by'      => get_current_user_id(),
+				'created_at'      => $now,
+			),
+			array( '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%f', '%d', '%s' )
+		);
+		if ( false === $inserted || ! $wpdb->insert_id ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_journal_save_failed', __( 'The journal header could not be saved.', 'gshoping' ) );
+		}
+		$entry_id = (int) $wpdb->insert_id;
+		$entry_number = 'JE-' . str_pad( (string) $entry_id, 8, '0', STR_PAD_LEFT );
+		$updated = $wpdb->update(
+			$entry_table,
+			array( 'entry_number' => $entry_number ),
+			array( 'id' => $entry_id ),
+			array( '%s' ),
+			array( '%d' )
+		);
+		if ( false === $updated ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_journal_number_failed', __( 'The journal number could not be assigned.', 'gshoping' ) );
+		}
+		foreach ( $lines as $line ) {
+			$line['entry_id'] = $entry_id;
+			$line['created_at'] = $now;
+			$line_inserted = $wpdb->insert(
+				$line_table,
+				$line,
+				array( '%d', '%d', '%s', '%f', '%f', '%d', '%s' )
+			);
+			if ( false === $line_inserted ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_journal_line_save_failed', __( 'Every journal line must save; the incomplete entry was rolled back.', 'gshoping' ) );
+			}
+		}
+		if ( false === $wpdb->query( 'COMMIT' ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_journal_commit_failed', __( 'The journal entry could not be committed.', 'gshoping' ) );
+		}
+		Gshoping_Audit::record(
+			'journal_entry_posted',
+			'journal_entry',
+			$entry_id,
+			array(
+				'entry_number' => $entry_number,
+				'entry_date'   => $entry_date,
+				'total'        => number_format( $total_debit / 100, 2, '.', '' ),
+				'line_count'   => count( $lines ),
+				'reversal_of'  => $reversal_of,
+			)
+		);
+		return $entry_id;
+	}
+
+	/**
+	 * Reverse a posted entry once, using opposite debit/credit lines.
+	 *
+	 * @param int    $entry_id Original journal ID.
+	 * @param string $request_key Unique reversal request key.
+	 * @param string $date Reversal date.
+	 * @return int|WP_Error
+	 */
+	public static function reverse_entry( $entry_id, $request_key, $date ) {
+		global $wpdb;
+		$entry = self::get_entry( absint( $entry_id ) );
+		if ( ! $entry || 'posted' !== $entry->status ) {
+			return new WP_Error( 'gshoping_journal_reversal_missing', __( 'The posted journal entry to reverse was not found.', 'gshoping' ) );
+		}
+		$lines = array();
+		foreach ( $entry->lines as $line ) {
+			$lines[] = array(
+				'account_id' => (int) $line->account_id,
+				'debit'      => $line->credit,
+				'credit'     => $line->debit,
+				'memo'       => $line->memo,
+			);
+		}
+		return self::post_entry(
+			array(
+				'entry_date'      => $date,
+				'description'     => sprintf( __( 'Reversal of %s', 'gshoping' ), $entry->entry_number ),
+				'idempotency_key' => $request_key,
+				'source_type'     => 'reversal',
+				'source_id'       => absint( $entry_id ),
+				'reversal_of'     => absint( $entry_id ),
+				'lines'           => $lines,
+			)
+		);
+	}
+
+	/**
+	 * Fetch one journal entry and its lines.
+	 *
+	 * @param int $entry_id Journal ID.
+	 * @return object|null
+	 */
+	public static function get_entry( $entry_id ) {
+		global $wpdb;
+		$entries = $wpdb->prefix . 'gshoping_journal_entries';
+		$lines = $wpdb->prefix . 'gshoping_journal_lines';
+		$accounts = $wpdb->prefix . 'gshoping_accounts';
+		$entry = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE id = %d',
+				$entries,
+				absint( $entry_id )
+			)
+		);
+		if ( ! $entry ) {
+			return null;
+		}
+		$entry->lines = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT l.*, a.account_code, a.name AS account_name
+				FROM %i l INNER JOIN %i a ON a.id = l.account_id
+				WHERE l.entry_id = %d ORDER BY l.line_number ASC',
+				$lines,
+				$accounts,
+				$entry->id
+			)
+		);
+		return $entry;
+	}
+
+	/**
+	 * Fetch recent journal entries.
+	 *
+	 * @param int $limit Maximum rows.
+	 * @return array
+	 */
+	public static function get_recent_entries( $limit = 30 ) {
+		global $wpdb;
+		$table = $wpdb->prefix . 'gshoping_journal_entries';
+		$limit = min( 100, max( 1, absint( $limit ) ) );
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT * FROM %i ORDER BY entry_date DESC, id DESC LIMIT %d',
+				$table,
+				$limit
+			)
+		);
+	}
+
+	/**
+	 * Return account balances and trial-balance totals from posted entries only.
+	 *
+	 * @return array
+	 */
+	public static function get_trial_balance() {
+		global $wpdb;
+		$accounts = $wpdb->prefix . 'gshoping_accounts';
+		$lines = $wpdb->prefix . 'gshoping_journal_lines';
+		$entries = $wpdb->prefix . 'gshoping_journal_entries';
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT a.id, a.account_code, a.name, a.account_type,
+					COALESCE(t.debit_total, 0.00) AS debit_total,
+					COALESCE(t.credit_total, 0.00) AS credit_total
+				FROM %i a
+				LEFT JOIN (
+					SELECT l.account_id, SUM(l.debit) AS debit_total, SUM(l.credit) AS credit_total
+					FROM %i l INNER JOIN %i e ON e.id = l.entry_id
+					WHERE e.status = %s
+					GROUP BY l.account_id
+				) t ON t.account_id = a.id
+				WHERE a.is_active = 1
+				ORDER BY a.account_code ASC',
+				$accounts,
+				$lines,
+				$entries,
+				'posted'
+			)
+		);
+	}
+
+	/**
+	 * Register accounting administration.
+	 */
+	public static function init() {
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 40 );
+		add_action( 'admin_post_gshoping_post_journal_entry', array( __CLASS__, 'handle_post' ) );
+	}
+
+	/**
+	 * Add the accounting page below Gshoping.
+	 */
+	public static function menu() {
+		add_submenu_page(
+			'gshoping',
+			__( 'Accounting', 'gshoping' ),
+			__( 'Accounting', 'gshoping' ),
+			'gshoping_manage_accounting',
+			'gshoping-accounting',
+			array( __CLASS__, 'render_page' )
+		);
+	}
+
+	/**
+	 * Handle manual journal posting.
+	 */
+	public static function handle_post() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You do not have permission to post journal entries.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gshoping_post_journal_entry' );
+		$raw = isset( $_POST ) ? map_deep( wp_unslash( $_POST ), 'sanitize_text_field' ) : array();
+		$lines = array();
+		$account_ids = isset( $raw['line_account'] ) && is_array( $raw['line_account'] ) ? $raw['line_account'] : array();
+		$debits = isset( $raw['line_debit'] ) && is_array( $raw['line_debit'] ) ? $raw['line_debit'] : array();
+		$credits = isset( $raw['line_credit'] ) && is_array( $raw['line_credit'] ) ? $raw['line_credit'] : array();
+		$memos = isset( $raw['line_memo'] ) && is_array( $raw['line_memo'] ) ? $raw['line_memo'] : array();
+		foreach ( $account_ids as $index => $account_id ) {
+			$lines[] = array(
+				'account_id' => absint( $account_id ),
+				'debit'      => isset( $debits[ $index ] ) ? $debits[ $index ] : '0',
+				'credit'     => isset( $credits[ $index ] ) ? $credits[ $index ] : '0',
+				'memo'       => isset( $memos[ $index ] ) ? $memos[ $index ] : '',
+			);
+		}
+		$result = self::post_entry(
+			array(
+				'entry_date'      => isset( $raw['entry_date'] ) ? $raw['entry_date'] : '',
+				'description'     => isset( $raw['description'] ) ? $raw['description'] : '',
+				'idempotency_key' => isset( $raw['idempotency_key'] ) ? $raw['idempotency_key'] : '',
+				'source_type'     => 'manual',
+				'lines'           => $lines,
+			)
+		);
+		$redirect = add_query_arg(
+			array(
+				'page'     => 'gshoping-accounting',
+				'journal'  => is_wp_error( $result ) ? 'error' : 'posted',
+				'entry_id' => is_wp_error( $result ) ? 0 : $result,
+				'error'    => is_wp_error( $result ) ? $result->get_error_code() : '',
+			),
+			admin_url( 'admin.php' )
+		);
+		wp_safe_redirect( $redirect );
+		exit;
+	}
+
+	/**
+	 * Render chart of accounts, manual journal form and trial balance.
+	 */
+	public static function render_page() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You do not have permission to view accounting.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		$accounts = self::get_accounts();
+		$entries = self::get_recent_entries( 25 );
+		$trial_balance = self::get_trial_balance();
+		$selected_id = isset( $_GET['entry_id'] ) ? absint( wp_unslash( $_GET['entry_id'] ) ) : 0;
+		$selected_entry = $selected_id ? self::get_entry( $selected_id ) : null;
+		?>
+		<div class="wrap">
+			<h1><?php echo esc_html__( 'Accounting', 'gshoping' ); ?></h1>
+			<div class="notice notice-info inline">
+				<p><?php echo esc_html__( 'This is the first manual double-entry ledger foundation. POS, WooCommerce sales, purchases, supplier payments and tax are not automatically posted. Have your accountant verify the chart and tax treatment before using statutory reports.', 'gshoping' ); ?></p>
+			</div>
+			<?php if ( isset( $_GET['journal'] ) && 'posted' === sanitize_key( wp_unslash( $_GET['journal'] ) ) ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Balanced journal entry posted.', 'gshoping' ); ?></p></div>
+			<?php elseif ( isset( $_GET['journal'] ) && 'error' === sanitize_key( wp_unslash( $_GET['journal'] ) ) ) : ?>
+				<div class="notice notice-error"><p><?php echo esc_html__( 'Journal entry was not posted. Check that every line has one amount and total debits equal credits.', 'gshoping' ); ?></p></div>
+			<?php endif; ?>
+
+			<h2><?php echo esc_html__( 'Chart of accounts', 'gshoping' ); ?></h2>
+			<table class="widefat striped">
+				<thead><tr><th><?php echo esc_html__( 'Code', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Type', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Normal balance', 'gshoping' ); ?></th></tr></thead>
+				<tbody>
+				<?php foreach ( $accounts as $account ) : ?>
+					<tr><td><?php echo esc_html( $account->account_code ); ?></td><td><?php echo esc_html( $account->name ); ?></td><td><?php echo esc_html( ucfirst( $account->account_type ) ); ?></td><td><?php echo esc_html( ucfirst( $account->normal_balance ) ); ?></td></tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+
+			<h2><?php echo esc_html__( 'Post a manual journal entry', 'gshoping' ); ?></h2>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="gshoping_post_journal_entry">
+				<input type="hidden" name="idempotency_key" value="<?php echo esc_attr( wp_generate_uuid4() ); ?>">
+				<?php wp_nonce_field( 'gshoping_post_journal_entry' ); ?>
+				<table class="form-table"><tbody>
+					<tr><th><label for="gshoping-journal-date"><?php echo esc_html__( 'Date', 'gshoping' ); ?></label></th><td><input type="date" id="gshoping-journal-date" name="entry_date" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>" required></td></tr>
+					<tr><th><label for="gshoping-journal-description"><?php echo esc_html__( 'Description', 'gshoping' ); ?></label></th><td><input class="regular-text" id="gshoping-journal-description" name="description" maxlength="255" required></td></tr>
+				</tbody></table>
+				<table class="widefat striped">
+					<thead><tr><th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Debit', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Credit', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Line memo', 'gshoping' ); ?></th></tr></thead>
+					<tbody>
+					<?php for ( $row = 0; $row < 6; ++$row ) : ?>
+						<tr>
+							<td><select name="line_account[]" aria-label="<?php echo esc_attr__( 'Account', 'gshoping' ); ?>"><option value="0"><?php echo esc_html__( 'Select account', 'gshoping' ); ?></option><?php foreach ( $accounts as $account ) : ?><option value="<?php echo esc_attr( $account->id ); ?>"><?php echo esc_html( $account->account_code . ' — ' . $account->name ); ?></option><?php endforeach; ?></select></td>
+							<td><input type="number" min="0" step="0.01" name="line_debit[]" inputmode="decimal"></td>
+							<td><input type="number" min="0" step="0.01" name="line_credit[]" inputmode="decimal"></td>
+							<td><input type="text" name="line_memo[]" maxlength="255"></td>
+						</tr>
+					<?php endfor; ?>
+					</tbody>
+				</table>
+				<?php submit_button( __( 'Post balanced journal', 'gshoping' ) ); ?>
+			</form>
+
+			<h2><?php echo esc_html__( 'Trial balance', 'gshoping' ); ?></h2>
+			<table class="widefat striped">
+				<thead><tr><th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Type', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Debit total', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Credit total', 'gshoping' ); ?></th></tr></thead>
+				<tbody>
+				<?php
+				$trial_debit = 0.0;
+				$trial_credit = 0.0;
+				foreach ( $trial_balance as $balance ) :
+					$trial_debit += (float) $balance->debit_total;
+					$trial_credit += (float) $balance->credit_total;
+					?>
+					<tr><td><?php echo esc_html( $balance->account_code . ' — ' . $balance->name ); ?></td><td><?php echo esc_html( ucfirst( $balance->account_type ) ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $balance->debit_total, 2 ) ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $balance->credit_total, 2 ) ); ?></td></tr>
+				<?php endforeach; ?>
+				</tbody>
+				<tfoot><tr><th colspan="2"><?php echo esc_html__( 'Totals', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( $trial_debit, 2 ) ); ?></th><th><?php echo esc_html( number_format_i18n( $trial_credit, 2 ) ); ?></th></tr></tfoot>
+			</table>
+
+			<h2><?php echo esc_html__( 'Recent journal entries', 'gshoping' ); ?></h2>
+			<table class="widefat striped">
+				<thead><tr><th><?php echo esc_html__( 'Entry', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Date', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Description', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Debit total', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Credit total', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Details', 'gshoping' ); ?></th></tr></thead>
+				<tbody>
+				<?php foreach ( $entries as $entry ) : ?>
+					<tr>
+						<td><?php echo esc_html( $entry->entry_number ); ?></td>
+						<td><?php echo esc_html( $entry->entry_date ); ?></td>
+						<td><?php echo esc_html( $entry->description ); ?></td>
+						<td><?php echo esc_html( number_format_i18n( (float) $entry->total_debit, 2 ) ); ?></td>
+						<td><?php echo esc_html( number_format_i18n( (float) $entry->total_credit, 2 ) ); ?></td>
+						<td><a href="<?php echo esc_url( add_query_arg( array( 'page' => 'gshoping-accounting', 'entry_id' => $entry->id ), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html__( 'View lines', 'gshoping' ); ?></a></td>
+					</tr>
+				<?php endforeach; ?>
+				<?php if ( empty( $entries ) ) : ?><tr><td colspan="6"><?php echo esc_html__( 'No journal entries posted yet.', 'gshoping' ); ?></td></tr><?php endif; ?>
+				</tbody>
+			</table>
+			<?php if ( $selected_entry ) : ?>
+				<h2><?php echo esc_html( sprintf( __( 'Journal details: %s', 'gshoping' ), $selected_entry->entry_number ) ); ?></h2>
+				<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Memo', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Debit', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Credit', 'gshoping' ); ?></th></tr></thead><tbody>
+				<?php foreach ( $selected_entry->lines as $line ) : ?>
+					<tr><td><?php echo esc_html( $line->account_code . ' — ' . $line->account_name ); ?></td><td><?php echo esc_html( $line->memo ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $line->debit, 2 ) ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $line->credit, 2 ) ); ?></td></tr>
+				<?php endforeach; ?>
+				</tbody></table>
+			<?php endif; ?>
+		</div>
+		<?php
+	}
+}
