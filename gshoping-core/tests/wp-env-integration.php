@@ -405,6 +405,54 @@ gshoping_integration_assert(
 	'Accounting admin page renders the chart, journal form and trial balance'
 );
 
+$previous_report_get = isset( $_GET['report'] ) ? sanitize_text_field( wp_unslash( $_GET['report'] ) ) : null;
+$previous_ledger_get = isset( $_GET['ledger_account'] ) ? sanitize_text_field( wp_unslash( $_GET['ledger_account'] ) ) : null;
+$previous_report_from_get = isset( $_GET['report_from'] ) ? sanitize_text_field( wp_unslash( $_GET['report_from'] ) ) : null;
+$previous_report_to_get = isset( $_GET['report_to'] ) ? sanitize_text_field( wp_unslash( $_GET['report_to'] ) ) : null;
+$_GET['report'] = 'general_ledger';
+$_GET['ledger_account'] = (string) $cash_account_id;
+$_GET['report_from'] = '2026-12-15';
+$_GET['report_to'] = '2026-12-16';
+ob_start();
+Gshoping_Accounting::render_page();
+$general_ledger_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $general_ledger_html, 'General ledger' ) && false !== strpos( $general_ledger_html, 'Closing balance' ), 'Accounting admin page renders general ledger results' );
+
+$_GET['report'] = 'income_statement';
+ob_start();
+Gshoping_Accounting::render_page();
+$income_statement_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $income_statement_html, 'Income statement' ) && false !== strpos( $income_statement_html, 'Net income' ), 'Accounting admin page renders income statement results' );
+
+$_GET['report'] = 'balance_sheet';
+$_GET['balance_as_of'] = '2026-12-16';
+ob_start();
+Gshoping_Accounting::render_page();
+$balance_sheet_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $balance_sheet_html, 'Balance sheet' ) && false !== strpos( $balance_sheet_html, 'Total liabilities and equity' ), 'Accounting admin page renders balance sheet results' );
+
+if ( null === $previous_report_get ) {
+	unset( $_GET['report'] );
+} else {
+	$_GET['report'] = $previous_report_get;
+}
+if ( null === $previous_ledger_get ) {
+	unset( $_GET['ledger_account'] );
+} else {
+	$_GET['ledger_account'] = $previous_ledger_get;
+}
+if ( null === $previous_report_from_get ) {
+	unset( $_GET['report_from'] );
+} else {
+	$_GET['report_from'] = $previous_report_from_get;
+}
+if ( null === $previous_report_to_get ) {
+	unset( $_GET['report_to'] );
+} else {
+	$_GET['report_to'] = $previous_report_to_get;
+}
+unset( $_GET['balance_as_of'] );
+
 $previous_entry_get = isset( $_GET['entry_id'] ) ? sanitize_text_field( wp_unslash( $_GET['entry_id'] ) ) : null;
 $_GET['entry_id'] = (string) $journal_id;
 ob_start();
