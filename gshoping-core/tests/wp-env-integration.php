@@ -1020,6 +1020,8 @@ gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $mai
 $online_order = wc_get_order( $online_order->get_id() );
 gshoping_integration_assert( absint( $online_order->get_meta( '_gshoping_accounting_cogs_journal_id', true ) ) === $order_cogs_id, 'Processing-to-completed transition does not duplicate the online COGS journal' );
 gshoping_integration_assert( absint( $online_order->get_meta( '_gshoping_accounting_revenue_journal_id', true ) ) === $revenue_journal_id, 'Processing-to-completed transition does not duplicate the online revenue journal' );
+$online_order->update_status( 'on-hold' );
+$online_order = wc_get_order( $online_order->get_id() );
 $online_order->payment_complete();
 $online_order = wc_get_order( $online_order->get_id() );
 $settlement_journal_id = (int) $wpdb->get_var(

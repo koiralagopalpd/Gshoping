@@ -169,7 +169,17 @@ final class Gshoping_WooCommerce {
 					/* translators: %s: revenue journal posting error. */
 					$wc_order->add_order_note( sprintf( __( 'Gshoping online revenue posting needs review: %s', 'gshoping' ), $revenue_journal->get_error_message() ) );
 				}
-				$cost_journal = Gshoping_Accounting::post_woocommerce_order_cogs( $order_id );
+				$settlement_journal = Gshoping_Accounting::post_woocommerce_payment_settlement( $order_id );
+				if ( is_wp_error( $settlement_journal ) ) {
+					/* translators: %s: payment settlement posting error. */
+					$wc_order->add_order_note( sprintf( __( 'Gshoping online payment settlement needs review: %s', 'gshoping' ), $settlement_journal->get_error_message() ) );
+				}
+				$settlement_journal = Gshoping_Accounting::post_woocommerce_payment_settlement( $order_id );
+		if ( is_wp_error( $settlement_journal ) ) {
+			/* translators: %s: payment settlement posting error. */
+			$wc_order->add_order_note( sprintf( __( 'Gshoping online payment settlement needs review: %s', 'gshoping' ), $settlement_journal->get_error_message() ) );
+		}
+		$cost_journal = Gshoping_Accounting::post_woocommerce_order_cogs( $order_id );
 				if ( is_wp_error( $cost_journal ) ) {
 					/* translators: %s: accounting posting error. */
 					$wc_order->add_order_note( sprintf( __( 'Gshoping COGS posting needs review: %s', 'gshoping' ), $cost_journal->get_error_message() ) );
