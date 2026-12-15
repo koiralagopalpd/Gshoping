@@ -355,6 +355,29 @@ final class Gshoping_Shipping {
 			<?php if ( ! empty( $shipment['note'] ) ) : ?>
 				<p><?php echo esc_html( $shipment['note'] ); ?></p>
 			<?php endif; ?>
+			<?php
+			$history = $order->get_meta( '_gshoping_shipment_history', true );
+			if ( is_array( $history ) && ! empty( $history ) ) :
+				$history_statuses = self::statuses();
+				?>
+				<h3><?php echo esc_html__( 'Delivery history', 'gshoping' ); ?></h3>
+				<ol class="gshoping-shipment-tracking__history">
+					<?php foreach ( $history as $event ) : ?>
+						<?php
+						$event_status = isset( $event['status'] ) ? $event['status'] : '';
+						if ( ! isset( $history_statuses[ $event_status ] ) ) {
+							continue;
+						}
+						$event_date = isset( $event['changed_at'] ) ? $event['changed_at'] : '';
+						?>
+						<li>
+							<strong><?php echo esc_html( $history_statuses[ $event_status ] ); ?></strong>
+							<?php if ( $event_date ) : ?><time datetime="<?php echo esc_attr( $event_date ); ?>"><?php echo esc_html( $event_date ); ?></time><?php endif; ?>
+							<?php if ( ! empty( $event['note'] ) ) : ?><p><?php echo esc_html( $event['note'] ); ?></p><?php endif; ?>
+						</li>
+					<?php endforeach; ?>
+				</ol>
+			<?php endif; ?>
 		</section>
 		<?php
 	}
