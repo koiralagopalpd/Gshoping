@@ -587,11 +587,22 @@ final class Gshoping_Inventory {
 		global $wpdb;
 		$table = $wpdb->prefix . 'gshoping_stock_balances';
 		$limit = min( 1000, max( 1, absint( $limit ) ) );
+		$summary = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT
+					COALESCE(SUM(CASE WHEN cost_complete = 1 THEN inventory_value ELSE 0 END), 0.00) AS total,
+					COALESCE(SUM(CASE WHEN cost_complete = 0 THEN quantity ELSE 0 END), 0.00) AS unvalued_quantity,
+					COALESCE(SUM(CASE WHEN cost_complete = 0 THEN 1 ELSE 0 END), 0) AS unvalued_count,
+					COUNT(*) AS balance_count
+				FROM %i',
+				$table
+			)
+		);
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT branch_id, product_id, variation_id, quantity, inventory_value, cost_complete
 				FROM %i
-				ORDER BY product_id ASC, variation_id ASC
+				ORDER BY product_id ASC, variation_id ASC, branch_id ASC
 				LIMIT %d',
 				$table,
 				$limit
@@ -621,9 +632,12 @@ final class Gshoping_Inventory {
 		}
 		return array(
 			'items'              => $items,
-			'total'              => $total,
+			'total'              => $summary ? (float) $summary->total : 0.0,
 			'unvalued_items'     => $unvalued_items,
-			'unvalued_quantity'  => $unvalued_quantity,
+			'unvalued_quantity'  => $summary ? (float) $summary->unvalued_quantity : 0.0,
+			'unvalued_count'     => $summary ? (int) $summary->unvalued_count : 0,
+			'balance_count'      => $summary ? (int) $summary->balance_count : 0,
+			'truncated'          => $summary && (int) $summary->balance_count > $limit,
 		);
 	}
 

@@ -243,13 +243,20 @@ final class Gshoping_Admin {
 				<h2><?php echo esc_html__( 'Stock valuation (weighted-average cost)', 'gshoping' ); ?></h2>
 				<p><?php echo esc_html__( 'Valuation uses the moving weighted-average cost stored with stock movements. Balances with incomplete historical cost are excluded and shown separately until reconciled.', 'gshoping' ); ?></p>
 				<p><strong><?php echo esc_html__( 'Total valued stock:', 'gshoping' ); ?></strong> <?php echo wp_kses_post( wc_price( $stock_valuation['total'] ) ); ?></p>
-				<?php if ( ! empty( $stock_valuation['unvalued_items'] ) ) : ?>
+				<?php if ( ! empty( $stock_valuation['unvalued_count'] ) ) : ?>
 					<?php
 					/* translators: 1: Number of stock balances, 2: Total quantity in those balances. */
 					$unvalued_notice_template = __( '%1$d stock balances (%2$s total quantity) have incomplete cost history and are excluded from this valuation.', 'gshoping' );
-					$unvalued_notice = sprintf( $unvalued_notice_template, count( $stock_valuation['unvalued_items'] ), $stock_valuation['unvalued_quantity'] );
+					$unvalued_notice = sprintf( $unvalued_notice_template, $stock_valuation['unvalued_count'], $stock_valuation['unvalued_quantity'] );
 					?>
 					<div class="notice notice-warning inline"><p><?php echo esc_html( $unvalued_notice ); ?></p></div>
+				<?php endif; ?>
+				<?php if ( ! empty( $stock_valuation['truncated'] ) ) : ?>
+					<?php
+					/* translators: 1: Number of displayed balances, 2: Total number of balances. */
+					$valuation_limit_notice = sprintf( __( 'Showing details for the first %1$d of %2$d stock balances; the total value above includes every balance.', 'gshoping' ), count( $stock_valuation['items'] ) + count( $stock_valuation['unvalued_items'] ), $stock_valuation['balance_count'] );
+					?>
+					<p class="description"><?php echo esc_html( $valuation_limit_notice ); ?></p>
 				<?php endif; ?>
 				<table class="widefat striped">
 					<thead><tr>

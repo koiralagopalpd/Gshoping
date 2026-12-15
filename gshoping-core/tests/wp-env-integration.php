@@ -924,6 +924,10 @@ $ledger_quantity_for_valuation = Gshoping_Inventory::get_stock_balance( $main_br
 $valuation                    = Gshoping_Inventory::get_stock_valuation( 100 );
 gshoping_integration_assert( 1 === count( $valuation['items'] ), 'Stock valuation includes products with private cost prices' );
 gshoping_integration_assert( round( $ledger_quantity_for_valuation * 75.50, 2 ) === round( $valuation['total'], 2 ), 'Stock valuation multiplies the current ledger quantity by internal cost price' );
+$valuation_preview = Gshoping_Inventory::get_stock_valuation( 1 );
+$valuation_complete = Gshoping_Inventory::get_stock_valuation( 1000 );
+gshoping_integration_assert( round( $valuation_preview['total'], 2 ) === round( $valuation_complete['total'], 2 ), 'Stock valuation total includes all balances regardless of the displayed row limit' );
+gshoping_integration_assert( $valuation_preview['balance_count'] === $valuation_complete['balance_count'] && $valuation_preview['truncated'], 'Stock valuation reports the complete balance count when detail rows are limited' );
 
 $product->set_manage_stock( true );
 $product->set_stock_quantity( 8 );

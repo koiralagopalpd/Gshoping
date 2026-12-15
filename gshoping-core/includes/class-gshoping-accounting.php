@@ -844,7 +844,8 @@ final class Gshoping_Accounting {
 			$wpdb->prepare(
 				'SELECT
 					COALESCE(SUM(CASE WHEN cost_status = %s THEN total_cost ELSE 0 END), 0.00) AS known_cost,
-					COALESCE(SUM(CASE WHEN cost_status <> %s THEN 1 ELSE 0 END), 0) AS unknown_count
+					COALESCE(SUM(CASE WHEN cost_status <> %s THEN 1 ELSE 0 END), 0) AS unknown_count,
+					MIN(created_at) AS movement_date
 				FROM %i
 				WHERE reference_type = %s AND reference_id = %d AND movement_type = %s',
 				'known',
