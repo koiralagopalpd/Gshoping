@@ -288,13 +288,21 @@ final class Gshoping_Accounting {
 		return self::create_entry(
 			array(
 				'entry_date'      => $entry_date,
-				'description'     => sprintf( __( 'Supplier invoice %s', 'gshoping' ), self::text_value( $invoice_number ) ),
+				'description'     => __( 'Supplier invoice', 'gshoping' ) . ' ' . self::text_value( $invoice_number ),
 				'idempotency_key' => 'supplier-invoice-' . absint( $invoice_id ),
 				'source_type'     => 'supplier_invoice',
 				'source_id'       => absint( $invoice_id ),
 				'lines'           => array(
-					array( 'account_id' => $inventory_id, 'debit' => $amount['amount'], 'credit' => '0' ),
-					array( 'account_id' => $payable_id, 'debit' => '0', 'credit' => $amount['amount'] ),
+					array(
+						'account_id' => $inventory_id,
+						'debit'      => $amount['amount'],
+						'credit'     => '0',
+					),
+					array(
+						'account_id' => $payable_id,
+						'debit'      => '0',
+						'credit'     => $amount['amount'],
+					),
 				),
 			),
 			true
@@ -327,13 +335,21 @@ final class Gshoping_Accounting {
 		return self::create_entry(
 			array(
 				'entry_date'      => $entry_date,
-				'description'     => sprintf( __( 'Payment for supplier invoice #%d', 'gshoping' ), absint( $invoice_id ) ),
+				'description'     => __( 'Payment for supplier invoice', 'gshoping' ) . ' #' . absint( $invoice_id ),
 				'idempotency_key' => 'supplier-payment-' . absint( $payment_id ),
 				'source_type'     => 'supplier_payment',
 				'source_id'       => absint( $payment_id ),
 				'lines'           => array(
-					array( 'account_id' => $payable_id, 'debit' => $amount['amount'], 'credit' => '0' ),
-					array( 'account_id' => $payment_id_account, 'debit' => '0', 'credit' => $amount['amount'] ),
+					array(
+						'account_id' => $payable_id,
+						'debit'      => $amount['amount'],
+						'credit'     => '0',
+					),
+					array(
+						'account_id' => $payment_id_account,
+						'debit'      => '0',
+						'credit'     => $amount['amount'],
+					),
 				),
 			),
 			true
