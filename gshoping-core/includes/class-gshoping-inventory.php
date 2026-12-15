@@ -643,13 +643,67 @@ final class Gshoping_Inventory {
 		);
 	}
 
+
+	/**
+	 * Get a bounded stock-on-hand report, optionally limited to one branch.
+	 *
+	 * @param int $branch_id Optional branch ID; zero includes every branch.
+	 * @param int $limit Maximum rows, capped at 1000.
+	 * @return array
+	 */
+	public static function get_stock_on_hand_report( $branch_id = 0, $limit = 500 ) {
+		global $wpdb;
+		$balance_table = $wpdb->prefix . 'gshoping_stock_balances';
+		$branch_table  = $wpdb->prefix . 'gshoping_branches';
+		$branch_id     = absint( $branch_id );
+		$limit         = min( 1000, max( 1, absint( $limit ) ) );
+		$where         = $branch_id ? $wpdb->prepare( ' WHERE s.branch_id = %d', $branch_id ) : '';
+		$count         = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT COUNT(*) FROM %i AS s' . ( $branch_id ? ' WHERE s.branch_id = %d' : '' ),
+				... ( $branch_id ? array( $balance_table, $branch_id ) : array( $balance_table ) )
+			)
+		);
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT s.branch_id, s.product_id, s.variation_id, s.quantity, b.name AS branch_name
+				FROM %i AS s
+				LEFT JOIN %i AS b ON b.id = s.branch_id' . $where . '
+				ORDER BY s.product_id ASC, s.variation_id ASC, s.branch_id ASC
+				LIMIT %d',
+				... ( $branch_id ? array( $balance_table, $branch_table, $branch_id, $limit ) : array( $balance_table, $branch_table, $limit ) )
+			)
+		);
+		$items = array();
+		$total_quantity = 0.0;
+		foreach ( $rows as $row ) {
+			$stock_product_id = $row->variation_id ? (int) $row->variation_id : (int) $row->product_id;
+			$product = wc_get_product( $stock_product_id );
+			if ( ! $product ) {
+				continue;
+			}
+			$row->product_name = $product->get_name();
+			$row->unit = $product->get_meta( '_gshoping_unit', true );
+			$items[] = $row;
+			$total_quantity += (float) $row->quantity;
+		}
+		return array(
+			'items'          => $items,
+			'balance_count'  => $count,
+			'displayed_count'=> count( $items ),
+			'total_quantity' => $total_quantity,
+			'truncated'      => $count > $limit,
+		);
+	}
+
+
 	/**
 	 * Get products whose ledger balance is at or below their WooCommerce low-stock threshold.
 	 *
 	 * @param int $limit Maximum rows to inspect, capped at 1000.
 	 * @return array
 	 */
-	public static function get_low_stock_items( $limit = 500 ) {
+	public static function get_low_stock_items( $limit = 500, $branch_id = 0 ) {
 		global $wpdb;
 
 		$table = $wpdb->prefix . 'gshoping_stock_balances';
@@ -767,12 +821,13 @@ final class Gshoping_Inventory {
 	 * @param int $limit Maximum rows, capped at 100.
 	 * @return array
 	 */
-	public static function get_recent_movements( $limit = 50 ) {
+	public static function get_recent_movements( $limit = 50, $branch_id = 0 ) {
 		global $wpdb;
 
 		$movement_table = $wpdb->prefix . 'gshoping_stock_movements';
 		$branch_table   = $wpdb->prefix . 'gshoping_branches';
 		$limit          = min( 100, max( 1, absint( $limit ) ) );
+		$branch_id      = absint( $branch_id );
 
 		return $wpdb->get_results(
 			$wpdb->prepare(

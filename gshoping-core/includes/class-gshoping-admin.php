@@ -123,8 +123,9 @@ final class Gshoping_Admin {
 		);
 		$selected_branch  = isset( $_GET['branch_id'] ) ? absint( $_GET['branch_id'] ) : 0;
 		$selected_product = isset( $_GET['product_id'] ) ? absint( $_GET['product_id'] ) : 0;
-		$recent_movements = Gshoping_Inventory::get_recent_movements( 50 );
-		$low_stock_items  = Gshoping_Inventory::get_low_stock_items( 500 );
+		$stock_on_hand = Gshoping_Inventory::get_stock_on_hand_report( $selected_branch, 500 );
+		$recent_movements = Gshoping_Inventory::get_recent_movements( 50, $selected_branch );
+		$low_stock_items  = Gshoping_Inventory::get_low_stock_items( 500, $selected_branch );
 		$can_view_valuation = current_user_can( 'gshoping_manage_accounting' ) || current_user_can( 'manage_woocommerce' );
 		$stock_valuation   = $can_view_valuation ? Gshoping_Inventory::get_stock_valuation( 500 ) : array(
 			'items' => array(),
@@ -221,8 +222,29 @@ final class Gshoping_Admin {
 				<p><strong><?php echo esc_html( Gshoping_Inventory::get_stock_balance( $selected_branch, $selected_product ) ); ?></strong> <?php echo esc_html__( 'units available in the selected store.', 'gshoping' ); ?></p>
 			<?php endif; ?>
 
+
+			<h2><?php echo esc_html__( 'Stock on hand', 'gshoping' ); ?></h2>
+			<p><?php echo esc_html__( 'Shows ledger quantities for every product and variation. Choose a store in the filter above to narrow the report; no stock is changed by viewing this report.', 'gshoping' ); ?></p>
+			<p><strong><?php echo esc_html__( 'Displayed balance quantity total:', 'gshoping' ); ?></strong> <?php echo esc_html( number_format_i18n( $stock_on_hand['total_quantity'], 6 ) ); ?> |
+				<strong><?php echo esc_html__( 'Balance rows:', 'gshoping' ); ?></strong> <?php echo esc_html( $stock_on_hand['balance_count'] ); ?></p>
+			<?php if ( $stock_on_hand['truncated'] ) : ?>
+				<p class="description"><?php echo esc_html__( 'The table is limited to the first 500 balance rows. Filter by store to narrow the results.', 'gshoping' ); ?></p>
+			<?php endif; ?>
+			<table class="widefat striped">
+				<thead><tr><th><?php echo esc_html__( 'Store', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Product / variation', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Quantity on hand', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Unit', 'gshoping' ); ?></th></tr></thead>
+				<tbody>
+					<?php if ( empty( $stock_on_hand['items'] ) ) : ?>
+						<tr><td colspan="4"><?php echo esc_html__( 'No stock balance rows found for this store.', 'gshoping' ); ?></td></tr>
+					<?php else : ?>
+						<?php foreach ( $stock_on_hand['items'] as $stock_item ) : ?>
+							<tr><td><?php echo esc_html( $stock_item->branch_name ? $stock_item->branch_name : $stock_item->branch_id ); ?></td><td><?php echo esc_html( $stock_item->product_name ); ?></td><td><?php echo esc_html( number_format_i18n( $stock_item->quantity, 6 ) ); ?></td><td><?php echo esc_html( $stock_item->unit ? $stock_item->unit : '—' ); ?></td></tr>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</tbody>
+			</table>
+
 			<h2><?php echo esc_html__( 'Low stock alerts', 'gshoping' ); ?></h2>
-			<p><?php echo esc_html__( 'Items at or below their WooCommerce low-stock threshold are listed here. Set a product-specific low-stock amount in the WooCommerce product inventory settings, or use the store-wide WooCommerce threshold.', 'gshoping' ); ?></p>
+			<p><?php echo esc_html__( 'Items at or below their WooCommerce low-stock threshold are listed here. The selected store filter above also applies to this report. Set a product-specific low-stock amount in WooCommerce, or use the store-wide threshold.', 'gshoping' ); ?></p>
 			<table class="widefat striped">
 				<thead><tr>
 					<th><?php echo esc_html__( 'Store ID', 'gshoping' ); ?></th>
@@ -321,6 +343,7 @@ final class Gshoping_Admin {
 				</tbody>
 			</table>
 
+			<p><?php echo esc_html__( 'Movement history below follows the selected store filter above; select all stores to view the combined ledger.', 'gshoping' ); ?></p>
 			<h2><?php echo esc_html__( 'Recent stock movements', 'gshoping' ); ?></h2>
 			<table class="widefat striped">
 				<thead><tr>

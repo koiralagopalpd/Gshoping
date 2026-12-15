@@ -116,7 +116,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 ### Phase 9 — Reports and business dashboard
 - [x] Daily/monthly sales and payment reports: aggregate WooCommerce and POS orders once using HPOS-compatible WooCommerce CRUD, exclude cancelled/failed orders, report gross sales, discounts, net sales, tax, shipping, order totals and refunds by refund date, and break out paid tender totals including POS split tenders. Real WordPress/WooCommerce integration tests cover POS inclusion, one-time counting, payment breakdown, monthly grouping and invalid dates. Management reporting only; not a tax filing.
 - [x] Product, category and staff performance reports: WooCommerce order lines are aggregated once, category revenue is split evenly across assigned categories, and POS cashier attribution uses the linked register session. Refunds are not yet deducted in this breakdown; all six CI jobs must pass for release.
-- [ ] Stock-on-hand, stock movement and low-stock reports.
+- [x] Stock-on-hand report lists product and variation balances by store or across all stores, with row counts and a bounded detail table. Recent stock movements and low-stock alerts respect the selected store filter; stock report integration tests cover opening balances, empty branches and movement filtering. Low-stock scanning inspects up to 5,000 balance rows per report request; automated notifications and CSV/PDF export remain pending.
 - [ ] Purchase and supplier balance reports.
 - [ ] Profit/loss, cash flow and tax summary reports.
 - [ ] Export to CSV/PDF where appropriate.
