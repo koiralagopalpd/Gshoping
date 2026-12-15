@@ -1630,6 +1630,23 @@ $settled_credit = $wpdb->get_row( $wpdb->prepare( 'SELECT status FROM %i WHERE i
 $settled_invoice = $wpdb->get_row( $wpdb->prepare( 'SELECT amount, paid_amount, credited_amount, status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_supplier_invoices', $credit_invoice_id ) );
 gshoping_integration_assert( $settled_credit && 'applied' === $settled_credit->status, 'Supplier credit status changes to applied when fully used' );
 gshoping_integration_assert( $settled_invoice && '10.00' === $settled_invoice->credited_amount && 'partial' === $settled_invoice->status, 'Invoice separately tracks credit applied and recalculates its outstanding status' );
+$supplier_reconciliation = Gshoping_Accounting::get_supplier_reconciliation();
+$purchase_supplier_reconciliation = array_values(
+	array_filter(
+		$supplier_reconciliation,
+		static function ( $row ) use ( $purchase_supplier_id ) {
+			return (int) $row['supplier_id'] === (int) $purchase_supplier_id;
+		}
+	)
+);
+gshoping_integration_assert(
+	1 === count( $purchase_supplier_reconciliation ) && '10.00' === $purchase_supplier_reconciliation[0]['credits_issued'] && '0.00' === $purchase_supplier_reconciliation[0]['unused_credits'],
+	'Supplier reconciliation totals issued and fully applied supplier credits without double-counting them'
+);
+gshoping_integration_assert(
+	$purchase_supplier_reconciliation && abs( (float) $purchase_supplier_reconciliation[0]['difference'] - 10.00 ) < 0.01,
+	'Supplier reconciliation exposes the unposted supplier-credit difference against Accounts Payable'
+);
 $return_movement = $wpdb->get_row( $wpdb->prepare( 'SELECT movement_type, quantity FROM %i WHERE reference_type = %s AND reference_id = %d', $wpdb->prefix . 'gshoping_stock_movements', 'purchase_return', $partial_supplier_return ) );
 gshoping_integration_assert( $return_movement && 'purchase_return' === $return_movement->movement_type && 0.25 === (float) $return_movement->quantity, 'Supplier return writes an immutable purchase_return stock movement' );
 ob_start();

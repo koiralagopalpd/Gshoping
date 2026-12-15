@@ -1783,6 +1783,120 @@ final class Gshoping_Accounting {
 	}
 
 	/**
+	 * Compare supplier invoice/credit subledgers with posted accounts-payable journals.
+	 *
+	 * Supplier credits are shown as outstanding reductions even before their journal
+	 * posting is implemented, so any difference remains visible for reconciliation.
+	 *
+	 * @return array Supplier reconciliation rows.
+	 */
+	public static function get_supplier_reconciliation() {
+		global $wpdb;
+		$suppliers = $wpdb->prefix . 'gshoping_suppliers';
+		$invoices = $wpdb->prefix . 'gshoping_supplier_invoices';
+		$credits = $wpdb->prefix . 'gshoping_supplier_credits';
+		$applications = $wpdb->prefix . 'gshoping_supplier_credit_applications';
+		$entries = $wpdb->prefix . 'gshoping_journal_entries';
+		$lines = $wpdb->prefix . 'gshoping_journal_lines';
+		$accounts = $wpdb->prefix . 'gshoping_accounts';
+		$payments = $wpdb->prefix . 'gshoping_supplier_payments';
+
+		$supplier_rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, name FROM %i ORDER BY name ASC, id ASC', $suppliers ) );
+		$invoice_rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT supplier_id, SUM(amount) AS invoice_total, SUM(paid_amount) AS paid_total
+				FROM %i GROUP BY supplier_id',
+				$invoices
+			)
+		);
+		$credit_rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT c.supplier_id, SUM(c.amount) AS credits_issued,
+					SUM(COALESCE(a.applied_total, 0)) AS credits_applied
+				FROM %i c
+				LEFT JOIN (
+					SELECT credit_id, SUM(amount) AS applied_total
+					FROM %i GROUP BY credit_id
+				) a ON a.credit_id = c.id
+				GROUP BY c.supplier_id',
+				$credits,
+				$applications
+			)
+		);
+		$ledger_rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT COALESCE(si.supplier_id, spi.supplier_id) AS supplier_id,
+					SUM(jl.credit - jl.debit) AS accounting_ap_balance
+				FROM %i je
+				INNER JOIN %i jl ON jl.entry_id = je.id
+				INNER JOIN %i a ON a.id = jl.account_id
+				LEFT JOIN %i si ON je.source_type = %s AND je.source_id = si.id
+				LEFT JOIN %i sp ON je.source_type = %s AND je.source_id = sp.id
+				LEFT JOIN %i spi ON spi.id = sp.invoice_id
+				WHERE a.account_code = %s AND je.status = %s
+					AND je.source_type IN (%s, %s)
+				GROUP BY COALESCE(si.supplier_id, spi.supplier_id)',
+				$entries,
+				$lines,
+				$accounts,
+				$invoices,
+				'supplier_invoice',
+				$payments,
+				'supplier_payment',
+				$invoices,
+				'2000',
+				'posted',
+				'supplier_invoice',
+				'supplier_payment'
+			)
+		);
+
+		$totals = array();
+		foreach ( $supplier_rows as $supplier ) {
+			$totals[ (int) $supplier->id ] = array(
+				'supplier_id' => (int) $supplier->id,
+				'supplier_name' => $supplier->name,
+				'invoice_total' => 0.0,
+				'paid_total' => 0.0,
+				'credits_issued' => 0.0,
+				'credits_applied' => 0.0,
+				'accounting_ap_balance' => 0.0,
+			);
+		}
+		foreach ( $invoice_rows as $row ) {
+			if ( isset( $totals[ (int) $row->supplier_id ] ) ) {
+				$totals[ (int) $row->supplier_id ]['invoice_total'] = (float) $row->invoice_total;
+				$totals[ (int) $row->supplier_id ]['paid_total'] = (float) $row->paid_total;
+			}
+		}
+		foreach ( $credit_rows as $row ) {
+			if ( isset( $totals[ (int) $row->supplier_id ] ) ) {
+				$totals[ (int) $row->supplier_id ]['credits_issued'] = (float) $row->credits_issued;
+				$totals[ (int) $row->supplier_id ]['credits_applied'] = (float) $row->credits_applied;
+			}
+		}
+		foreach ( $ledger_rows as $row ) {
+			if ( isset( $totals[ (int) $row->supplier_id ] ) ) {
+				$totals[ (int) $row->supplier_id ]['accounting_ap_balance'] = (float) $row->accounting_ap_balance;
+			}
+		}
+
+		$report = array();
+		foreach ( $totals as $row ) {
+			$row['unused_credits'] = max( 0, round( $row['credits_issued'] - $row['credits_applied'], 2 ) );
+			$row['net_subledger_due'] = round( $row['invoice_total'] - $row['paid_total'] - $row['credits_issued'], 2 );
+			$row['difference'] = round( $row['accounting_ap_balance'] - $row['net_subledger_due'], 2 );
+			if ( abs( $row['invoice_total'] ) > 0.00001 || abs( $row['credits_issued'] ) > 0.00001 || abs( $row['accounting_ap_balance'] ) > 0.00001 ) {
+				foreach ( array( 'invoice_total', 'paid_total', 'credits_issued', 'credits_applied', 'unused_credits', 'net_subledger_due', 'accounting_ap_balance', 'difference' ) as $field ) {
+					$row[ $field ] = number_format( $row[ $field ], 2, '.', '' );
+				}
+				$report[] = $row;
+			}
+		}
+		return $report;
+	}
+
+	/**
 	 * Build a cash-flow summary from posted cash and cash-equivalent ledger activity.
 	 *
 	 * Includes active 10xx asset accounts (cash, bank and clearing accounts).
@@ -2186,6 +2300,7 @@ final class Gshoping_Accounting {
 		$income_statement = 'income_statement' === $report_type ? self::get_income_statement( $report_from, $report_to ) : null;
 		$balance_sheet = 'balance_sheet' === $report_type ? self::get_balance_sheet( $balance_as_of ) : null;
 		$cash_flow = 'cash_flow' === $report_type ? self::get_cash_flow_summary( $report_from, $report_to ) : null;
+		$supplier_reconciliation = self::get_supplier_reconciliation();
 		$account_has_entries = false;
 		if ( $selected_account ) {
 			$account_has_entries = (bool) $wpdb->get_var(
@@ -2200,7 +2315,7 @@ final class Gshoping_Accounting {
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Accounting', 'gshoping' ); ?></h1>
 			<div class="notice notice-info inline">
-				<p><?php echo esc_html__( 'POS tender and revenue, POS returns, and known inventory cost/COGS for supported POS and online WooCommerce sales and returns are posted automatically when stock-cost history is complete. Supplier stock invoices post to Inventory and Accounts Payable; supplier payments post against Accounts Payable and the selected cash/bank method. Immediate cash/bank income and expense entries are also supported. Supplier credit notes and cash/bank statement reconciliation are not yet automated. A direct cash/bank movement summary is available; it is not an indirect statutory cash-flow statement. Statutory tax treatment still requires verification. These are management reports, not approved statutory filings; have an accountant verify the chart and tax treatment before relying on them.', 'gshoping' ); ?></p>
+				<p><?php echo esc_html__( 'POS tender and revenue, POS returns, and known inventory cost/COGS for supported POS and online WooCommerce sales and returns are posted automatically when stock-cost history is complete. Supplier stock invoices post to Inventory and Accounts Payable; supplier payments post against Accounts Payable and the selected cash/bank method. Immediate cash/bank income and expense entries are also supported. Supplier subledger reconciliation compares invoices, payments and issued credits against posted Accounts Payable journals; unposted supplier credit notes are clearly shown as differences. Cash/bank statement reconciliation is not yet automated. A direct cash/bank movement summary is available; it is not an indirect statutory cash-flow statement. Statutory tax treatment still requires verification. These are management reports, not approved statutory filings; have an accountant verify the chart and tax treatment before relying on them.', 'gshoping' ); ?></p>
 			</div>
 			<?php if ( isset( $_GET['journal'] ) && 'posted' === sanitize_key( wp_unslash( $_GET['journal'] ) ) ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Balanced journal entry posted.', 'gshoping' ); ?></p></div>
@@ -2503,6 +2618,41 @@ final class Gshoping_Accounting {
 						<th><?php echo esc_html( number_format_i18n( $trial_credit, 2 ) ); ?></th>
 					</tr>
 				</tfoot>
+			</table>
+
+			<h2><?php echo esc_html__( 'Supplier subledger reconciliation', 'gshoping' ); ?></h2>
+			<p><?php echo esc_html__( 'This read-only report compares supplier invoices and payments, less all issued supplier credits, with posted Accounts Payable journals. A non-zero difference identifies credits or transactions that still need accounting review; this report does not post or change journals.', 'gshoping' ); ?></p>
+			<table class="widefat striped">
+				<thead><tr>
+					<th><?php echo esc_html__( 'Supplier', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Invoices', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Payments', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Credits issued', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Credits applied', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Unused credits', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Net subledger due', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Accounts Payable journal', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Difference', 'gshoping' ); ?></th>
+				</tr></thead>
+				<tbody>
+				<?php if ( empty( $supplier_reconciliation ) ) : ?>
+					<tr><td colspan="9"><?php echo esc_html__( 'No supplier accounting activity is available yet.', 'gshoping' ); ?></td></tr>
+				<?php else : ?>
+					<?php foreach ( $supplier_reconciliation as $supplier_row ) : ?>
+						<tr>
+							<td><?php echo esc_html( $supplier_row['supplier_name'] ); ?></td>
+							<td><?php echo esc_html( $supplier_row['invoice_total'] ); ?></td>
+							<td><?php echo esc_html( $supplier_row['paid_total'] ); ?></td>
+							<td><?php echo esc_html( $supplier_row['credits_issued'] ); ?></td>
+							<td><?php echo esc_html( $supplier_row['credits_applied'] ); ?></td>
+							<td><?php echo esc_html( $supplier_row['unused_credits'] ); ?></td>
+							<td><?php echo esc_html( $supplier_row['net_subledger_due'] ); ?></td>
+							<td><?php echo esc_html( $supplier_row['accounting_ap_balance'] ); ?></td>
+							<td><?php echo esc_html( $supplier_row['difference'] ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				<?php endif; ?>
+				</tbody>
 			</table>
 
 			<h2><?php echo esc_html__( 'Financial reports', 'gshoping' ); ?></h2>
