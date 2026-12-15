@@ -172,7 +172,16 @@ final class Gshoping_Supplier_Finance {
 			$wpdb->delete( $payments, array( 'id' => $payment_id ), array( '%d' ) );
 			$rollback_paid = max( 0, round( $new_paid - (float) $amount, 2 ) );
 			$rollback_status = $rollback_paid >= (float) $invoice->amount - 0.00001 ? 'paid' : ( $rollback_paid > 0 ? 'partial' : 'unpaid' );
-			$wpdb->update( $invoices, array( 'paid_amount' => wc_format_decimal( $rollback_paid, 2 ), 'status' => $rollback_status ), array( 'id' => $invoice_id ), array( '%f', '%s' ), array( '%d' ) );
+			$wpdb->update(
+				$invoices,
+				array(
+					'paid_amount' => wc_format_decimal( $rollback_paid, 2 ),
+					'status'      => $rollback_status,
+				),
+				array( 'id' => $invoice_id ),
+				array( '%f', '%s' ),
+				array( '%d' )
+			);
 			$wpdb->query( 'COMMIT' );
 			return $journal_id;
 		}
