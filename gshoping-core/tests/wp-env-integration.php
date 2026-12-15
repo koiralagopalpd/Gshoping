@@ -192,6 +192,21 @@ gshoping_integration_assert( is_array( $duplicate_shipment ) && 'dispatched' ===
 $shipment_order = wc_get_order( $shipment_order->get_id() );
 $shipment_history = $shipment_order->get_meta( '_gshoping_shipment_history', true );
 gshoping_integration_assert( is_array( $shipment_history ) && 2 === count( $shipment_history ), 'Shipment history does not create duplicate events for unchanged data' );
+
+$invalid_shipment_status = Gshoping_Shipping::save_shipment(
+	$shipment_order->get_id(),
+	array( 'status' => 'unknown_status' )
+);
+gshoping_integration_assert( is_wp_error( $invalid_shipment_status ) && 'gshoping_shipment_status_invalid' === $invalid_shipment_status->get_error_code(), 'Unknown shipment status values are rejected' );
+$shipment_audit_count = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		"SELECT COUNT(*) FROM {$wpdb->prefix}gshoping_audit_logs WHERE action = %s AND object_type = %s AND object_id = %d",
+		'shipment_updated',
+		'order',
+		$shipment_order->get_id()
+	)
+);
+gshoping_integration_assert( 2 === $shipment_audit_count, 'Each real shipment update is audited once and duplicate saves do not add audit noise' );
 ob_start();
 Gshoping_Shipping::render_customer_tracking( $shipment_order );
 $customer_shipment_html = ob_get_clean();
