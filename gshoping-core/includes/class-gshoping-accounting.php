@@ -2295,6 +2295,7 @@ final class Gshoping_Accounting {
 					'return'       => 'objects',
 				)
 			);
+			$order_count = count( $orders );
 			foreach ( $orders as $order ) {
 				if ( ! $order instanceof WC_Order || ! $order->get_date_created() ) {
 					continue;
