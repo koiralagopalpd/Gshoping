@@ -2365,7 +2365,7 @@ final class Gshoping_Accounting {
 							(object) array(
 								'term_id' => 0,
 								'name'    => __( 'Uncategorized', 'gshoping' ),
-							)
+							),
 						);
 					}
 					$category_count = count( $valid_terms );
