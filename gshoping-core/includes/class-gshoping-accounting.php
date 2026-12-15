@@ -215,7 +215,7 @@ final class Gshoping_Accounting {
 				'created_by'      => get_current_user_id(),
 				'created_at'      => $now,
 			),
-			array( '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%f', '%f', '%d', '%s' )
+			array( '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s', '%s', '%d', '%s' )
 		);
 		if ( false === $inserted || ! $wpdb->insert_id ) {
 			$wpdb->query( 'ROLLBACK' );
@@ -240,7 +240,7 @@ final class Gshoping_Accounting {
 			$line_inserted = $wpdb->insert(
 				$line_table,
 				$line,
-				array( '%d', '%d', '%s', '%f', '%f', '%d', '%s' )
+				array( '%d', '%d', '%s', '%s', '%s', '%d', '%s' )
 			);
 			if ( false === $line_inserted ) {
 				$wpdb->query( 'ROLLBACK' );
