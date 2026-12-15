@@ -403,7 +403,7 @@ final class Gshoping_Inventory {
 		foreach ( $normalized as $line ) {
 			$created = $wpdb->query(
 				$wpdb->prepare(
-					'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, updated_at) VALUES (%d, %d, %d, 0, %s)',
+					'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, inventory_value, cost_complete, updated_at) VALUES (%d, %d, %d, 0, 0.00, 1, %s)',
 					$balance_table,
 					$branch_id,
 					$line['product_id'],
@@ -415,34 +415,64 @@ final class Gshoping_Inventory {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_balance_create_failed', __( 'Could not initialize a sale stock balance.', 'gshoping' ) );
 			}
-			$locked = $wpdb->get_var(
+			$locked = $wpdb->get_row(
 				$wpdb->prepare(
-					'SELECT quantity FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE',
+					'SELECT quantity, inventory_value, cost_complete FROM %i WHERE branch_id = %d AND product_id = %d AND variation_id = %d FOR UPDATE',
 					$balance_table,
 					$branch_id,
 					$line['product_id'],
 					$line['variation_id']
 				)
 			);
-			if ( null === $locked ) {
+			if ( ! $locked ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_balance_lock_failed', __( 'Could not lock a sale stock balance.', 'gshoping' ) );
 			}
-			$updated = $wpdb->query(
-				$wpdb->prepare(
-					'UPDATE %i SET quantity = quantity - %s, updated_at = %s WHERE branch_id = %d AND product_id = %d AND variation_id = %d AND quantity >= %s',
-					$balance_table,
-					$line['quantity'],
-					$now,
-					$branch_id,
-					$line['product_id'],
-					$line['variation_id'],
-					$line['quantity']
-				)
-			);
-			if ( false === $updated || 0 === $updated ) {
+			$current_quantity = (float) $locked->quantity;
+			$current_value = (float) $locked->inventory_value;
+			$cost_complete = (int) $locked->cost_complete;
+			if ( $current_quantity <= 0.0000005 ) {
+				$current_value = 0.0;
+				$cost_complete = 1;
+			}
+			$unit_cost = 0.0;
+			$total_cost = 0.0;
+			$cost_status = 'unknown';
+			if ( $cost_complete && $current_quantity > 0 ) {
+				$unit_cost = $current_value / $current_quantity;
+				$total_cost = abs( $current_quantity - (float) $line['quantity'] ) <= 0.0000005 ? round( $current_value, 2 ) : round( $unit_cost * (float) $line['quantity'], 2 );
+				$total_cost = min( $current_value, $total_cost );
+				$cost_status = 'known';
+			}
+			$new_quantity = $current_quantity - (float) $line['quantity'];
+			if ( $new_quantity < -0.0000005 ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_insufficient_stock', __( 'The sale was rejected because one or more items do not have enough stock. No sale stock was deducted.', 'gshoping' ) );
+			}
+			$new_value = max( 0, round( $current_value - $total_cost, 2 ) );
+			$new_cost_complete = $new_quantity <= 0.0000005 ? 1 : $cost_complete;
+			if ( $new_quantity <= 0.0000005 ) {
+				$new_value = 0.0;
+			}
+			$updated = $wpdb->update(
+				$balance_table,
+				array(
+					'quantity'        => wc_format_decimal( max( 0, $new_quantity ), 6 ),
+					'inventory_value' => wc_format_decimal( $new_value, 2 ),
+					'cost_complete'   => $new_cost_complete,
+					'updated_at'      => $now,
+				),
+				array(
+					'branch_id'    => $branch_id,
+					'product_id'   => $line['product_id'],
+					'variation_id' => $line['variation_id'],
+				),
+				array( '%s', '%s', '%d', '%s' ),
+				array( '%d', '%d', '%d' )
+			);
+			if ( false === $updated ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_balance_update_failed', __( 'Could not update stock quantity and inventory value.', 'gshoping' ) );
 			}
 			$inserted = $wpdb->insert(
 				$movement_table,
@@ -452,13 +482,16 @@ final class Gshoping_Inventory {
 					'variation_id'  => $line['variation_id'],
 					'movement_type' => 'sale',
 					'quantity'      => $line['quantity'],
-					'reference_type' => $reference_type,
-					'reference_id'  => $reference_id,
-					'note'          => '',
-					'created_by'    => get_current_user_id(),
-					'created_at'    => $now,
+					'unit_cost'     => wc_format_decimal( $unit_cost, 6 ),
+					'total_cost'    => wc_format_decimal( $total_cost, 2 ),
+					'cost_status'   => $cost_status,
+				'reference_type' => $reference_type,
+				'reference_id'  => $reference_id,
+				'note'          => '',
+				'created_by'    => get_current_user_id(),
+				'created_at'    => $now,
 				),
-				array( '%d', '%d', '%d', '%s', '%f', '%s', '%d', '%s', '%d', '%s' )
+				array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s' )
 			);
 			if ( false === $inserted || ! $wpdb->insert_id ) {
 				$wpdb->query( 'ROLLBACK' );
