@@ -191,8 +191,8 @@ final class Gshoping_POS_Returns {
 				$previous_cost = (float) $wpdb->get_var(
 					$wpdb->prepare(
 						'SELECT COALESCE(SUM(cost_amount), 0.00) FROM %i WHERE order_item_id = %d',
-					$items_table,
-					$line['order_item_id']
+						$items_table,
+						$line['order_item_id']
 					)
 				);
 				$remaining_cost_quantity = (float) $sale_movement->quantity - $returned;
