@@ -362,6 +362,18 @@ final class Gshoping_POS_Returns {
 		$refund_instruction = 'cash' === $refund_method
 			? __( 'Cash payout is a manual step; confirm that cash was physically paid.', 'gshoping' )
 			: __( 'The credit note is recorded as a liability; wallet redemption is not yet available.', 'gshoping' );
+		$unknown_cost_count = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT COUNT(*) FROM %i WHERE return_id = %d AND cost_status <> %s',
+				$items_table,
+				$return_id,
+				'known'
+			)
+		);
+		$cost_warning = $unknown_cost_count > 0;
+		if ( $cost_warning ) {
+			$refund_instruction .= ' ' . __( 'The original stock cost was incomplete, so the COGS reversal could not be fully posted.', 'gshoping' );
+		}
 		/* translators: 1: Credit note number, 2: Original order number, 3: Refund method, 4: Refund amount, 5: Manual refund instruction. */
 		$return_note_template = __( 'Gshoping POS return %1$s recorded for order %2$s. Method: %3$s. Amount: %4$s. %5$s', 'gshoping' );
 		$return_note = sprintf(
@@ -383,6 +395,7 @@ final class Gshoping_POS_Returns {
 				'method' => $refund_method,
 				'journal_entry_id' => $accounting_warning ? 0 : $journal_id,
 				'accounting_warning' => $accounting_warning,
+				'cost_warning' => $cost_warning,
 				'movement_ids' => $movement_ids,
 			)
 		);
@@ -393,6 +406,7 @@ final class Gshoping_POS_Returns {
 			'refund_method' => $refund_method,
 			'journal_entry_id' => $accounting_warning ? 0 : $journal_id,
 			'accounting_warning' => $accounting_warning,
+			'cost_warning' => $cost_warning,
 		);
 	}
 
