@@ -677,6 +677,10 @@ final class Gshoping_POS {
 			);
 		} else {
 			$accounting_journal_id = (int) $accounting_journal_id;
+			if ( 'yes' === $order->get_meta( '_gshoping_accounting_cost_warning', true ) ) {
+				$order->add_order_note( __( 'Some sold stock had incomplete cost history. Revenue was posted, but COGS was not fully posted; reconcile stock costs before relying on profit reports.', 'gshoping' ) );
+				$order->save();
+			}
 		}
 
 		Gshoping_Audit::record(
@@ -701,7 +705,8 @@ final class Gshoping_POS {
 			'currency'       => get_woocommerce_currency(),
 			'payment_method'        => $payment_method,
 			'accounting_journal_id' => $accounting_warning ? 0 : $accounting_journal_id,
-			'accounting_warning'    => $accounting_warning,
+			'accounting_warning'      => $accounting_warning,
+			'accounting_cost_warning' => ! $accounting_warning && 'yes' === $order->get_meta( '_gshoping_accounting_cost_warning', true ),
 			'discount'              => wc_format_decimal( $discount_amount, 2 ),
 			'tenders'        => $normalized_tenders,
 			'receipt_url'    => wp_nonce_url(
