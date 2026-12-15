@@ -247,7 +247,7 @@ final class Gshoping_Accounting {
 	 * @return string
 	 */
 	private static function cents_to_decimal( $cents ) {
-		$sign = $cents < 0 ? '-' : '';
+		$sign = 0 > $cents ? '-' : '';
 		$absolute_cents = abs( $cents );
 		return $sign . (string) intdiv( $absolute_cents, 100 ) . '.' . str_pad( (string) ( $absolute_cents % 100 ), 2, '0', STR_PAD_LEFT );
 	}
@@ -655,7 +655,7 @@ final class Gshoping_Accounting {
 			'2100' => $tax['cents'],
 		);
 		foreach ( $debit_codes as $code => $cents ) {
-			if ( $cents <= 0 ) {
+			if ( 0 >= $cents ) {
 				continue;
 			}
 			$account_id = $wpdb->get_var(
