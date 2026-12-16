@@ -567,7 +567,7 @@ final class Gshoping_Customer_Finance {
 				)
 			);
 			if ( $existing ) {
-				$same = $customer_id === (int) $existing->customer_id && $email === strtolower( $existing->customer_email ) && $existing->issue_date === $date && $existing->description === substr( $description, 0, 255 ) && abs( (float) $existing->amount - $cents / 100 ) < 0.001;
+				$same = $customer_id === (int) $existing->customer_id && strtolower( $existing->customer_email ) === $email && $date === $existing->issue_date && substr( $description, 0, 255 ) === $existing->description && 0.001 > abs( (float) $existing->amount - $cents / 100 );
 				if ( ! $same ) {
 					return new WP_Error( 'gshoping_customer_credit_key_conflict', __( 'This request key belongs to different credit details.', 'gshoping' ) );
 				}
