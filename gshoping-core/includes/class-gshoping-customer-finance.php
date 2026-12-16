@@ -465,6 +465,7 @@ final class Gshoping_Customer_Finance {
 		}
 		$sql .= ' ORDER BY r.paid_date DESC, r.id DESC LIMIT %d';
 		$args[] = $limit;
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- SQL fragments are fixed; all identifiers and values are supplied through prepare placeholders.
 		return $wpdb->get_results( $wpdb->prepare( $sql, $args ) );
 	}
 
