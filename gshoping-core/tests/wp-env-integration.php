@@ -29,6 +29,7 @@ gshoping_integration_assert( class_exists( 'Gshoping_Accounting' ), 'Double-entr
 Gshoping_Accounting::init();
 gshoping_integration_assert( has_action( 'admin_post_gshoping_record_simple_transaction', array( 'Gshoping_Accounting', 'handle_simple_transaction' ) ), 'Accountant income and expense form handler is registered' );
 gshoping_integration_assert( has_action( 'admin_post_gshoping_export_journal_csv', array( 'Gshoping_Accounting', 'handle_export_journal_csv' ) ), 'Accountant journal CSV export handler is registered' );
+gshoping_integration_assert( has_action( 'admin_post_gshoping_export_customer_receivables_csv', array( 'Gshoping_Accounting', 'handle_export_customer_receivables_csv' ) ), 'Customer receivables CSV export handler is registered' );
 gshoping_integration_assert( has_action( 'woocommerce_order_details_after_order_table', array( 'Gshoping_Shipping', 'render_customer_tracking' ) ), 'Customer shipment tracking is hooked into authorized WooCommerce order details' );
 
 gshoping_integration_assert( class_exists( 'Gshoping_Readiness' ), 'Store readiness diagnostics class is loaded' );
