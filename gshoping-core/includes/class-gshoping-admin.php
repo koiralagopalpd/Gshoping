@@ -148,19 +148,47 @@ final class Gshoping_Admin {
 		<body>
 			<div class="actions"><button type="button" onclick="window.print()"><?php echo esc_html__( 'Print / Save as PDF', 'gshoping' ); ?></button></div>
 			<header><div><h1><?php echo esc_html( get_bloginfo( 'name' ) ); ?></h1><p><?php echo esc_html( $title ); ?></p></div><div><?php echo esc_html( current_time( 'Y-m-d H:i' ) ); ?></div></header>
-			<?php if ( $branch_id ) : ?><p><?php echo esc_html( sprintf( __( 'Store ID: %d', 'gshoping' ), $branch_id ) ); ?></p><?php else : ?><p><?php echo esc_html__( 'All active stores', 'gshoping' ); ?></p><?php endif; ?>
+			<?php if ( $branch_id ) : ?>
+				<?php /* translators: %d: selected store ID. */ ?>
+				<p><?php echo esc_html( sprintf( __( 'Store ID: %d', 'gshoping' ), $branch_id ) ); ?></p>
+			<?php else : ?>
+				<p><?php echo esc_html__( 'All active stores', 'gshoping' ); ?></p>
+			<?php endif; ?>
 			<?php if ( $is_stock_report ) : ?>
+				<?php /* translators: %1$d: number of balance rows; %2$s: total stock quantity. */ ?>
 				<p><?php echo esc_html( sprintf( __( 'Balance rows: %1$d | Total quantity: %2$s', 'gshoping' ), $rows['balance_count'], number_format_i18n( $rows['total_quantity'], 6 ) ) ); ?></p>
-				<?php if ( $rows['truncated'] ) : ?><p><?php echo esc_html__( 'This report is limited to the first 1,000 balances. Use a store filter to narrow the report.', 'gshoping' ); ?></p><?php endif; ?>
+				<?php if ( $rows['truncated'] ) : ?>
+					<p><?php echo esc_html__( 'This report is limited to the first 1,000 balances. Use a store filter to narrow the report.', 'gshoping' ); ?></p>
+				<?php endif; ?>
 				<table><thead><tr><th><?php echo esc_html__( 'Store', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Product / variation', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Quantity', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Unit', 'gshoping' ); ?></th></tr></thead><tbody>
-				<?php foreach ( $rows['items'] as $item ) : ?><tr><td><?php echo esc_html( $item->branch_name ? $item->branch_name : $item->branch_id ); ?></td><td><?php echo esc_html( $item->product_name ); ?></td><td><?php echo esc_html( number_format_i18n( $item->quantity, 6 ) ); ?></td><td><?php echo esc_html( $item->unit ? $item->unit : '—' ); ?></td></tr><?php endforeach; ?>
-				<?php if ( empty( $rows['items'] ) ) : ?><tr><td colspan="4"><?php echo esc_html__( 'No stock balance rows found.', 'gshoping' ); ?></td></tr><?php endif; ?>
+				<?php foreach ( $rows['items'] as $item ) : ?>
+					<tr>
+						<td><?php echo esc_html( $item->branch_name ? $item->branch_name : $item->branch_id ); ?></td>
+						<td><?php echo esc_html( $item->product_name ); ?></td>
+						<td><?php echo esc_html( number_format_i18n( $item->quantity, 6 ) ); ?></td>
+						<td><?php echo esc_html( $item->unit ? $item->unit : '—' ); ?></td>
+					</tr>
+				<?php endforeach; ?>
+				<?php if ( empty( $rows['items'] ) ) : ?>
+					<tr><td colspan="4"><?php echo esc_html__( 'No stock balance rows found.', 'gshoping' ); ?></td></tr>
+				<?php endif; ?>
 				</tbody></table>
 			<?php else : ?>
+				<?php /* translators: %d: number of low-stock products. */ ?>
 				<p><?php echo esc_html( sprintf( __( 'Low-stock items found: %d', 'gshoping' ), count( $rows ) ) ); ?></p>
 				<table><thead><tr><th><?php echo esc_html__( 'Store ID', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Product', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Current quantity', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Threshold', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Unit', 'gshoping' ); ?></th></tr></thead><tbody>
-				<?php foreach ( $rows as $item ) : ?><tr><td><?php echo esc_html( $item->branch_id ); ?></td><td><?php echo esc_html( $item->product_name ); ?></td><td><?php echo esc_html( $item->quantity ); ?></td><td><?php echo esc_html( $item->threshold ); ?></td><td><?php echo esc_html( $item->unit ? $item->unit : '—' ); ?></td></tr><?php endforeach; ?>
-				<?php if ( empty( $rows ) ) : ?><tr><td colspan="5"><?php echo esc_html__( 'No low-stock items were found.', 'gshoping' ); ?></td></tr><?php endif; ?>
+				<?php foreach ( $rows as $item ) : ?>
+					<tr>
+						<td><?php echo esc_html( $item->branch_id ); ?></td>
+						<td><?php echo esc_html( $item->product_name ); ?></td>
+						<td><?php echo esc_html( $item->quantity ); ?></td>
+						<td><?php echo esc_html( $item->threshold ); ?></td>
+						<td><?php echo esc_html( $item->unit ? $item->unit : '—' ); ?></td>
+					</tr>
+				<?php endforeach; ?>
+				<?php if ( empty( $rows ) ) : ?>
+					<tr><td colspan="5"><?php echo esc_html__( 'No low-stock items were found.', 'gshoping' ); ?></td></tr>
+				<?php endif; ?>
 				</tbody></table>
 			<?php endif; ?>
 		</body>
@@ -358,7 +386,11 @@ final class Gshoping_Admin {
 				<?php wp_nonce_field( 'gshoping_export_inventory_csv' ); ?>
 				<?php submit_button( __( 'Export stock-on-hand CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
 			</form>
-			<?php $stock_print_url = wp_nonce_url( add_query_arg( array( 'action' => 'gshoping_print_inventory_report', 'report_type' => 'stock_on_hand', 'branch_id' => $selected_branch ), admin_url( 'admin-post.php' ) ), 'gshoping_print_inventory_report' ); ?>
+			<?php $stock_print_url = wp_nonce_url( add_query_arg( array(
+					'action'      => 'gshoping_print_inventory_report',
+					'report_type' => 'stock_on_hand',
+					'branch_id'   => $selected_branch,
+				), admin_url( 'admin-post.php' ) ), 'gshoping_print_inventory_report' ); ?>
 			<a class="button" href="<?php echo esc_url( $stock_print_url ); ?>" target="_blank" rel="noopener"><?php echo esc_html__( 'Print / Save stock-on-hand PDF', 'gshoping' ); ?></a>
 
 			<p><?php echo esc_html__( 'Shows ledger quantities for every product and variation. Choose a store in the filter above to narrow the report; no stock is changed by viewing this report.', 'gshoping' ); ?></p>
@@ -388,7 +420,11 @@ final class Gshoping_Admin {
 				<?php wp_nonce_field( 'gshoping_export_inventory_csv' ); ?>
 				<?php submit_button( __( 'Export low-stock CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
 			</form>
-			<?php $low_stock_print_url = wp_nonce_url( add_query_arg( array( 'action' => 'gshoping_print_inventory_report', 'report_type' => 'low_stock', 'branch_id' => $selected_branch ), admin_url( 'admin-post.php' ) ), 'gshoping_print_inventory_report' ); ?>
+			<?php $low_stock_print_url = wp_nonce_url( add_query_arg( array(
+					'action'      => 'gshoping_print_inventory_report',
+					'report_type' => 'low_stock',
+					'branch_id'   => $selected_branch,
+				), admin_url( 'admin-post.php' ) ), 'gshoping_print_inventory_report' ); ?>
 			<a class="button" href="<?php echo esc_url( $low_stock_print_url ); ?>" target="_blank" rel="noopener"><?php echo esc_html__( 'Print / Save low-stock PDF', 'gshoping' ); ?></a>
 
 			<p><?php echo esc_html__( 'Items at or below their WooCommerce low-stock threshold are listed here. The selected store filter above also applies to this report. Set a product-specific low-stock amount in WooCommerce, or use the store-wide threshold.', 'gshoping' ); ?></p>
