@@ -2489,8 +2489,9 @@ final class Gshoping_Accounting {
 						if ( ! $refund_product_id || $refund_quantity <= 0 || ! isset( $products[ $refund_product_id ] ) ) {
 							continue;
 						}
-						$refund_gross    = abs( $to_cents( $refund_item->get_subtotal() ) );
-						$refund_net      = abs( $to_cents( $refund_item->get_total() ) );
+						// Validate the absolute refund values because parse_amount() rejects negatives.
+						$refund_gross    = $to_cents( abs( (float) $refund_item->get_subtotal() ) );
+						$refund_net      = $to_cents( abs( (float) $refund_item->get_total() ) );
 						$refund_discount = max( 0, $refund_gross - $refund_net );
 						$products[ $refund_product_id ]['quantity']  = max( 0, $products[ $refund_product_id ]['quantity'] - $refund_quantity );
 						$products[ $refund_product_id ]['gross']     = max( 0, $products[ $refund_product_id ]['gross'] - $refund_gross );
