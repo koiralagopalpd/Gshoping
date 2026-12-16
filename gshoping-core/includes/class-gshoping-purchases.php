@@ -18,6 +18,7 @@ final class Gshoping_Purchases {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_gshoping_create_purchase_order', array( __CLASS__, 'handle_create' ) );
 		add_action( 'admin_post_gshoping_order_purchase_order', array( __CLASS__, 'handle_order' ) );
+		add_action( 'admin_post_gshoping_export_purchase_report_csv', array( __CLASS__, 'handle_export_report_csv' ) );
 	}
 
 	/**
@@ -333,6 +334,55 @@ final class Gshoping_Purchases {
 	}
 
 	/**
+	 * Export the selected purchase activity summary as a formula-safe CSV.
+	 */
+	public static function handle_export_report_csv() {
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) ) {
+			wp_die( esc_html__( 'You cannot export purchase reports.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gshoping_export_purchase_report_csv' );
+		$from_date = isset( $_POST['report_from'] ) ? sanitize_text_field( wp_unslash( $_POST['report_from'] ) ) : '';
+		$to_date = isset( $_POST['report_to'] ) ? sanitize_text_field( wp_unslash( $_POST['report_to'] ) ) : '';
+		$report = self::get_purchase_report( $from_date, $to_date );
+		if ( is_wp_error( $report ) ) {
+			wp_die( esc_html( $report->get_error_message() ) );
+		}
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="gshoping-purchases-' . $from_date . '-to-' . $to_date . '.csv"' );
+		$output = fopen( 'php://output', 'w' );
+		if ( false === $output ) {
+			wp_die( esc_html__( 'The CSV export could not be opened.', 'gshoping' ) );
+		}
+		fwrite( $output, pack( 'C*', 239, 187, 191 ) );
+		fputcsv( $output, array( 'From date', 'To date', 'Measure', 'Count', 'Amount' ), ',', '"', '\\' );
+		$measures = array(
+			array( 'Purchase orders (commitment)', 'purchase_order_count', 'ordered_value' ),
+			array( 'Goods receipts (received stock cost)', 'receipt_count', 'received_value' ),
+			array( 'Supplier invoices', 'invoice_count', 'invoice_value' ),
+			array( 'Payments made', 'payment_count', 'payment_value' ),
+			array( 'Supplier return credits', 'return_count', 'return_credit' ),
+			array( 'Invoice balance for invoices dated in this period', '', 'net_invoiced_due' ),
+		);
+		foreach ( $measures as $measure ) {
+			fputcsv( $output, array( $from_date, $to_date, self::csv_safe_value( $measure[0] ), '' === $measure[1] ? '' : $report[ $measure[1] ], $report[ $measure[2] ] ), ',', '"', '\\' );
+		}
+		fclose( $output );
+		exit;
+	}
+
+	/**
+	 * Protect CSV text cells from spreadsheet formula execution.
+	 *
+	 * @param mixed $value Cell value.
+	 * @return string
+	 */
+	private static function csv_safe_value( $value ) {
+		$value = (string) $value;
+		return preg_match( '/^[\\s]*[=+@-]/', $value ) ? "'" . $value : $value;
+	}
+
+	/**
 	 * Render purchase order form and recent orders.
 	 */
 	public static function render_page() {
@@ -448,6 +498,13 @@ final class Gshoping_Purchases {
 				<input type="date" id="gshoping-purchase-report-to" name="report_to" value="<?php echo esc_attr( $report_to ); ?>">
 				<?php submit_button( __( 'View purchase report', 'gshoping' ), 'secondary', 'submit', false ); ?>
 			</form>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="gshoping_export_purchase_report_csv">
+					<input type="hidden" name="report_from" value="<?php echo esc_attr( $report_from ); ?>">
+					<input type="hidden" name="report_to" value="<?php echo esc_attr( $report_to ); ?>">
+					<?php wp_nonce_field( 'gshoping_export_purchase_report_csv' ); ?>
+					<?php submit_button( __( 'Export purchase report CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
+				</form>
 			<?php if ( is_wp_error( $purchase_report ) ) : ?>
 				<p class="notice notice-error inline"><?php echo esc_html( $purchase_report->get_error_message() ); ?></p>
 			<?php else : ?>

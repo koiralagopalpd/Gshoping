@@ -2644,6 +2644,7 @@ final class Gshoping_Accounting {
 		add_action( 'admin_post_gshoping_update_account', array( __CLASS__, 'handle_update_account' ) );
 		add_action( 'admin_post_gshoping_reverse_journal_entry', array( __CLASS__, 'handle_reverse' ) );
 		add_action( 'admin_post_gshoping_export_journal_csv', array( __CLASS__, 'handle_export_journal_csv' ) );
+		add_action( 'admin_post_gshoping_export_income_statement_csv', array( __CLASS__, 'handle_export_income_statement_csv' ) );
 	}
 
 	/**
@@ -2703,6 +2704,41 @@ final class Gshoping_Accounting {
 				'"',
 				'\\'
 			);
+		}
+		fclose( $output );
+		exit;
+	}
+
+	/**
+	 * Export an income statement, including account detail and calculated totals.
+	 */
+	public static function handle_export_income_statement_csv() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You cannot export accounting reports.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gshoping_export_income_statement_csv' );
+		$from_date = isset( $_POST['report_from'] ) ? sanitize_text_field( wp_unslash( $_POST['report_from'] ) ) : '';
+		$to_date = isset( $_POST['report_to'] ) ? sanitize_text_field( wp_unslash( $_POST['report_to'] ) ) : '';
+		$report = self::get_income_statement( $from_date, $to_date );
+		if ( is_wp_error( $report ) ) {
+			wp_die( esc_html( $report->get_error_message() ) );
+		}
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="gshoping-income-statement-' . $from_date . '-to-' . $to_date . '.csv"' );
+		$output = fopen( 'php://output', 'w' );
+		if ( false === $output ) {
+			wp_die( esc_html__( 'The CSV export could not be opened.', 'gshoping' ) );
+		}
+		fwrite( $output, pack( 'C*', 239, 187, 191 ) );
+		fputcsv( $output, array( 'From date', 'To date', 'Section', 'Account code', 'Account name', 'Amount' ), ',', '"', '\\' );
+		foreach ( array( 'income' => 'Income', 'cost_of_goods_sold' => 'Cost of goods sold', 'operating_expenses' => 'Operating expenses' ) as $key => $label ) {
+			foreach ( $report[ $key ] as $row ) {
+				fputcsv( $output, array( $from_date, $to_date, $label, self::csv_safe_value( $row->account_code ), self::csv_safe_value( $row->name ), $row->amount ), ',', '"', '\\' );
+			}
+		}
+		foreach ( array( 'Total income' => 'income_total', 'Total cost of goods sold' => 'cogs_total', 'Gross profit' => 'gross_profit', 'Total operating expenses' => 'operating_expense_total', 'Total expenses' => 'expense_total', 'Net income' => 'net_income' ) as $label => $key ) {
+			fputcsv( $output, array( $from_date, $to_date, self::csv_safe_value( $label ), '', '', $report[ $key ] ), ',', '"', '\\' );
 		}
 		fclose( $output );
 		exit;
@@ -3372,6 +3408,13 @@ final class Gshoping_Accounting {
 					<?php submit_button( __( 'View income statement', 'gshoping' ), 'secondary', 'submit', false ); ?>
 				</form>
 				<?php if ( 'income_statement' === $report_type ) : ?>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+						<input type="hidden" name="action" value="gshoping_export_income_statement_csv">
+						<input type="hidden" name="report_from" value="<?php echo esc_attr( $report_from ); ?>">
+						<input type="hidden" name="report_to" value="<?php echo esc_attr( $report_to ); ?>">
+						<?php wp_nonce_field( 'gshoping_export_income_statement_csv' ); ?>
+						<?php submit_button( __( 'Export income statement CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
+					</form>
 					<?php if ( is_wp_error( $income_statement ) ) : ?>
 						<p class="notice notice-error inline"><?php echo esc_html( $income_statement->get_error_message() ); ?></p>
 					<?php else : ?>

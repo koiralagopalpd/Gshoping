@@ -18,6 +18,7 @@ final class Gshoping_Supplier_Finance {
 		add_submenu_page( 'gshoping', __( 'Supplier invoices & payments', 'gshoping' ), __( 'Invoices & payments', 'gshoping' ), 'gshoping_manage_purchases', 'gshoping-supplier-finance', array( __CLASS__, 'render_page' ) );
 		add_action( 'admin_post_gshoping_record_supplier_invoice', array( __CLASS__, 'handle_invoice' ) );
 		add_action( 'admin_post_gshoping_record_supplier_payment', array( __CLASS__, 'handle_payment' ) );
+		add_action( 'admin_post_gshoping_export_supplier_balances_csv', array( __CLASS__, 'handle_export_balances_csv' ) );
 	}
 
 	/**
@@ -223,6 +224,42 @@ final class Gshoping_Supplier_Finance {
 	}
 
 	/**
+	 * Export all-time supplier subledger and Accounts Payable reconciliation.
+	 */
+	public static function handle_export_balances_csv() {
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) || ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You cannot export supplier balance reports.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gshoping_export_supplier_balances_csv' );
+		$rows = Gshoping_Accounting::get_supplier_reconciliation();
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="gshoping-supplier-balances-' . current_time( 'Y-m-d' ) . '.csv"' );
+		$output = fopen( 'php://output', 'w' );
+		if ( false === $output ) {
+			wp_die( esc_html__( 'The CSV export could not be opened.', 'gshoping' ) );
+		}
+		fwrite( $output, pack( 'C*', 239, 187, 191 ) );
+		fputcsv( $output, array( 'Supplier ID', 'Supplier', 'Invoices', 'Payments', 'Credits issued', 'Credits applied', 'Unused credits', 'Closing due', 'Accounts payable', 'Difference' ), ',', '"', '\\' );
+		foreach ( $rows as $row ) {
+			fputcsv( $output, array( $row['supplier_id'], self::csv_safe_value( $row['supplier_name'] ), $row['invoice_total'], $row['paid_total'], $row['credits_issued'], $row['credits_applied'], $row['unused_credits'], $row['net_subledger_due'], $row['accounting_ap_balance'], $row['difference'] ), ',', '"', '\\' );
+		}
+		fclose( $output );
+		exit;
+	}
+
+	/**
+	 * Protect CSV text cells from spreadsheet formula execution.
+	 *
+	 * @param mixed $value Cell value.
+	 * @return string
+	 */
+	private static function csv_safe_value( $value ) {
+		$value = (string) $value;
+		return preg_match( '/^[\\s]*[=+@-]/', $value ) ? "'" . $value : $value;
+	}
+
+	/**
 	 * Display invoice, payment and outstanding balances.
 	 */
 	public static function render_page() {
@@ -239,6 +276,12 @@ final class Gshoping_Supplier_Finance {
 			<?php if ( current_user_can( 'gshoping_manage_accounting' ) ) : ?>
 				<?php $supplier_reconciliation = Gshoping_Accounting::get_supplier_reconciliation(); ?>
 				<h2><?php echo esc_html__( 'Supplier balance reconciliation (all time)', 'gshoping' ); ?></h2>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="gshoping_export_supplier_balances_csv">
+					<?php wp_nonce_field( 'gshoping_export_supplier_balances_csv' ); ?>
+					<?php submit_button( __( 'Export supplier balances CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
+				</form>
+
 				<p><?php echo esc_html__( 'Closing due is calculated from supplier invoices less recorded payments and all supplier credits issued. Credit applications allocate an existing credit to invoices and are not deducted a second time. The accounting balance is compared with posted Accounts Payable entries; investigate any difference before relying on the balance.', 'gshoping' ); ?></p>
 				<table class="widefat striped">
 					<thead><tr>

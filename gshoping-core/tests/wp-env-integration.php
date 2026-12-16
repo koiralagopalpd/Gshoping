@@ -1873,6 +1873,7 @@ Gshoping_Purchases::render_page();
 $purchase_page_html = ob_get_clean();
 gshoping_integration_assert( false !== strpos( $purchase_page_html, 'New purchase order' ) && false !== strpos( $purchase_page_html, 'gshoping_create_purchase_order' ), 'Purchase order admin page renders the protected form' );
 gshoping_integration_assert( false !== strpos( $purchase_page_html, 'Recent purchase orders' ) && false !== strpos( $purchase_page_html, 'PO-' ), 'Purchase order admin page lists saved orders' );
+gshoping_integration_assert( false !== strpos( $purchase_page_html, 'Export purchase report CSV' ), 'Purchase activity report provides a protected CSV export form' );
 
 $duplicate = new WC_Product_Simple();
 $duplicate->set_name( 'Gshoping Duplicate Barcode Sample' );
