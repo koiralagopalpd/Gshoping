@@ -511,10 +511,6 @@ final class Gshoping_Installer {
 			dbDelta( $sql );
 		}
 
-		$receipt_table = $prefix . 'customer_receipts';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name uses the trusted WordPress prefix.
-		$wpdb->query( "UPDATE {$receipt_table} SET applied_amount = amount WHERE status = 'posted' AND applied_amount = 0.00 AND credit_amount = 0.00" );
-
 		// The table names are built only from the trusted WordPress prefix.
 		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'supplier_invoices', $prefix . 'supplier_payments', $prefix . 'purchase_returns', $prefix . 'purchase_return_items', $prefix . 'supplier_credits', $prefix . 'supplier_credit_applications', $prefix . 'pos_register_sessions', $prefix . 'pos_parked_sales', $prefix . 'pos_returns', $prefix . 'pos_return_items', $prefix . 'accounts', $prefix . 'journal_entries', $prefix . 'journal_lines', $prefix . 'customer_invoices', $prefix . 'customer_receipts', $prefix . 'customer_credits', $prefix . 'customer_credit_applications', $prefix . 'bank_reconciliations', $prefix . 'bank_reconciliation_matches', $prefix . 'audit_logs' );
 		foreach ( $required_tables as $table_name ) {
