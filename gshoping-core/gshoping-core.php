@@ -31,6 +31,7 @@ require_once GSHOPING_DIR . 'includes/class-gshoping-bank-reconciliation.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-woocommerce.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-catalogue.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-inventory.php';
+require_once GSHOPING_DIR . 'includes/class-gshoping-stock-alerts.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-order-returns.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-suppliers.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-purchases.php';
@@ -54,6 +55,7 @@ register_activation_hook( __FILE__, 'gshoping_activate' );
  * Deactivation intentionally preserves all business data and database tables.
  */
 function gshoping_deactivate() {
+	Gshoping_Stock_Alerts::deactivate();
 	// No destructive cleanup on deactivation.
 }
 register_deactivation_hook( __FILE__, 'gshoping_deactivate' );
@@ -69,6 +71,7 @@ function gshoping_maybe_upgrade() {
 }
 add_action( 'plugins_loaded', 'gshoping_maybe_upgrade' );
 add_action( 'plugins_loaded', array( 'Gshoping_Audit', 'init' ), 1 );
+add_action( 'plugins_loaded', array( 'Gshoping_Stock_Alerts', 'init' ), 15 );
 
 /**
  * Initialize admin screens.
