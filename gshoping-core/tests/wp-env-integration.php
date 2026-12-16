@@ -92,6 +92,10 @@ $expected_tables = array(
 	$wpdb->prefix . 'gshoping_accounts',
 	$wpdb->prefix . 'gshoping_journal_entries',
 	$wpdb->prefix . 'gshoping_journal_lines',
+	$wpdb->prefix . 'gshoping_customer_invoices',
+	$wpdb->prefix . 'gshoping_customer_receipts',
+	$wpdb->prefix . 'gshoping_customer_credits',
+	$wpdb->prefix . 'gshoping_customer_credit_applications',
 	$wpdb->prefix . 'gshoping_bank_reconciliations',
 	$wpdb->prefix . 'gshoping_bank_reconciliation_matches',
 );
@@ -136,7 +140,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '17' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 17' );
+gshoping_integration_assert( '18' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 17' );
 
 // Simulate a v9 site and verify the v10 POS tables are added without resetting existing data.
 $pos_sessions_table = $wpdb->prefix . 'gshoping_pos_register_sessions';
@@ -2670,6 +2674,6 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '17' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v17 after additive install' );
+gshoping_integration_assert( '17' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v18 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
