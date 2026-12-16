@@ -2509,6 +2509,7 @@ $pos_checkout = Gshoping_POS::checkout(
 );
 gshoping_integration_assert( is_array( $pos_checkout ) && ! empty( $pos_checkout['order_id'] ), 'POS checkout creates a WooCommerce order' );
 $pos_order = wc_get_order( (int) $pos_checkout['order_id'] );
+$income_statement_after_pos = Gshoping_Accounting::get_income_statement( current_time( 'Y-m-d' ), current_time( 'Y-m-d' ) );
 gshoping_integration_assert( $pos_order instanceof WC_Order && 'processing' === $pos_order->get_status(), 'POS checkout finalizes the order as processing' );
 gshoping_integration_assert( $pos_order && 'cash' === $pos_order->get_meta( '_gshoping_pos_payment_method', true ), 'POS checkout records the payment method' );
 gshoping_integration_assert( $pos_order && 'yes' === $pos_order->get_meta( '_gshoping_pos_stock_recorded', true ), 'POS order prevents duplicate stock-ledger deduction' );
@@ -2595,7 +2596,6 @@ $performance_refund_order->delete( true );
 $pos_journal_id = absint( $pos_order ? $pos_order->get_meta( '_gshoping_accounting_journal_id', true ) : 0 );
 gshoping_integration_assert( $pos_journal_id > 0 && $pos_checkout['accounting_journal_id'] === $pos_journal_id && empty( $pos_checkout['accounting_warning'] ), 'Successful POS checkout automatically posts its accounting journal' );
 $pos_journal = Gshoping_Accounting::get_entry( $pos_journal_id );
-$income_statement_after_pos = Gshoping_Accounting::get_income_statement( current_time( 'Y-m-d' ), current_time( 'Y-m-d' ) );
 $pos_income_cents = 0;
 $pos_cogs_cents = 0;
 foreach ( $pos_journal ? $pos_journal->lines : array() as $pos_journal_line ) {
