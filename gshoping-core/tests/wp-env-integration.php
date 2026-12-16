@@ -2573,9 +2573,10 @@ gshoping_integration_assert(
 	! is_wp_error( $performance_refund ) && 1 === count( $performance_refund->get_items( 'line_item' ) ),
 	'Partial refund fixture contains its refunded product line'
 );
-$performance_actual_refund_item = ! is_wp_error( $performance_refund ) ? reset( $performance_refund->get_items( 'line_item' ) ) : false;
+$performance_refund_items = ! is_wp_error( $performance_refund ) ? $performance_refund->get_items( 'line_item' ) : array();
+$performance_actual_refund_item = ! empty( $performance_refund_items ) ? reset( $performance_refund_items ) : false;
 $performance_expected_quantity = (float) $performance_before_product['quantity'] + 0.75;
-$performance_expected_net = (float) $performance_before_product['net_sales'] + (float) $performance_refund_line->get_total() - $performance_refund_net;
+$performance_expected_net = max( 0, (float) $performance_before_product['net_sales'] - $performance_refund_net );
 gshoping_integration_assert(
 	$performance_before_product && $performance_after_product &&
 	abs( (float) $performance_after_product['quantity'] - $performance_expected_quantity ) < 0.00001,
