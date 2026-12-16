@@ -1946,6 +1946,15 @@ final class Gshoping_Accounting {
 				'receivable_balance' => number_format( $balance, 2, '.', '' ),
 			);
 		}
+
+		return array(
+			'orders' => $report,
+			'ledger_balance' => number_format( $ledger_balance, 2, '.', '' ),
+			'mapped_balance' => number_format( $mapped_balance, 2, '.', '' ),
+			'unallocated_difference' => number_format( round( $ledger_balance - $mapped_balance, 2 ), 2, '.', '' ),
+		);
+	}
+
 	/**
 	 * Group supported online WooCommerce receivables by customer.
 	 *
@@ -1993,14 +2002,6 @@ final class Gshoping_Accounting {
 			'total_outstanding' => self::cents_to_decimal( $total_cents ),
 			'ledger_balance' => $reconciliation['ledger_balance'],
 			'unallocated_difference' => $reconciliation['unallocated_difference'],
-		);
-	}
-
-		return array(
-			'orders' => $report,
-			'ledger_balance' => number_format( $ledger_balance, 2, '.', '' ),
-			'mapped_balance' => number_format( $mapped_balance, 2, '.', '' ),
-			'unallocated_difference' => number_format( round( $ledger_balance - $mapped_balance, 2 ), 2, '.', '' ),
 		);
 	}
 

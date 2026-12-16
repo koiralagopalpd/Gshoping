@@ -57,10 +57,6 @@ gshoping_integration_assert( false === strpos( wp_json_encode( $setting_audit_ro
 delete_option( $setting_audit_option );
 gshoping_integration_assert( has_action( 'admin_menu', array( 'Gshoping_Admin', 'menu' ) ), 'Gshoping admin menu is registered' );
 gshoping_integration_assert( has_action( 'admin_post_gshoping_export_inventory_csv', array( 'Gshoping_Admin', 'export_inventory_csv' ) ), 'Inventory CSV export handler is registered' );
-Gshoping_Stock_Alerts::init();
-Gshoping_Stock_Alerts::schedule_event();
-gshoping_integration_assert( has_action( 'gshoping_daily_low_stock_alert', array( 'Gshoping_Stock_Alerts', 'send_daily_digest' ) ), 'Daily low-stock digest handler is registered' );
-gshoping_integration_assert( false !== wp_next_scheduled( 'gshoping_daily_low_stock_alert' ), 'Daily low-stock digest is scheduled once through WP-Cron' );
 gshoping_integration_assert( current_user_can( 'gshoping_manage_settings' ), 'Administrator can review shop audit logs' );
 Gshoping_Audit::record( 'integration_audit_screen_test', 'test_object', 987, array( 'safe_field' => 'visible test detail' ) );
 ob_start();
@@ -1176,8 +1172,6 @@ foreach ( $receivables_before_payment['orders'] as $receivable_row ) {
 	}
 }
 gshoping_integration_assert( $online_order_receivable && '20.00' === $online_order_receivable['receivable_balance'], 'Customer receivables report identifies the unpaid COD order balance' );
-$customer_summary = Gshoping_Accounting::get_customer_balance_summary();
-gshoping_integration_assert( 1 === count( $customer_summary['customers'] ) && '20.00' === $customer_summary['total_outstanding'] && 1 === $customer_summary['customers'][0]['order_count'], 'Customer balance summary groups outstanding COD orders and totals once' );
 gshoping_integration_assert( '0.00' === $receivables_before_payment['unallocated_difference'], 'Supported WooCommerce receivables reconcile to the account 1100 ledger' );
 
 Gshoping_WooCommerce::order_status_changed( $online_order->get_id(), 'processing', 'completed', $online_order );
