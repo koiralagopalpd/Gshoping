@@ -27,6 +27,8 @@ gshoping_integration_assert( class_exists( 'Gshoping_Installer' ), 'Gshoping plu
 gshoping_integration_assert( class_exists( 'Gshoping_Shipping' ), 'Order fulfilment service is loaded' );
 gshoping_integration_assert( class_exists( 'Gshoping_Accounting' ), 'Double-entry accounting service is loaded' );
 Gshoping_Accounting::init();
+Gshoping_Customer_Finance::init();
+gshoping_integration_assert( has_action( 'admin_post_gshoping_export_customer_receipts_csv', array( 'Gshoping_Customer_Finance', 'handle_export_receipts_csv' ) ), 'Customer receipt CSV export handler is registered' );
 gshoping_integration_assert( has_action( 'admin_post_gshoping_record_simple_transaction', array( 'Gshoping_Accounting', 'handle_simple_transaction' ) ), 'Accountant income and expense form handler is registered' );
 gshoping_integration_assert( has_action( 'admin_post_gshoping_export_journal_csv', array( 'Gshoping_Accounting', 'handle_export_journal_csv' ) ), 'Accountant journal CSV export handler is registered' );
 gshoping_integration_assert( has_action( 'admin_post_gshoping_export_customer_receivables_csv', array( 'Gshoping_Accounting', 'handle_export_customer_receivables_csv' ) ), 'Customer receivables CSV export handler is registered' );
@@ -1384,6 +1386,16 @@ foreach ( $overpayment_credit_list as $credit_item ) {
 	}
 }
 gshoping_integration_assert( $available_overpayment_credit && '5.00' === number_format( (float) $available_overpayment_credit->available_amount, 2, '.', '' ), 'Remaining overpayment credit is available after partial application' );
+$receipt_history = Gshoping_Customer_Finance::get_receipts( 200 );
+$history_overpayment = null;
+foreach ( $receipt_history as $history_receipt ) {
+	if ( (int) $manual_overpayment === (int) $history_receipt->id ) {
+		$history_overpayment = $history_receipt;
+		break;
+	}
+}
+gshoping_integration_assert( $history_overpayment && '45.00' === $history_overpayment->received_amount && '30.00' === $history_overpayment->applied_amount && '15.00' === $history_overpayment->credit_amount && $overpayment_invoice->invoice_number === $history_overpayment->invoice_number, 'Receipt history exposes received, applied and credited amounts with invoice/customer details' );
+gshoping_integration_assert( is_wp_error( Gshoping_Customer_Finance::get_receipts( 200, '2026-02-31', '' ) ), 'Receipt history rejects an invalid date filter' );
 
 $credit_invoice_id = Gshoping_Customer_Finance::create_invoice(
 	array(

@@ -20,6 +20,7 @@ final class Gshoping_Customer_Finance {
 		add_action( 'admin_post_gshoping_record_customer_receipt', array( __CLASS__, 'handle_record_receipt' ) );
 		add_action( 'admin_post_gshoping_issue_customer_credit', array( __CLASS__, 'handle_issue_credit' ) );
 		add_action( 'admin_post_gshoping_apply_customer_credit', array( __CLASS__, 'handle_apply_credit' ) );
+		add_action( 'admin_post_gshoping_export_customer_receipts_csv', array( __CLASS__, 'handle_export_receipts_csv' ) );
 	}
 
 	/**
@@ -439,6 +440,82 @@ final class Gshoping_Customer_Finance {
 	}
 
 	/**
+	 * List posted customer receipts with invoice and customer details.
+	 *
+	 * @param int    $limit Maximum rows.
+	 * @param string $from_date Optional inclusive start date.
+	 * @param string $to_date Optional inclusive end date.
+	 * @return array|WP_Error
+	 */
+	public static function get_receipts( $limit = 200, $from_date = '', $to_date = '' ) {
+		global $wpdb;
+		$limit = min( 5000, max( 1, absint( $limit ) ) );
+		if ( ( '' !== $from_date && ! self::valid_date( $from_date ) ) || ( '' !== $to_date && ! self::valid_date( $to_date ) ) || ( '' !== $from_date && '' !== $to_date && $from_date > $to_date ) ) {
+			return new WP_Error( 'gshoping_customer_receipt_date_invalid', __( 'Choose a valid receipt date range.', 'gshoping' ) );
+		}
+		$sql = "SELECT r.id, r.receipt_number, r.invoice_id, i.invoice_number, i.customer_name, i.customer_email, r.amount AS received_amount, CASE WHEN r.applied_amount > 0 OR r.credit_amount > 0 THEN r.applied_amount ELSE r.amount END AS applied_amount, r.credit_amount, r.payment_method, r.paid_date, r.status, r.journal_entry_id FROM %i r INNER JOIN %i i ON i.id = r.invoice_id WHERE r.status = 'posted'";
+		$args = array( $wpdb->prefix . 'gshoping_customer_receipts', $wpdb->prefix . 'gshoping_customer_invoices' );
+		if ( '' !== $from_date ) {
+			$sql .= ' AND r.paid_date >= %s';
+			$args[] = $from_date;
+		}
+		if ( '' !== $to_date ) {
+			$sql .= ' AND r.paid_date <= %s';
+			$args[] = $to_date;
+		}
+		$sql .= ' ORDER BY r.paid_date DESC, r.id DESC LIMIT %d';
+		$args[] = $limit;
+		return $wpdb->get_results( $wpdb->prepare( $sql, $args ) );
+	}
+
+	/**
+	 * Prefix spreadsheet formula-like values before writing a CSV cell.
+	 *
+	 * @param mixed $value Cell value.
+	 * @return string
+	 */
+	private static function safe_csv_cell( $value ) {
+		$value = (string) $value;
+		return preg_match( '/^[=+\-@\t\r]/', $value ) ? "'" . $value : $value;
+	}
+
+	/**
+	 * Export posted customer receipts as a bounded UTF-8 CSV.
+	 */
+	public static function handle_export_receipts_csv() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You cannot export customer receipts.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gshoping_export_customer_receipts_csv' );
+		$from_date = isset( $_POST['from_date'] ) ? sanitize_text_field( wp_unslash( $_POST['from_date'] ) ) : '';
+		$to_date = isset( $_POST['to_date'] ) ? sanitize_text_field( wp_unslash( $_POST['to_date'] ) ) : '';
+		$receipts = self::get_receipts( 5000, $from_date, $to_date );
+		if ( is_wp_error( $receipts ) ) {
+			wp_die( esc_html( $receipts->get_error_message() ), '', array( 'response' => 400 ) );
+		}
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename=gshoping-customer-receipts-' . current_time( 'Ymd-His' ) . '.csv' );
+		$output = fopen( 'php://output', 'w' );
+		if ( false === $output ) {
+			wp_die( esc_html__( 'The receipt export could not be opened.', 'gshoping' ) );
+		}
+		fwrite( $output, "\xEF\xBB\xBF" );
+		fputcsv( $output, array( 'Receipt', 'Invoice', 'Customer', 'Email', 'Date', 'Method', 'Received', 'Applied to invoice', 'Customer credit', 'Journal ID' ) );
+		foreach ( $receipts as $receipt ) {
+			fputcsv(
+				$output,
+				array_map(
+					array( __CLASS__, 'safe_csv_cell' ),
+					array( $receipt->receipt_number, $receipt->invoice_number, $receipt->customer_name, $receipt->customer_email, $receipt->paid_date, $receipt->payment_method, $receipt->received_amount, $receipt->applied_amount, $receipt->credit_amount, $receipt->journal_entry_id )
+				)
+			);
+		}
+		fclose( $output );
+		exit;
+	}
+
+	/**
 	 * Add the customer invoice page.
 	 */
 	public static function menu() {
@@ -454,6 +531,7 @@ final class Gshoping_Customer_Finance {
 		}
 		$invoices = self::get_invoices();
 		$credits = self::get_credits();
+		$receipts = self::get_receipts( 200 );
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Customer invoices and receipts', 'gshoping' ); ?></h1>
@@ -514,6 +592,36 @@ final class Gshoping_Customer_Finance {
 			<?php endforeach; ?>
 			<?php endif; ?>
 			</tbody></table>
+
+			<h2><?php echo esc_html__( 'Customer receipt history', 'gshoping' ); ?></h2>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="gshoping_export_customer_receipts_csv">
+				<?php wp_nonce_field( 'gshoping_export_customer_receipts_csv' ); ?>
+				<label><?php echo esc_html__( 'From', 'gshoping' ); ?> <input type="date" name="from_date"></label>
+				<label><?php echo esc_html__( 'To', 'gshoping' ); ?> <input type="date" name="to_date"></label>
+				<button type="submit" class="button"><?php echo esc_html__( 'Export receipts CSV', 'gshoping' ); ?></button>
+			</form>
+			<table class="widefat striped">
+				<thead><tr><th><?php echo esc_html__( 'Receipt', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Invoice', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Customer', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Date', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Method', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Received', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Applied', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Credit', 'gshoping' ); ?></th></tr></thead>
+				<tbody>
+				<?php if ( is_wp_error( $receipts ) || empty( $receipts ) ) : ?>
+					<tr><td colspan="8"><?php echo esc_html__( 'No posted customer receipts found.', 'gshoping' ); ?></td></tr>
+				<?php else : ?>
+					<?php foreach ( $receipts as $receipt ) : ?>
+						<tr>
+							<td><?php echo esc_html( $receipt->receipt_number ); ?></td>
+							<td><?php echo esc_html( $receipt->invoice_number ); ?></td>
+							<td><?php echo esc_html( $receipt->customer_name . ( $receipt->customer_email ? ' (' . $receipt->customer_email . ')' : '' ) ); ?></td>
+							<td><?php echo esc_html( $receipt->paid_date ); ?></td>
+							<td><?php echo esc_html( ucfirst( $receipt->payment_method ) ); ?></td>
+							<td><?php echo esc_html( $receipt->received_amount ); ?></td>
+							<td><?php echo esc_html( $receipt->applied_amount ); ?></td>
+							<td><?php echo esc_html( $receipt->credit_amount ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				<?php endif; ?>
+				</tbody>
+			</table>
 
 			<h2><?php echo esc_html__( 'Customer invoices', 'gshoping' ); ?></h2>
 			<table class="widefat striped">
