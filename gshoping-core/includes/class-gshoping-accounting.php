@@ -2732,12 +2732,25 @@ final class Gshoping_Accounting {
 		}
 		fwrite( $output, pack( 'C*', 239, 187, 191 ) );
 		fputcsv( $output, array( 'From date', 'To date', 'Section', 'Account code', 'Account name', 'Amount' ), ',', '"', '\\' );
-		foreach ( array( 'income' => 'Income', 'cost_of_goods_sold' => 'Cost of goods sold', 'operating_expenses' => 'Operating expenses' ) as $key => $label ) {
+		$sections = array(
+			'income' => 'Income',
+			'cost_of_goods_sold' => 'Cost of goods sold',
+			'operating_expenses' => 'Operating expenses',
+		);
+		foreach ( $sections as $key => $label ) {
 			foreach ( $report[ $key ] as $row ) {
 				fputcsv( $output, array( $from_date, $to_date, $label, self::csv_safe_value( $row->account_code ), self::csv_safe_value( $row->name ), $row->amount ), ',', '"', '\\' );
 			}
 		}
-		foreach ( array( 'Total income' => 'income_total', 'Total cost of goods sold' => 'cogs_total', 'Gross profit' => 'gross_profit', 'Total operating expenses' => 'operating_expense_total', 'Total expenses' => 'expense_total', 'Net income' => 'net_income' ) as $label => $key ) {
+		$totals = array(
+			'Total income' => 'income_total',
+			'Total cost of goods sold' => 'cogs_total',
+			'Gross profit' => 'gross_profit',
+			'Total operating expenses' => 'operating_expense_total',
+			'Total expenses' => 'expense_total',
+			'Net income' => 'net_income',
+		);
+		foreach ( $totals as $label => $key ) {
 			fputcsv( $output, array( $from_date, $to_date, self::csv_safe_value( $label ), '', '', $report[ $key ] ), ',', '"', '\\' );
 		}
 		fclose( $output );
