@@ -753,25 +753,7 @@ final class Gshoping_Customer_Finance {
 					return new WP_Error( 'gshoping_customer_credit_key_conflict', __( 'This request key belongs to different credit details.', 'gshoping' ) );
 				}
 				if ( 'posted' === $existing->status ) {
-					$posted_total = (float) $wpdb->get_var(
-						$wpdb->prepare(
-							"SELECT COALESCE(SUM(amount),0) FROM %i WHERE invoice_id = %d AND status = 'posted'",
-							$applications,
-							$invoice_id
-						)
-					);
-					$posted_status = (float) $invoice->paid_amount + $posted_total >= (float) $invoice->amount - 0.001 ? 'paid' : 'partial';
-					$wpdb->update(
-						$invoices,
-						array(
-							'credited_amount' => number_format( $posted_total, 2, '.', '' ),
-							'status'          => $posted_status,
-							'updated_at'      => current_time( 'mysql', true ),
-						),
-						array( 'id' => $invoice_id ),
-						array( '%s', '%s', '%s' ),
-						array( '%d' )
-					);
+					// Posted credit notes are immutable; replay returns the original record.
 					return (int) $existing->id;
 				}
 				if ( 'pending' !== $existing->status ) {

@@ -1432,6 +1432,24 @@ $customer_credit_replay = Gshoping_Customer_Finance::issue_credit(
 	)
 );
 gshoping_integration_assert( $customer_credit_id === $customer_credit_replay, 'Customer credit issue replay does not duplicate its journal' );
+$customer_credit_journal_count = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT COUNT(*) FROM %i WHERE idempotency_key = %s',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'customer-credit-' . $customer_credit_id
+	)
+);
+$customer_credit_row_count = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT COUNT(*) FROM %i WHERE request_key = %s',
+		$wpdb->prefix . 'gshoping_customer_credits',
+		'integration-customer-credit-001'
+	)
+);
+gshoping_integration_assert(
+	1 === $customer_credit_journal_count && 1 === $customer_credit_row_count,
+	'Customer credit replay preserves exactly one credit record and one journal entry'
+);
 $credit_application = Gshoping_Customer_Finance::apply_credit(
 	array(
 		'credit_id' => $customer_credit_id,
