@@ -236,6 +236,43 @@ final class Gshoping_Supplier_Finance {
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Supplier invoices & payments', 'gshoping' ); ?></h1>
 			<div class="notice notice-info inline"><p><?php echo esc_html__( 'Supplier invoices are posted as Inventory debit and Accounts Payable credit. This entry assumes the full invoice amount is for stock purchases; record services, tax and other charges separately only after their accounting treatment is configured.', 'gshoping' ); ?></p></div>
+			<?php if ( current_user_can( 'gshoping_manage_accounting' ) ) : ?>
+				<?php $supplier_reconciliation = Gshoping_Accounting::get_supplier_reconciliation(); ?>
+				<h2><?php echo esc_html__( 'Supplier balance reconciliation (all time)', 'gshoping' ); ?></h2>
+				<p><?php echo esc_html__( 'Closing due is calculated from supplier invoices less recorded payments and all supplier credits issued. Credit applications allocate an existing credit to invoices and are not deducted a second time. The accounting balance is compared with posted Accounts Payable entries; investigate any difference before relying on the balance.', 'gshoping' ); ?></p>
+				<table class="widefat striped">
+					<thead><tr>
+						<th><?php echo esc_html__( 'Supplier', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Invoices', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Payments', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Credits issued', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Credits applied', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Unused credits', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Closing due', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Accounts payable', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Difference', 'gshoping' ); ?></th>
+					</tr></thead>
+					<tbody>
+					<?php if ( empty( $supplier_reconciliation ) ) : ?>
+						<tr><td colspan="9"><?php echo esc_html__( 'No supplier balances to reconcile.', 'gshoping' ); ?></td></tr>
+					<?php else : ?>
+						<?php foreach ( $supplier_reconciliation as $balance ) : ?>
+							<tr>
+								<th scope="row"><?php echo esc_html( $balance['supplier_name'] ); ?></th>
+								<td><?php echo esc_html( $balance['invoice_total'] ); ?></td>
+								<td><?php echo esc_html( $balance['paid_total'] ); ?></td>
+								<td><?php echo esc_html( $balance['credits_issued'] ); ?></td>
+								<td><?php echo esc_html( $balance['credits_applied'] ); ?></td>
+								<td><?php echo esc_html( $balance['unused_credits'] ); ?></td>
+								<td><?php echo esc_html( $balance['net_subledger_due'] ); ?></td>
+								<td><?php echo esc_html( $balance['accounting_ap_balance'] ); ?></td>
+								<td><?php echo esc_html( $balance['difference'] ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+					<?php endif; ?>
+					</tbody>
+				</table>
+			<?php endif; ?>
 			<h2><?php echo esc_html__( 'Record supplier invoice', 'gshoping' ); ?></h2>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="gshoping_record_supplier_invoice">

@@ -1740,6 +1740,15 @@ gshoping_integration_assert(
 	$purchase_supplier_reconciliation && abs( (float) $purchase_supplier_reconciliation[0]['difference'] ) < 0.01,
 	'Supplier reconciliation balances supplier credits against the automatically posted Accounts Payable journal'
 );
+ob_start();
+Gshoping_Supplier_Finance::render_page();
+$supplier_finance_html = ob_get_clean();
+gshoping_integration_assert(
+	false !== strpos( $supplier_finance_html, 'Supplier balance reconciliation (all time)' ) &&
+	false !== strpos( $supplier_finance_html, 'Unused credits' ) &&
+	false !== strpos( $supplier_finance_html, 'Accounts payable' ),
+	'Supplier finance page renders all-time supplier balances, credit allocation and accounts-payable reconciliation'
+);
 $return_movement = $wpdb->get_row( $wpdb->prepare( 'SELECT movement_type, quantity FROM %i WHERE reference_type = %s AND reference_id = %d', $wpdb->prefix . 'gshoping_stock_movements', 'purchase_return', $partial_supplier_return ) );
 gshoping_integration_assert( $return_movement && 'purchase_return' === $return_movement->movement_type && 0.25 === (float) $return_movement->quantity, 'Supplier return writes an immutable purchase_return stock movement' );
 ob_start();

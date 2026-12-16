@@ -1957,8 +1957,8 @@ final class Gshoping_Accounting {
 	/**
 	 * Compare supplier invoice/credit subledgers with posted accounts-payable journals.
 	 *
-	 * Supplier credits are shown as outstanding reductions even before their journal
-	 * posting is implemented, so any difference remains visible for reconciliation.
+	 * Supplier credits reduce the payable balance when issued; applications only allocate
+	 * those existing credits to invoices and must not reduce the balance a second time.
 	 *
 	 * @return array Supplier reconciliation rows.
 	 */
