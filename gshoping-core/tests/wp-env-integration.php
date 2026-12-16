@@ -1298,16 +1298,89 @@ foreach ( $manual_invoice_after_full as $manual_row ) {
 	}
 }
 gshoping_integration_assert( $manual_invoice_current && '100.00' === $manual_invoice_current->paid_amount && 'paid' === $manual_invoice_current->status, 'Full receipt closes the manual customer invoice' );
+$overpayment_invoice_id = Gshoping_Customer_Finance::create_invoice(
+	array(
+		'customer_name' => 'Manual Receivable Test Customer',
+		'customer_email' => 'manual-receivable@example.com',
+		'issue_date' => current_time( 'Y-m-d' ),
+		'due_date' => current_time( 'Y-m-d' ),
+		'description' => 'Overpayment credit integration invoice',
+		'amount' => '30.00',
+		'request_key' => 'integration-overpayment-invoice-001',
+	)
+);
+gshoping_integration_assert( is_int( $overpayment_invoice_id ) && $overpayment_invoice_id > 0, 'Overpayment test invoice posts successfully' );
 $manual_overpayment = Gshoping_Customer_Finance::record_receipt(
 	array(
-		'invoice_id' => $manual_invoice_id,
+		'invoice_id' => $overpayment_invoice_id,
 		'request_key' => 'integration-customer-receipt-over',
-		'amount' => '0.01',
+		'amount' => '45.00',
 		'payment_method' => 'cash',
 		'paid_date' => current_time( 'Y-m-d' ),
 	)
 );
-gshoping_integration_assert( is_wp_error( $manual_overpayment ) && 'gshoping_customer_receipt_exceeds_balance' === $manual_overpayment->get_error_code(), 'Customer invoice rejects overpayment until overpayment-credit workflow is added' );
+gshoping_integration_assert( is_int( $manual_overpayment ) && $manual_overpayment > 0, 'Customer receipt accepts an amount greater than the invoice balance' );
+$overpayment_receipt_row = $wpdb->get_row( $wpdb->prepare( 'SELECT amount, applied_amount, credit_amount, status, journal_entry_id FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_customer_receipts', $manual_overpayment ) );
+gshoping_integration_assert( $overpayment_receipt_row && '45.00' === $overpayment_receipt_row->amount && '30.00' === $overpayment_receipt_row->applied_amount && '15.00' === $overpayment_receipt_row->credit_amount && 'posted' === $overpayment_receipt_row->status, 'Overpayment receipt stores received, applied and credited amounts separately' );
+$overpayment_credit = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE request_key = %s', $wpdb->prefix . 'gshoping_customer_credits', 'customer-receipt-overpayment-' . $manual_overpayment ) );
+gshoping_integration_assert( $overpayment_credit && 'posted' === $overpayment_credit->status && '15.00' === $overpayment_credit->amount, 'Receipt excess becomes a posted customer credit' );
+$overpayment_journal = Gshoping_Accounting::get_entry( (int) $overpayment_receipt_row->journal_entry_id );
+$overpayment_codes = array_map(
+	static function ( $line ) {
+		return $line->account_code;
+	},
+	$overpayment_journal ? $overpayment_journal->lines : array()
+);
+gshoping_integration_assert( $overpayment_journal && '45.00' === $overpayment_journal->total_debit && '45.00' === $overpayment_journal->total_credit && in_array( '1000', $overpayment_codes, true ) && in_array( '1100', $overpayment_codes, true ) && in_array( '2200', $overpayment_codes, true ), 'Overpayment journal debits full cash and credits receivable plus customer-credit liability' );
+$overpayment_invoice_rows = Gshoping_Customer_Finance::get_invoices();
+$overpayment_invoice = null;
+foreach ( $overpayment_invoice_rows as $row ) {
+	if ( $overpayment_invoice_id === (int) $row->id ) {
+		$overpayment_invoice = $row;
+		break;
+	}
+}
+gshoping_integration_assert( $overpayment_invoice && '30.00' === $overpayment_invoice->paid_amount && 'paid' === $overpayment_invoice->status, 'Only the invoice-applied portion updates paid amount' );
+$overpayment_replay = Gshoping_Customer_Finance::record_receipt(
+	array(
+		'invoice_id' => $overpayment_invoice_id,
+		'request_key' => 'integration-customer-receipt-over',
+		'amount' => '45.00',
+		'payment_method' => 'cash',
+		'paid_date' => current_time( 'Y-m-d' ),
+	)
+);
+gshoping_integration_assert( $overpayment_replay === $manual_overpayment, 'Overpayment receipt replay returns the same receipt without duplicate postings' );
+$overpayment_credit_invoice = Gshoping_Customer_Finance::create_invoice(
+	array(
+		'customer_name' => 'Manual Receivable Test Customer',
+		'customer_email' => 'manual-receivable@example.com',
+		'issue_date' => current_time( 'Y-m-d' ),
+		'due_date' => current_time( 'Y-m-d' ),
+		'description' => 'Apply overpayment credit integration invoice',
+		'amount' => '20.00',
+		'request_key' => 'integration-overpayment-credit-invoice-001',
+	)
+);
+$overpayment_application = Gshoping_Customer_Finance::apply_credit(
+	array(
+		'credit_id' => (int) $overpayment_credit->id,
+		'invoice_id' => $overpayment_credit_invoice,
+		'request_key' => 'integration-overpayment-credit-apply-001',
+		'amount' => '10.00',
+		'applied_date' => current_time( 'Y-m-d' ),
+	)
+);
+gshoping_integration_assert( is_int( $overpayment_application ) && $overpayment_application > 0, 'Overpayment credit can be applied to another invoice for the same customer' );
+$overpayment_credit_list = Gshoping_Customer_Finance::get_credits();
+$available_overpayment_credit = null;
+foreach ( $overpayment_credit_list as $credit_item ) {
+	if ( (int) $overpayment_credit->id === (int) $credit_item->id ) {
+		$available_overpayment_credit = $credit_item;
+		break;
+	}
+}
+gshoping_integration_assert( $available_overpayment_credit && '5.00' === number_format( (float) $available_overpayment_credit->available_amount, 2, '.', '' ), 'Remaining overpayment credit is available after partial application' );
 
 $credit_invoice_id = Gshoping_Customer_Finance::create_invoice(
 	array(

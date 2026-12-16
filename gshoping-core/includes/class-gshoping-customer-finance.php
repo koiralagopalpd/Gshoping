@@ -234,11 +234,8 @@ final class Gshoping_Customer_Finance {
 				self::refresh_invoice_paid_total( $invoice_id );
 				return (int) $existing->id;
 			}
-			$reserved = (float) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(amount), 0) FROM %i WHERE invoice_id = %d AND status IN ('pending','posted') AND request_key <> %s", $receipt_table, $invoice_id, $request_key ) );
-			$remaining = round( (float) $invoice->amount - (float) $invoice->credited_amount - $reserved, 2 );
-			if ( $cents / 100 > $remaining ) {
-				return new WP_Error( 'gshoping_customer_receipt_exceeds_balance', __( 'Receipt exceeds the invoice balance. Overpayments are not accepted; customer credit allocation is a separate workflow.', 'gshoping' ) );
-			}
+			$reserved = (float) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(CASE WHEN applied_amount > 0 OR credit_amount > 0 THEN applied_amount ELSE amount END), 0) FROM %i WHERE invoice_id = %d AND status = 'pending' AND request_key <> %s", $receipt_table, $invoice_id, $request_key ) );
+			$remaining = max( 0, round( (float) $invoice->amount - (float) $invoice->paid_amount - (float) $invoice->credited_amount - $reserved, 2 ) );
 			$receipt_id = $existing ? (int) $existing->id : 0;
 			if ( ! $receipt_id ) {
 				$inserted = $wpdb->insert(
@@ -248,6 +245,8 @@ final class Gshoping_Customer_Finance {
 						'invoice_id' => $invoice_id,
 						'request_key' => $request_key,
 						'amount' => number_format( $cents / 100, 2, '.', '' ),
+						'applied_amount' => number_format( min( $cents, (int) round( $remaining * 100 ) ) / 100, 2, '.', '' ),
+						'credit_amount' => number_format( max( 0, $cents - (int) round( $remaining * 100 ) ) / 100, 2, '.', '' ),
 						'payment_method' => $method,
 						'paid_date' => $paid_date,
 						'status' => 'pending',
@@ -262,10 +261,78 @@ final class Gshoping_Customer_Finance {
 				$wpdb->update( $receipt_table, array( 'receipt_number' => 'CR-' . str_pad( (string) $receipt_id, 8, '0', STR_PAD_LEFT ) ), array( 'id' => $receipt_id ), array( '%s' ), array( '%d' ) );
 			}
 			$receipt = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $receipt_table, $receipt_id ) );
+			if ( ! $receipt ) {
+				return new WP_Error( 'gshoping_customer_receipt_missing', __( 'The customer receipt could not be found.', 'gshoping' ) );
+			}
+			$applied_amount = (float) $receipt->applied_amount;
+			$credit_amount = (float) $receipt->credit_amount;
+			if ( 0.001 > $applied_amount + $credit_amount ) {
+				$applied_amount = (float) $receipt->amount;
+			}
 			$cash_id = self::account_id( $codes[ $method ] );
 			$ar_id = self::account_id( '1100' );
-			if ( ! $cash_id || ! $ar_id ) {
-				return new WP_Error( 'gshoping_customer_receipt_accounts_missing', __( 'Active payment and Accounts Receivable accounts are required.', 'gshoping' ) );
+			$liability_id = self::account_id( '2200' );
+			if ( ! $cash_id || ! $ar_id || ( $credit_amount > 0.001 && ! $liability_id ) ) {
+				return new WP_Error( 'gshoping_customer_receipt_accounts_missing', __( 'Active payment, Accounts Receivable and customer-credit liability accounts are required.', 'gshoping' ) );
+			}
+			$credit_id = 0;
+			if ( $credit_amount > 0.001 ) {
+				$credit_table = $wpdb->prefix . 'gshoping_customer_credits';
+				$credit_key = 'customer-receipt-overpayment-' . $receipt_id;
+				$credit = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE request_key = %s', $credit_table, $credit_key ) );
+				if ( ! $credit ) {
+					$inserted_credit = $wpdb->insert(
+						$credit_table,
+						array(
+							'credit_number' => 'CC-PENDING-' . strtoupper( wp_generate_password( 8, false, false ) ),
+							'request_key' => $credit_key,
+							'customer_id' => (int) $invoice->customer_id,
+							'customer_name' => $invoice->customer_name,
+							'customer_email' => $invoice->customer_email,
+							'issue_date' => $receipt->paid_date,
+							'description' => substr( 'Overpayment on receipt ' . $receipt->receipt_number, 0, 255 ),
+							'amount' => number_format( $credit_amount, 2, '.', '' ),
+							'status' => 'pending',
+							'created_by' => get_current_user_id(),
+							'created_at' => current_time( 'mysql', true ),
+						)
+					);
+					if ( false === $inserted_credit || ! $wpdb->insert_id ) {
+						return new WP_Error( 'gshoping_customer_receipt_credit_save_failed', __( 'The overpayment credit could not be saved.', 'gshoping' ) );
+					}
+					$credit_id = (int) $wpdb->insert_id;
+					$credit_number = 'CC-' . str_pad( (string) $credit_id, 8, '0', STR_PAD_LEFT );
+					$wpdb->update( $credit_table, array( 'credit_number' => $credit_number ), array( 'id' => $credit_id ), array( '%s' ), array( '%d' ) );
+				} else {
+					$credit_id = (int) $credit->id;
+					if ( (int) $credit->customer_id !== (int) $invoice->customer_id || strtolower( $credit->customer_email ) !== strtolower( $invoice->customer_email ) || abs( (float) $credit->amount - $credit_amount ) > 0.001 ) {
+						return new WP_Error( 'gshoping_customer_receipt_credit_conflict', __( 'The receipt overpayment credit does not match the invoice customer or amount.', 'gshoping' ) );
+					}
+				}
+			}
+			$lines = array(
+				array(
+					'account_id' => $cash_id,
+					'debit' => $receipt->amount,
+					'credit' => '0.00',
+					'memo' => $receipt->receipt_number,
+				),
+			);
+			if ( $applied_amount > 0.001 ) {
+				$lines[] = array(
+					'account_id' => $ar_id,
+					'debit' => '0.00',
+					'credit' => number_format( $applied_amount, 2, '.', '' ),
+					'memo' => 'Invoice ' . $invoice->invoice_number,
+				);
+			}
+			if ( $credit_amount > 0.001 ) {
+				$lines[] = array(
+					'account_id' => $liability_id,
+					'debit' => '0.00',
+					'credit' => number_format( $credit_amount, 2, '.', '' ),
+					'memo' => 'Customer overpayment credit',
+				);
 			}
 			$journal_id = Gshoping_Accounting::post_entry(
 				array(
@@ -274,26 +341,28 @@ final class Gshoping_Customer_Finance {
 					'idempotency_key' => 'customer-receipt-' . $receipt_id,
 					'source_type' => 'customer_receipt',
 					'source_id' => $receipt_id,
-					'lines' => array(
-						array(
-							'account_id' => $cash_id,
-							'debit' => $receipt->amount,
-							'credit' => '0.00',
-							'memo' => $receipt->receipt_number,
-						),
-						array(
-							'account_id' => $ar_id,
-							'debit' => '0.00',
-							'credit' => $receipt->amount,
-							'memo' => 'Invoice ' . $invoice->invoice_number,
-						),
-					),
+					'lines' => $lines,
 				)
 			);
 			if ( is_wp_error( $journal_id ) ) {
 				return $journal_id;
 			}
-			$wpdb->update(
+			if ( $credit_id ) {
+				$credit_updated = $wpdb->update(
+					$wpdb->prefix . 'gshoping_customer_credits',
+					array(
+						'status' => 'posted',
+						'journal_entry_id' => absint( $journal_id ),
+					),
+					array( 'id' => $credit_id ),
+					array( '%s', '%d' ),
+					array( '%d' )
+				);
+				if ( false === $credit_updated ) {
+					return new WP_Error( 'gshoping_customer_receipt_credit_post_update_failed', __( 'The receipt journal posted, but the overpayment credit status needs retry.', 'gshoping' ) );
+				}
+			}
+			$receipt_updated = $wpdb->update(
 				$receipt_table,
 				array(
 					'status' => 'posted',
@@ -303,6 +372,9 @@ final class Gshoping_Customer_Finance {
 				array( '%s', '%d' ),
 				array( '%d' )
 			);
+			if ( false === $receipt_updated ) {
+				return new WP_Error( 'gshoping_customer_receipt_post_update_failed', __( 'The receipt journal posted, but its status could not be updated. Retry the same request safely.', 'gshoping' ) );
+			}
 			$paid_total = self::refresh_invoice_paid_total( $invoice_id );
 			if ( is_wp_error( $paid_total ) ) {
 				return $paid_total;
@@ -333,7 +405,7 @@ final class Gshoping_Customer_Finance {
 		global $wpdb;
 		$invoice_table = $wpdb->prefix . 'gshoping_customer_invoices';
 		$receipt_table = $wpdb->prefix . 'gshoping_customer_receipts';
-		$paid = (float) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(amount), 0) FROM %i WHERE invoice_id = %d AND status = 'posted'", $receipt_table, absint( $invoice_id ) ) );
+		$paid = (float) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(CASE WHEN applied_amount > 0 OR credit_amount > 0 THEN applied_amount ELSE amount END), 0) FROM %i WHERE invoice_id = %d AND status = 'posted'", $receipt_table, absint( $invoice_id ) ) );
 		$invoice = $wpdb->get_row( $wpdb->prepare( 'SELECT amount, credited_amount FROM %i WHERE id = %d', $invoice_table, absint( $invoice_id ) ) );
 		if ( ! $invoice || $paid + (float) $invoice->credited_amount - (float) $invoice->amount > 0.001 ) {
 			return new WP_Error( 'gshoping_customer_invoice_balance_invalid', __( 'Receipt totals exceed the invoice amount or invoice is missing. Manual review is required.', 'gshoping' ) );
@@ -484,7 +556,7 @@ final class Gshoping_Customer_Finance {
 										<input type="hidden" name="invoice_id" value="<?php echo esc_attr( $invoice->id ); ?>">
 										<input type="hidden" name="request_key" value="<?php echo esc_attr( wp_generate_uuid4() ); ?>">
 										<?php wp_nonce_field( 'gshoping_record_customer_receipt_' . $invoice->id ); ?>
-										<input type="number" name="amount" min="0.01" max="<?php echo esc_attr( number_format( (float) $invoice->amount - (float) $invoice->paid_amount - (float) $invoice->credited_amount, 2, '.', '' ) ); ?>" step="0.01" placeholder="<?php echo esc_attr__( 'Amount', 'gshoping' ); ?>" required>
+										<input type="number" name="amount" min="0.01" step="0.01" placeholder="<?php echo esc_attr__( 'Amount received', 'gshoping' ); ?>" required>
 										<input type="date" name="paid_date" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>" required>
 										<select name="payment_method">
 											<option value="cash"><?php echo esc_html__( 'Cash', 'gshoping' ); ?></option>
