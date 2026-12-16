@@ -3461,7 +3461,7 @@ final class Gshoping_Accounting {
 					<tr>
 						<th><?php echo esc_html__( 'Customer', 'gshoping' ); ?></th>
 						<th><?php echo esc_html__( 'Email', 'gshoping' ); ?></th>
-						<th><?php echo esc_html__( 'Open orders', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Open items', 'gshoping' ); ?></th>
 						<th><?php echo esc_html__( 'Outstanding', 'gshoping' ); ?></th>
 					</tr>
 				</thead>
