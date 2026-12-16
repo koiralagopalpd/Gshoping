@@ -60,6 +60,7 @@ gshoping_integration_assert( false === strpos( wp_json_encode( $setting_audit_ro
 delete_option( $setting_audit_option );
 gshoping_integration_assert( has_action( 'admin_menu', array( 'Gshoping_Admin', 'menu' ) ), 'Gshoping admin menu is registered' );
 gshoping_integration_assert( has_action( 'admin_post_gshoping_export_inventory_csv', array( 'Gshoping_Admin', 'export_inventory_csv' ) ), 'Inventory CSV export handler is registered' );
+gshoping_integration_assert( has_action( 'admin_post_gshoping_print_inventory_report', array( 'Gshoping_Admin', 'print_inventory_report' ) ), 'Inventory print and save-as-PDF handler is registered' );
 gshoping_integration_assert( current_user_can( 'gshoping_manage_settings' ), 'Administrator can review shop audit logs' );
 Gshoping_Audit::record( 'integration_audit_screen_test', 'test_object', 987, array( 'safe_field' => 'visible test detail' ) );
 ob_start();
@@ -2162,6 +2163,7 @@ gshoping_integration_assert( false !== strpos( $inventory_page_html, 'gshoping_r
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Recent stock movements' ) && false !== strpos( $inventory_page_html, 'Gshoping Integration Sample' ), 'Inventory admin page renders recent product movement history' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Low stock alerts' ), 'Inventory admin page renders the low-stock report' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Stock valuation (weighted-average cost)' ) && false !== strpos( $inventory_page_html, 'Export stock-on-hand CSV' ) && false !== strpos( $inventory_page_html, 'Export low-stock CSV' ), 'Inventory admin page renders stock valuation for authorized managers' );
+gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Print / Save stock-on-hand PDF' ) && false !== strpos( $inventory_page_html, 'Print / Save low-stock PDF' ), 'Inventory page provides print-friendly PDF actions for both reports' );
 ob_start();
 Gshoping_Suppliers::render_page();
 $supplier_page_html = ob_get_clean();
