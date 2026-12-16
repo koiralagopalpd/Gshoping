@@ -12,15 +12,6 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Gshoping_Audit {
 	/**
-	 * Record a business action. Never pass passwords, tokens or payment secrets.
-	 *
-	 * @param string $action Action key.
-	 * @param string $object_type Object type.
-	 * @param int    $object_id Object ID.
-	 * @param array  $details Non-sensitive details.
-	 * @return int|false Insert ID or false.
-	 */
-	/**
 	 * Observe relevant store-option changes without copying their values.
 	 */
 	public static function init() {
@@ -48,7 +39,15 @@ final class Gshoping_Audit {
 	public static function record_option_added( $option, $value = null ) {
 		unset( $value );
 		if ( self::is_store_option( $option ) ) {
-			self::record( 'store_setting_added', 'wp_option', 0, array( 'option_name' => sanitize_key( $option ), 'change_type' => 'added' ) );
+			self::record(
+				'store_setting_added',
+				'wp_option',
+				0,
+				array(
+					'option_name' => sanitize_key( $option ),
+					'change_type' => 'added',
+				)
+			);
 		}
 	}
 
@@ -62,7 +61,15 @@ final class Gshoping_Audit {
 	public static function record_option_updated( $option, $old_value = null, $value = null ) {
 		unset( $old_value, $value );
 		if ( self::is_store_option( $option ) ) {
-			self::record( 'store_setting_updated', 'wp_option', 0, array( 'option_name' => sanitize_key( $option ), 'change_type' => 'updated' ) );
+			self::record(
+				'store_setting_updated',
+				'wp_option',
+				0,
+				array(
+					'option_name' => sanitize_key( $option ),
+					'change_type' => 'updated',
+				)
+			);
 		}
 	}
 
@@ -73,10 +80,27 @@ final class Gshoping_Audit {
 	 */
 	public static function record_option_deleted( $option ) {
 		if ( self::is_store_option( $option ) ) {
-			self::record( 'store_setting_deleted', 'wp_option', 0, array( 'option_name' => sanitize_key( $option ), 'change_type' => 'deleted' ) );
+			self::record(
+				'store_setting_deleted',
+				'wp_option',
+				0,
+				array(
+					'option_name' => sanitize_key( $option ),
+					'change_type' => 'deleted',
+				)
+			);
 		}
 	}
 
+	/**
+	 * Record a business action. Never pass passwords, tokens or payment secrets.
+	 *
+	 * @param string $action Action key.
+	 * @param string $object_type Object type.
+	 * @param int    $object_id Object ID.
+	 * @param array  $details Non-sensitive details.
+	 * @return int|false Insert ID or false.
+	 */
 	public static function record( $action, $object_type = '', $object_id = 0, $details = array() ) {
 		global $wpdb;
 

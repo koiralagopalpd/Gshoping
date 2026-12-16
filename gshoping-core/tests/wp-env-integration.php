@@ -50,6 +50,7 @@ gshoping_integration_assert( has_action( 'deleted_option', array( 'Gshoping_Audi
 $setting_audit_option = 'gshoping_integration_audit_setting';
 add_option( $setting_audit_option, 'sensitive-test-value' );
 update_option( $setting_audit_option, 'updated-sensitive-test-value' );
+global $wpdb;
 $setting_audit_rows = $wpdb->get_results( $wpdb->prepare( 'SELECT action, details FROM %i WHERE object_type = %s AND details LIKE %s ORDER BY id ASC', $wpdb->prefix . 'gshoping_audit_logs', 'wp_option', '%' . $wpdb->esc_like( $setting_audit_option ) . '%' ) );
 gshoping_integration_assert( 2 === count( $setting_audit_rows ) && 'store_setting_added' === $setting_audit_rows[0]->action && 'store_setting_updated' === $setting_audit_rows[1]->action, 'Store option additions and updates create separate audit events' );
 gshoping_integration_assert( false === strpos( wp_json_encode( $setting_audit_rows ), 'sensitive-test-value' ), 'Store settings audit never records old or new option values' );
