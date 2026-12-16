@@ -2509,6 +2509,16 @@ $pos_checkout = Gshoping_POS::checkout(
 );
 gshoping_integration_assert( is_array( $pos_checkout ) && ! empty( $pos_checkout['order_id'] ), 'POS checkout creates a WooCommerce order' );
 $pos_order = wc_get_order( (int) $pos_checkout['order_id'] );
+$pos_stock_after_checkout = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
+$pos_sale_movement_count = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT COUNT(*) FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s',
+		$wpdb->prefix . 'gshoping_stock_movements',
+		'pos_order',
+		(int) $pos_checkout['order_id'],
+		'sale'
+	)
+);
 $income_statement_after_pos = Gshoping_Accounting::get_income_statement( current_time( 'Y-m-d' ), current_time( 'Y-m-d' ) );
 gshoping_integration_assert( $pos_order instanceof WC_Order && 'processing' === $pos_order->get_status(), 'POS checkout finalizes the order as processing' );
 gshoping_integration_assert( $pos_order && 'cash' === $pos_order->get_meta( '_gshoping_pos_payment_method', true ), 'POS checkout records the payment method' );
@@ -2647,7 +2657,11 @@ gshoping_integration_assert(
 $pos_journal_replay = Gshoping_Accounting::post_pos_sale( $pos_order->get_id() );
 gshoping_integration_assert( $pos_journal_id === $pos_journal_replay, 'Repeating POS accounting posting returns the same journal without duplicates' );
 gshoping_integration_assert( $pos_order && (int) $pos_session_id === (int) $pos_order->get_meta( '_gshoping_pos_register_session_id', true ), 'POS sale is linked to the active cashier register session' );
-gshoping_integration_assert( abs( ( $pos_stock_before_checkout - 0.50 ) - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ) < 0.00001, 'POS checkout deducts shared stock exactly once' );
+gshoping_integration_assert(
+	abs( ( $pos_stock_before_checkout - 0.50 ) - $pos_stock_after_checkout ) < 0.00001 &&
+	1 === $pos_sale_movement_count,
+	'POS checkout deducts shared stock exactly once before unrelated stock fixtures run'
+);
 gshoping_integration_assert( abs( (float) $pos_checkout['change'] - ( 1000.00 - (float) $pos_checkout['total'] ) ) < 0.00001, 'POS cash checkout calculates change from the final total' );
 gshoping_integration_assert( false !== strpos( $pos_checkout['receipt_url'], 'gshoping_pos_print_receipt' ), 'POS checkout returns a nonce-protected printable receipt URL' );
 $pos_receipt_html = Gshoping_POS::get_receipt_html( $pos_order );
