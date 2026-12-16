@@ -92,7 +92,7 @@ final class Gshoping_Customer_Finance {
 		}
 		$table = $wpdb->prefix . 'gshoping_customer_invoices';
 		$existing = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE request_key = %s', $table, $request_key ) );
-		if ( $existing && ( $existing->customer_name !== substr( $name, 0, 190 ) || $existing->customer_email !== $email || (int) $existing->customer_id !== $customer_id || $existing->issue_date !== $issue_date || $existing->due_date !== $due_date || $existing->description !== substr( $description, 0, 255 ) || abs( (float) $existing->amount - ( $cents / 100 ) ) > 0.001 ) ) {
+		if ( $existing && ( substr( $name, 0, 190 ) !== $existing->customer_name || $existing->customer_email !== $email || (int) $existing->customer_id !== $customer_id || $existing->issue_date !== $issue_date || $existing->due_date !== $due_date || substr( $description, 0, 255 ) !== $existing->description || 0.001 < abs( (float) $existing->amount - ( $cents / 100 ) ) ) ) {
 			return new WP_Error( 'gshoping_customer_invoice_key_conflict', __( 'This request key has already been used for different invoice details.', 'gshoping' ) );
 		}
 		if ( $existing && 'posted' === $existing->status ) {
@@ -221,7 +221,7 @@ final class Gshoping_Customer_Finance {
 			$invoice_table = $wpdb->prefix . 'gshoping_customer_invoices';
 			$receipt_table = $wpdb->prefix . 'gshoping_customer_receipts';
 			$invoice = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $invoice_table, $invoice_id ) );
-			if ( ! $invoice || 'posted' !== $invoice->status ) {
+			if ( ! $invoice || ! in_array( $invoice->status, array( 'posted', 'partial', 'paid' ), true ) ) {
 				return new WP_Error( 'gshoping_customer_invoice_unavailable', __( 'Only posted customer invoices can receive payments.', 'gshoping' ) );
 			}
 			$existing = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE request_key = %s', $receipt_table, $request_key ) );
@@ -464,7 +464,15 @@ final class Gshoping_Customer_Finance {
 		check_admin_referer( 'gshoping_create_customer_invoice' );
 		$raw = map_deep( wp_unslash( $_POST ), 'sanitize_text_field' );
 		$result = self::create_invoice( $raw );
-		wp_safe_redirect( add_query_arg( array( 'page' => 'gshoping-customer-invoices', 'invoice_result' => is_wp_error( $result ) ? 'error' : 'saved' ), admin_url( 'admin.php' ) ) );
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'page' => 'gshoping-customer-invoices',
+					'invoice_result' => is_wp_error( $result ) ? 'error' : 'saved',
+				),
+				admin_url( 'admin.php' )
+			)
+		);
 		exit;
 	}
 
@@ -479,7 +487,15 @@ final class Gshoping_Customer_Finance {
 		$invoice_id = isset( $raw['invoice_id'] ) ? absint( $raw['invoice_id'] ) : 0;
 		check_admin_referer( 'gshoping_record_customer_receipt_' . $invoice_id );
 		$result = self::record_receipt( $raw );
-		wp_safe_redirect( add_query_arg( array( 'page' => 'gshoping-customer-invoices', 'receipt_result' => is_wp_error( $result ) ? 'error' : 'saved' ), admin_url( 'admin.php' ) ) );
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'page' => 'gshoping-customer-invoices',
+					'receipt_result' => is_wp_error( $result ) ? 'error' : 'saved',
+				),
+				admin_url( 'admin.php' )
+			)
+		);
 		exit;
 	}
 }
