@@ -386,11 +386,19 @@ final class Gshoping_Admin {
 				<?php wp_nonce_field( 'gshoping_export_inventory_csv' ); ?>
 				<?php submit_button( __( 'Export stock-on-hand CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
 			</form>
-			<?php $stock_print_url = wp_nonce_url( add_query_arg( array(
-					'action'      => 'gshoping_print_inventory_report',
-					'report_type' => 'stock_on_hand',
-					'branch_id'   => $selected_branch,
-				), admin_url( 'admin-post.php' ) ), 'gshoping_print_inventory_report' ); ?>
+			<?php
+			$stock_print_url = wp_nonce_url(
+				add_query_arg(
+					array(
+						'action'      => 'gshoping_print_inventory_report',
+						'report_type' => 'stock_on_hand',
+						'branch_id'   => $selected_branch,
+					),
+					admin_url( 'admin-post.php' )
+				),
+				'gshoping_print_inventory_report'
+			);
+			?>
 			<a class="button" href="<?php echo esc_url( $stock_print_url ); ?>" target="_blank" rel="noopener"><?php echo esc_html__( 'Print / Save stock-on-hand PDF', 'gshoping' ); ?></a>
 
 			<p><?php echo esc_html__( 'Shows ledger quantities for every product and variation. Choose a store in the filter above to narrow the report; no stock is changed by viewing this report.', 'gshoping' ); ?></p>
@@ -420,11 +428,19 @@ final class Gshoping_Admin {
 				<?php wp_nonce_field( 'gshoping_export_inventory_csv' ); ?>
 				<?php submit_button( __( 'Export low-stock CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
 			</form>
-			<?php $low_stock_print_url = wp_nonce_url( add_query_arg( array(
-					'action'      => 'gshoping_print_inventory_report',
-					'report_type' => 'low_stock',
-					'branch_id'   => $selected_branch,
-				), admin_url( 'admin-post.php' ) ), 'gshoping_print_inventory_report' ); ?>
+			<?php
+			$low_stock_print_url = wp_nonce_url(
+				add_query_arg(
+					array(
+						'action'      => 'gshoping_print_inventory_report',
+						'report_type' => 'low_stock',
+						'branch_id'   => $selected_branch,
+					),
+					admin_url( 'admin-post.php' )
+				),
+				'gshoping_print_inventory_report'
+			);
+			?>
 			<a class="button" href="<?php echo esc_url( $low_stock_print_url ); ?>" target="_blank" rel="noopener"><?php echo esc_html__( 'Print / Save low-stock PDF', 'gshoping' ); ?></a>
 
 			<p><?php echo esc_html__( 'Items at or below their WooCommerce low-stock threshold are listed here. The selected store filter above also applies to this report. Set a product-specific low-stock amount in WooCommerce, or use the store-wide threshold.', 'gshoping' ); ?></p>
