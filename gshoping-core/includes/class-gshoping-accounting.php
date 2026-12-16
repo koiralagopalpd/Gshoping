@@ -2505,8 +2505,8 @@ final class Gshoping_Accounting {
 							$refund_valid_terms = array(
 								(object) array(
 									'term_id' => 0,
-								'name'    => __( 'Uncategorized', 'gshoping' ),
-							),
+									'name'    => __( 'Uncategorized', 'gshoping' ),
+								),
 							);
 						}
 						$refund_category_count = count( $refund_valid_terms );
@@ -2521,6 +2521,7 @@ final class Gshoping_Accounting {
 						}
 					}
 				}
+			}
 			$page++;
 		} while ( 100 === $order_count );
 
