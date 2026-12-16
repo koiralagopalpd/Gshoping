@@ -17,6 +17,7 @@ final class Gshoping_Admin {
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_gshoping_record_stock_movement', array( __CLASS__, 'record_stock_movement' ) );
+		add_action( 'admin_post_gshoping_export_inventory_csv', array( __CLASS__, 'export_inventory_csv' ) );
 	}
 
 	/**
@@ -51,6 +52,64 @@ final class Gshoping_Admin {
 			'dashicons-archive',
 			57
 		);
+	}
+
+
+	/**
+	 * Export bounded stock-on-hand or low-stock ledger rows as a safe CSV.
+	 */
+	public static function export_inventory_csv() {
+		if ( ! current_user_can( 'gshoping_manage_inventory' ) ) {
+			wp_die( esc_html__( 'You cannot export inventory reports.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gshoping_export_inventory_csv' );
+		$branch_id = isset( $_POST['branch_id'] ) ? absint( wp_unslash( $_POST['branch_id'] ) ) : 0;
+		$report_type = isset( $_POST['report_type'] ) ? sanitize_key( wp_unslash( $_POST['report_type'] ) ) : '';
+		if ( ! in_array( $report_type, array( 'stock_on_hand', 'low_stock' ), true ) ) {
+			wp_die( esc_html__( 'Choose a valid inventory report to export.', 'gshoping' ) );
+		}
+		if ( $branch_id ) {
+			global $wpdb;
+			$branch_exists = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE id = %d AND is_active = 1', $wpdb->prefix . 'gshoping_branches', $branch_id ) );
+			if ( ! $branch_exists ) {
+				wp_die( esc_html__( 'The selected store is not available.', 'gshoping' ) );
+			}
+		}
+		$filename_type = 'stock_on_hand' === $report_type ? 'stock-on-hand' : 'low-stock';
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="gshoping-' . $filename_type . '-' . current_time( 'Y-m-d' ) . '.csv"' );
+		$output = fopen( 'php://output', 'w' );
+		if ( false === $output ) {
+			wp_die( esc_html__( 'The CSV export could not be opened.', 'gshoping' ) );
+		}
+		fwrite( $output, pack( 'C*', 239, 187, 191 ) );
+		if ( 'stock_on_hand' === $report_type ) {
+			$report = Gshoping_Inventory::get_stock_on_hand_report( $branch_id, 1000 );
+			fputcsv( $output, array( 'Branch ID', 'Store', 'Product ID', 'Variation ID', 'Product', 'Quantity on hand', 'Unit' ), ',', '"', '\\' );
+			foreach ( $report['items'] as $item ) {
+				fputcsv( $output, array( $item->branch_id, self::csv_safe_value( $item->branch_name ? $item->branch_name : $item->branch_id ), $item->product_id, $item->variation_id, self::csv_safe_value( $item->product_name ), $item->quantity, self::csv_safe_value( $item->unit ) ), ',', '"', '\\' );
+			}
+		} else {
+			$items = Gshoping_Inventory::get_low_stock_items( 500, $branch_id );
+			fputcsv( $output, array( 'Branch ID', 'Product ID', 'Variation ID', 'Product', 'Current quantity', 'Low-stock threshold', 'Unit' ), ',', '"', '\\' );
+			foreach ( $items as $item ) {
+				fputcsv( $output, array( $item->branch_id, $item->product_id, $item->variation_id, self::csv_safe_value( $item->product_name ), $item->quantity, $item->threshold, self::csv_safe_value( $item->unit ) ), ',', '"', '\\' );
+			}
+		}
+		fclose( $output );
+		exit;
+	}
+
+	/**
+	 * Protect CSV text cells from spreadsheet formula execution.
+	 *
+	 * @param mixed $value Cell value.
+	 * @return string
+	 */
+	private static function csv_safe_value( $value ) {
+		$value = (string) $value;
+		return preg_match( '/^[\\s]*[=+@-]/', $value ) ? "'" . $value : $value;
 	}
 
 	/**
@@ -224,6 +283,14 @@ final class Gshoping_Admin {
 
 
 			<h2><?php echo esc_html__( 'Stock on hand', 'gshoping' ); ?></h2>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="gshoping-inventory-export">
+				<input type="hidden" name="action" value="gshoping_export_inventory_csv">
+				<input type="hidden" name="report_type" value="stock_on_hand">
+				<input type="hidden" name="branch_id" value="<?php echo esc_attr( $selected_branch ); ?>">
+				<?php wp_nonce_field( 'gshoping_export_inventory_csv' ); ?>
+				<?php submit_button( __( 'Export stock-on-hand CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
+			</form>
+
 			<p><?php echo esc_html__( 'Shows ledger quantities for every product and variation. Choose a store in the filter above to narrow the report; no stock is changed by viewing this report.', 'gshoping' ); ?></p>
 			<p><strong><?php echo esc_html__( 'Displayed balance quantity total:', 'gshoping' ); ?></strong> <?php echo esc_html( number_format_i18n( $stock_on_hand['total_quantity'], 6 ) ); ?> |
 				<strong><?php echo esc_html__( 'Balance rows:', 'gshoping' ); ?></strong> <?php echo esc_html( $stock_on_hand['balance_count'] ); ?></p>
@@ -244,6 +311,14 @@ final class Gshoping_Admin {
 			</table>
 
 			<h2><?php echo esc_html__( 'Low stock alerts', 'gshoping' ); ?></h2>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="gshoping-inventory-export">
+				<input type="hidden" name="action" value="gshoping_export_inventory_csv">
+				<input type="hidden" name="report_type" value="low_stock">
+				<input type="hidden" name="branch_id" value="<?php echo esc_attr( $selected_branch ); ?>">
+				<?php wp_nonce_field( 'gshoping_export_inventory_csv' ); ?>
+				<?php submit_button( __( 'Export low-stock CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
+			</form>
+
 			<p><?php echo esc_html__( 'Items at or below their WooCommerce low-stock threshold are listed here. The selected store filter above also applies to this report. Set a product-specific low-stock amount in WooCommerce, or use the store-wide threshold.', 'gshoping' ); ?></p>
 			<table class="widefat striped">
 				<thead><tr>

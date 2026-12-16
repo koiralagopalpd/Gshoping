@@ -66,6 +66,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] Supplier-credit settlement: schema v9 tracks credited invoice balances and credit applications; authorized staff can apply a supplier's return credit to that same supplier's outstanding invoices. Transaction locks, duplicate request keys, over-application, invoice balance updates and admin controls passed real WordPress/WooCommerce integration and all five PHP quality checks in workflow #243.
 - [x] All-time supplier balance reconciliation: supplier-wise invoice totals, payments, credits issued/applied, unused credits, closing due and posted Accounts Payable balance are displayed together; credit applications are not double-counted. Differences remain visible for investigation, and access is limited to accounting-capable users.
 - [x] CSV exports for purchase activity, supplier balance reconciliation and the income statement: date validation, capability checks, nonces, UTF-8 BOM, CSV quoting and spreadsheet-formula protection are applied. Purchase order/receipt commitment values remain separate from supplier invoice liabilities.
+- [x] Inventory CSV exports: stock-on-hand (up to 1,000 balances) and low-stock (up to 500 matches from the first 5,000 scanned ledger rows) can be exported for all stores or the selected active store; capability, nonce, branch validation and spreadsheet-formula protection are enforced.
 
 ### Phase 5 — Point of Sale (POS)
 - [x] Responsive cashier screen, exact barcode/SKU lookup and editable cart preview (workflow #248 passed).

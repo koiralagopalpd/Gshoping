@@ -44,6 +44,7 @@ foreach ( $readiness_checks as $readiness_key => $readiness_check ) {
 wp_set_current_user( 1 );
 Gshoping_Admin::init();
 gshoping_integration_assert( has_action( 'admin_menu', array( 'Gshoping_Admin', 'menu' ) ), 'Gshoping admin menu is registered' );
+gshoping_integration_assert( has_action( 'admin_post_gshoping_export_inventory_csv', array( 'Gshoping_Admin', 'export_inventory_csv' ) ), 'Inventory CSV export handler is registered' );
 gshoping_integration_assert( current_user_can( 'gshoping_manage_settings' ), 'Administrator can review shop audit logs' );
 Gshoping_Audit::record( 'integration_audit_screen_test', 'test_object', 987, array( 'safe_field' => 'visible test detail' ) );
 ob_start();
@@ -1863,7 +1864,7 @@ $inventory_page_html = ob_get_clean();
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'gshoping_record_stock_movement' ), 'Inventory admin page renders the protected stock movement form' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Recent stock movements' ) && false !== strpos( $inventory_page_html, 'Gshoping Integration Sample' ), 'Inventory admin page renders recent product movement history' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Low stock alerts' ), 'Inventory admin page renders the low-stock report' );
-gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Stock valuation (weighted-average cost)' ), 'Inventory admin page renders stock valuation for authorized managers' );
+gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Stock valuation (weighted-average cost)' ) && false !== strpos( $inventory_page_html, 'Export stock-on-hand CSV' ) && false !== strpos( $inventory_page_html, 'Export low-stock CSV' ), 'Inventory admin page renders stock valuation for authorized managers' );
 ob_start();
 Gshoping_Suppliers::render_page();
 $supplier_page_html = ob_get_clean();
