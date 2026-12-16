@@ -1210,6 +1210,102 @@ foreach ( $receivables_after_payment['orders'] as $receivable_row ) {
 }
 gshoping_integration_assert( null === $settled_order_receivable, 'Paid COD order no longer appears as an outstanding customer receivable' );
 gshoping_integration_assert( '0.00' === $receivables_after_payment['unallocated_difference'], 'Customer receivables ledger remains reconciled after payment settlement' );
+
+$manual_invoice_id = Gshoping_Customer_Finance::create_invoice(
+	array(
+		'customer_name' => 'Manual Receivable Test Customer',
+		'customer_email' => 'manual-receivable@example.test',
+		'issue_date' => current_time( 'Y-m-d' ),
+		'due_date' => current_time( 'Y-m-d' ),
+		'description' => 'Manual customer invoice integration test',
+		'amount' => '100.00',
+		'request_key' => 'integration-customer-invoice-001',
+	)
+);
+gshoping_integration_assert( is_int( $manual_invoice_id ) && $manual_invoice_id > 0, 'Manual customer invoice posts successfully' );
+$manual_invoice_replay = Gshoping_Customer_Finance::create_invoice(
+	array(
+		'customer_name' => 'Manual Receivable Test Customer',
+		'customer_email' => 'manual-receivable@example.test',
+		'issue_date' => current_time( 'Y-m-d' ),
+		'due_date' => current_time( 'Y-m-d' ),
+		'description' => 'Manual customer invoice integration test',
+		'amount' => '100.00',
+		'request_key' => 'integration-customer-invoice-001',
+	)
+);
+gshoping_integration_assert( $manual_invoice_id === $manual_invoice_replay, 'Manual invoice request replay does not duplicate the invoice or journal' );
+$manual_invoice_report = Gshoping_Accounting::get_customer_receivables_reconciliation();
+$manual_invoice_row = null;
+foreach ( $manual_invoice_report['manual_invoices'] as $manual_row ) {
+	if ( $manual_invoice_id === $manual_row['invoice_id'] ) {
+		$manual_invoice_row = $manual_row;
+		break;
+	}
+}
+gshoping_integration_assert( $manual_invoice_row && '100.00' === $manual_invoice_row['receivable_balance'], 'Manual customer invoice appears as a separate receivable balance' );
+gshoping_integration_assert( '0.00' === $manual_invoice_report['unallocated_difference'], 'Manual invoice posting reconciles to the Accounts Receivable ledger' );
+$manual_receipt_1 = Gshoping_Customer_Finance::record_receipt(
+	array(
+		'invoice_id' => $manual_invoice_id,
+		'request_key' => 'integration-customer-receipt-001',
+		'amount' => '40.00',
+		'payment_method' => 'cash',
+		'paid_date' => current_time( 'Y-m-d' ),
+	)
+);
+gshoping_integration_assert( is_int( $manual_receipt_1 ) && $manual_receipt_1 > 0, 'Customer invoice accepts a partial cash receipt' );
+$manual_receipt_replay = Gshoping_Customer_Finance::record_receipt(
+	array(
+		'invoice_id' => $manual_invoice_id,
+		'request_key' => 'integration-customer-receipt-001',
+		'amount' => '40.00',
+		'payment_method' => 'cash',
+		'paid_date' => current_time( 'Y-m-d' ),
+	)
+);
+gshoping_integration_assert( $manual_receipt_1 === $manual_receipt_replay, 'Receipt request replay does not duplicate cash or receivable journals' );
+$manual_invoice_after_partial = Gshoping_Customer_Finance::get_invoices();
+$manual_invoice_current = null;
+foreach ( $manual_invoice_after_partial as $manual_row ) {
+	if ( $manual_invoice_id === (int) $manual_row->id ) {
+		$manual_invoice_current = $manual_row;
+		break;
+	}
+}
+gshoping_integration_assert( $manual_invoice_current && '40.00' === $manual_invoice_current->paid_amount && 'partial' === $manual_invoice_current->status, 'Partial receipt updates the invoice paid amount and status' );
+$manual_receipt_2 = Gshoping_Customer_Finance::record_receipt(
+	array(
+		'invoice_id' => $manual_invoice_id,
+		'request_key' => 'integration-customer-receipt-002',
+		'amount' => '60.00',
+		'payment_method' => 'bank',
+		'paid_date' => current_time( 'Y-m-d' ),
+	)
+);
+gshoping_integration_assert( is_int( $manual_receipt_2 ) && $manual_receipt_2 > 0, 'Customer invoice accepts a final bank receipt' );
+$manual_invoice_after_full = Gshoping_Customer_Finance::get_invoices();
+$manual_invoice_current = null;
+foreach ( $manual_invoice_after_full as $manual_row ) {
+	if ( $manual_invoice_id === (int) $manual_row->id ) {
+		$manual_invoice_current = $manual_row;
+		break;
+	}
+}
+gshoping_integration_assert( $manual_invoice_current && '100.00' === $manual_invoice_current->paid_amount && 'paid' === $manual_invoice_current->status, 'Full receipt closes the manual customer invoice' );
+$manual_overpayment = Gshoping_Customer_Finance::record_receipt(
+	array(
+		'invoice_id' => $manual_invoice_id,
+		'request_key' => 'integration-customer-receipt-over',
+		'amount' => '0.01',
+		'payment_method' => 'cash',
+		'paid_date' => current_time( 'Y-m-d' ),
+	)
+);
+gshoping_integration_assert( is_wp_error( $manual_overpayment ) && 'gshoping_customer_receipt_exceeds_balance' === $manual_overpayment->get_error_code(), 'Customer invoice rejects overpayment until customer-credit allocation is implemented' );
+$manual_receivables_final = Gshoping_Accounting::get_customer_receivables_reconciliation();
+gshoping_integration_assert( '0.00' === $manual_receivables_final['unallocated_difference'], 'Manual invoice and partial/final receipts reconcile exactly to the Accounts Receivable ledger' );
+
 // Refunds restore only quantities sold and are idempotent per refund.
 wp_set_current_user( 1 );
 $return_product = new WC_Product_Simple();
@@ -2573,6 +2669,6 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '16' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v16 after additive install' );
+gshoping_integration_assert( '17' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v17 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";

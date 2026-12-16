@@ -1947,8 +1947,30 @@ final class Gshoping_Accounting {
 			);
 		}
 
+		$invoice_table = $wpdb->prefix . 'gshoping_customer_invoices';
+		$manual_invoices = array();
+		$invoice_rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE status IN ('posted','partial','paid') ORDER BY issue_date ASC, id ASC", $invoice_table ) );
+		foreach ( $invoice_rows as $invoice ) {
+			$balance = round( (float) $invoice->amount - (float) $invoice->paid_amount, 2 );
+			$mapped_balance = round( $mapped_balance + $balance, 2 );
+			if ( $balance > 0.001 ) {
+				$manual_invoices[] = array(
+					'invoice_id' => (int) $invoice->id,
+					'invoice_number' => $invoice->invoice_number,
+					'invoice_date' => $invoice->issue_date,
+					'due_date' => $invoice->due_date,
+					'customer_id' => (int) $invoice->customer_id,
+					'customer' => $invoice->customer_name,
+					'email' => $invoice->customer_email,
+					'status' => $invoice->status,
+					'invoice_total' => number_format( (float) $invoice->amount, 2, '.', '' ),
+					'receivable_balance' => number_format( $balance, 2, '.', '' ),
+				);
+			}
+		}
 		return array(
 			'orders' => $report,
+			'manual_invoices' => $manual_invoices,
 			'ledger_balance' => number_format( $ledger_balance, 2, '.', '' ),
 			'mapped_balance' => number_format( $mapped_balance, 2, '.', '' ),
 			'unallocated_difference' => number_format( round( $ledger_balance - $mapped_balance, 2 ), 2, '.', '' ),
@@ -1991,6 +2013,25 @@ final class Gshoping_Accounting {
 			$customers[ $key ]['order_count']++;
 			$customers[ $key ]['outstanding_cents'] += $amount['cents'];
 			$total_cents += $amount['cents'];
+		}
+		foreach ( $reconciliation['manual_invoices'] as $invoice_row ) {
+			$email = sanitize_email( $invoice_row['email'] );
+			$key = ! empty( $invoice_row['customer_id'] ) ? 'customer-' . absint( $invoice_row['customer_id'] ) : ( '' !== $email ? 'email-' . strtolower( $email ) : 'manual-invoice-' . absint( $invoice_row['invoice_id'] ) );
+			if ( ! isset( $customers[ $key ] ) ) {
+				$customers[ $key ] = array(
+					'customer_id' => absint( $invoice_row['customer_id'] ),
+					'customer' => $invoice_row['customer'],
+					'email' => $email,
+					'order_count' => 0,
+					'outstanding_cents' => 0,
+				);
+			}
+			$amount = self::parse_amount( $invoice_row['receivable_balance'] );
+			if ( ! is_wp_error( $amount ) ) {
+				$customers[ $key ]['order_count']++;
+				$customers[ $key ]['outstanding_cents'] += $amount['cents'];
+				$total_cents += $amount['cents'];
+			}
 		}
 		foreach ( $customers as &$customer ) {
 			$customer['outstanding'] = self::cents_to_decimal( $customer['outstanding_cents'] );
@@ -2827,6 +2868,9 @@ final class Gshoping_Accounting {
 		}
 		fwrite( $output, pack( 'C*', 239, 187, 191 ) );
 		fputcsv( $output, array( 'Order', 'Date', 'Customer', 'Email', 'Status', 'Order total', 'Receivable balance' ), ',', '"', '\\' );
+		foreach ( $report['manual_invoices'] as $row ) {
+			fputcsv( $output, array( self::csv_safe_value( $row['invoice_number'] ), $row['invoice_date'], self::csv_safe_value( $row['customer'] ), self::csv_safe_value( $row['email'] ), self::csv_safe_value( ucfirst( $row['status'] ) ), $row['invoice_total'], $row['receivable_balance'] ), ',', '"', '\\' );
+		}
 		foreach ( $report['orders'] as $row ) {
 			fputcsv(
 				$output,
@@ -3442,7 +3486,16 @@ final class Gshoping_Accounting {
 					</tr>
 				</tfoot>
 			</table>
-			<p><?php echo esc_html__( 'This read-only report groups supported online WooCommerce revenue, payment settlement, refund and cancellation journals by order. Other postings to Accounts Receivable remain visible as an unallocated difference. It does not create customer invoices or manage manual/partial receipts.', 'gshoping' ); ?></p>
+			<p><?php echo esc_html__( 'Manual customer invoices and receipts are tracked separately from WooCommerce/POS orders. Customer invoice totals do not include calculated tax and are not statutory tax invoices.', 'gshoping' ); ?></p>
+			<table class="widefat striped">
+				<thead><tr><th><?php echo esc_html__( 'Manual invoice', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Customer', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Email', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Due date', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Invoice total', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Outstanding', 'gshoping' ); ?></th></tr></thead>
+				<tbody>
+				<?php if ( empty( $customer_receivables['manual_invoices'] ) ) : ?><tr><td colspan="6"><?php echo esc_html__( 'No manual customer invoices are outstanding.', 'gshoping' ); ?></td></tr>
+				<?php else : foreach ( $customer_receivables['manual_invoices'] as $manual_invoice ) : ?>
+					<tr><td><?php echo esc_html( $manual_invoice['invoice_number'] ); ?></td><td><?php echo esc_html( $manual_invoice['customer'] ); ?></td><td><?php echo esc_html( $manual_invoice['email'] ); ?></td><td><?php echo esc_html( $manual_invoice['due_date'] ); ?></td><td><?php echo esc_html( $manual_invoice['invoice_total'] ); ?></td><td><?php echo esc_html( $manual_invoice['receivable_balance'] ); ?></td></tr>
+				<?php endforeach; endif; ?>
+				</tbody>
+			</table>
 			<table class="widefat striped">
 				<thead><tr>
 					<th><?php echo esc_html__( 'Order', 'gshoping' ); ?></th>

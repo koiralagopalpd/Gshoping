@@ -379,6 +379,50 @@ final class Gshoping_Installer {
 			KEY account_entry (account_id, entry_id)
 		) ENGINE=InnoDB {$charset};";
 
+		$tables[] = "CREATE TABLE {$prefix}customer_invoices (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			invoice_number varchar(40) NOT NULL,
+			request_key varchar(191) NOT NULL,
+			customer_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			customer_name varchar(190) NOT NULL,
+			customer_email varchar(190) NOT NULL DEFAULT '',
+			issue_date date NOT NULL,
+			due_date date NOT NULL,
+			description varchar(255) NOT NULL,
+			amount decimal(20,2) NOT NULL,
+			paid_amount decimal(20,2) NOT NULL DEFAULT 0.00,
+			status varchar(20) NOT NULL DEFAULT 'pending',
+			journal_entry_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+			created_at datetime NOT NULL,
+			updated_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY invoice_number (invoice_number),
+			UNIQUE KEY request_key (request_key),
+			KEY customer_status (customer_id, status),
+			KEY customer_email (customer_email),
+			KEY due_date (due_date)
+		) ENGINE=InnoDB {$charset};";
+
+		$tables[] = "CREATE TABLE {$prefix}customer_receipts (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			receipt_number varchar(40) NOT NULL,
+			invoice_id bigint(20) unsigned NOT NULL,
+			request_key varchar(191) NOT NULL,
+			amount decimal(20,2) NOT NULL,
+			payment_method varchar(20) NOT NULL,
+			paid_date date NOT NULL,
+			status varchar(20) NOT NULL DEFAULT 'pending',
+			journal_entry_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY receipt_number (receipt_number),
+			UNIQUE KEY request_key (request_key),
+			KEY invoice_lookup (invoice_id),
+			KEY paid_date (paid_date)
+		) ENGINE=InnoDB {$charset};";
+
 		$tables[] = "CREATE TABLE {$prefix}bank_reconciliations (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			account_id bigint(20) unsigned NOT NULL,
@@ -428,7 +472,7 @@ final class Gshoping_Installer {
 		}
 
 		// The table names are built only from the trusted WordPress prefix.
-		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'supplier_invoices', $prefix . 'supplier_payments', $prefix . 'purchase_returns', $prefix . 'purchase_return_items', $prefix . 'supplier_credits', $prefix . 'supplier_credit_applications', $prefix . 'pos_register_sessions', $prefix . 'pos_parked_sales', $prefix . 'pos_returns', $prefix . 'pos_return_items', $prefix . 'accounts', $prefix . 'journal_entries', $prefix . 'journal_lines', $prefix . 'bank_reconciliations', $prefix . 'bank_reconciliation_matches', $prefix . 'audit_logs' );
+		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'supplier_invoices', $prefix . 'supplier_payments', $prefix . 'purchase_returns', $prefix . 'purchase_return_items', $prefix . 'supplier_credits', $prefix . 'supplier_credit_applications', $prefix . 'pos_register_sessions', $prefix . 'pos_parked_sales', $prefix . 'pos_returns', $prefix . 'pos_return_items', $prefix . 'accounts', $prefix . 'journal_entries', $prefix . 'journal_lines', $prefix . 'customer_invoices', $prefix . 'customer_receipts', $prefix . 'bank_reconciliations', $prefix . 'bank_reconciliation_matches', $prefix . 'audit_logs' );
 		foreach ( $required_tables as $table_name ) {
 			$found_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
 			if ( $table_name !== $found_table ) {
