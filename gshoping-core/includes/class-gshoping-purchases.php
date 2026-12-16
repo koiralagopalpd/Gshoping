@@ -244,6 +244,95 @@ final class Gshoping_Purchases {
 	}
 
 	/**
+	 * Summarize purchase orders, received goods, supplier invoices, payments and returns.
+	 *
+	 * Purchase orders and receipts are operational lifecycle values; they are not added
+	 * to supplier invoice totals, which would double-count the same stock purchase.
+	 *
+	 * @param string $from_date Inclusive start date.
+	 * @param string $to_date Inclusive end date.
+	 * @return array|WP_Error
+	 */
+	public static function get_purchase_report( $from_date, $to_date ) {
+		global $wpdb;
+		$from_date = sanitize_text_field( $from_date );
+		$to_date = sanitize_text_field( $to_date );
+		$from = DateTime::createFromFormat( '!Y-m-d', $from_date );
+		$to = DateTime::createFromFormat( '!Y-m-d', $to_date );
+		if ( ! $from || $from->format( 'Y-m-d' ) !== $from_date || ! $to || $to->format( 'Y-m-d' ) !== $to_date || $from_date > $to_date ) {
+			return new WP_Error( 'gshoping_purchase_report_date_invalid', __( 'Choose a valid purchase report date range.', 'gshoping' ) );
+		}
+
+		$orders = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT COUNT(*) AS order_count, COALESCE(SUM(subtotal), 0) AS ordered_value
+				FROM %i WHERE order_date BETWEEN %s AND %s',
+				$wpdb->prefix . 'gshoping_purchase_orders',
+				$from_date,
+				$to_date
+			)
+		);
+		$receipts = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT COUNT(DISTINCT r.id) AS receipt_count, COALESCE(SUM(ri.total_cost), 0) AS received_value
+				FROM %i r
+				INNER JOIN %i ri ON ri.receipt_id = r.id
+				WHERE DATE(r.received_at) BETWEEN %s AND %s',
+				$wpdb->prefix . 'gshoping_purchase_receipts',
+				$wpdb->prefix . 'gshoping_purchase_receipt_items',
+				$from_date,
+				$to_date
+			)
+		);
+		$invoices = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT COUNT(*) AS invoice_count, COALESCE(SUM(amount), 0) AS invoice_value,
+					COALESCE(SUM(paid_amount), 0) AS invoice_paid, COALESCE(SUM(credited_amount), 0) AS invoice_credited
+				FROM %i WHERE invoice_date BETWEEN %s AND %s',
+				$wpdb->prefix . 'gshoping_supplier_invoices',
+				$from_date,
+				$to_date
+			)
+		);
+		$payments = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT COUNT(*) AS payment_count, COALESCE(SUM(amount), 0) AS payment_value
+				FROM %i WHERE DATE(paid_at) BETWEEN %s AND %s',
+				$wpdb->prefix . 'gshoping_supplier_payments',
+				$from_date,
+				$to_date
+			)
+		);
+		$returns = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT COUNT(*) AS return_count, COALESCE(SUM(credit_amount), 0) AS return_credit
+				FROM %i WHERE DATE(returned_at) BETWEEN %s AND %s',
+				$wpdb->prefix . 'gshoping_purchase_returns',
+				$from_date,
+				$to_date
+			)
+		);
+
+		return array(
+			'from_date' => $from_date,
+			'to_date' => $to_date,
+			'purchase_order_count' => (int) $orders->order_count,
+			'ordered_value' => wc_format_decimal( $orders->ordered_value, 2 ),
+			'receipt_count' => (int) $receipts->receipt_count,
+			'received_value' => wc_format_decimal( $receipts->received_value, 2 ),
+			'invoice_count' => (int) $invoices->invoice_count,
+			'invoice_value' => wc_format_decimal( $invoices->invoice_value, 2 ),
+			'invoice_paid' => wc_format_decimal( $invoices->invoice_paid, 2 ),
+			'invoice_credited' => wc_format_decimal( $invoices->invoice_credited, 2 ),
+			'payment_count' => (int) $payments->payment_count,
+			'payment_value' => wc_format_decimal( $payments->payment_value, 2 ),
+			'return_count' => (int) $returns->return_count,
+			'return_credit' => wc_format_decimal( $returns->return_credit, 2 ),
+			'net_invoiced_due' => wc_format_decimal( (float) $invoices->invoice_value - (float) $invoices->invoice_paid - (float) $invoices->invoice_credited, 2 ),
+		);
+	}
+
+	/**
 	 * Render purchase order form and recent orders.
 	 */
 	public static function render_page() {
@@ -272,6 +361,9 @@ final class Gshoping_Purchases {
 				100
 			)
 		);
+		$report_from = isset( $_GET['report_from'] ) ? sanitize_text_field( wp_unslash( $_GET['report_from'] ) ) : current_time( 'Y-01-01' );
+		$report_to = isset( $_GET['report_to'] ) ? sanitize_text_field( wp_unslash( $_GET['report_to'] ) ) : current_time( 'Y-m-d' );
+		$purchase_report = self::get_purchase_report( $report_from, $report_to );
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Purchase orders', 'gshoping' ); ?></h1>
@@ -345,6 +437,29 @@ final class Gshoping_Purchases {
 				<?php endforeach; ?>
 			<?php endif; ?>
 			</tbody></table>
+
+			<h2><?php echo esc_html__( 'Purchase activity report', 'gshoping' ); ?></h2>
+			<p><?php echo esc_html__( 'Purchase orders, goods receipts, supplier invoices, payments and return credits are reported as separate lifecycle totals. Do not add order or receipt values to invoice values: they may represent the same stock purchase.', 'gshoping' ); ?></p>
+			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+				<input type="hidden" name="page" value="gshoping-purchase-orders">
+				<label for="gshoping-purchase-report-from"><?php echo esc_html__( 'From', 'gshoping' ); ?></label>
+				<input type="date" id="gshoping-purchase-report-from" name="report_from" value="<?php echo esc_attr( $report_from ); ?>">
+				<label for="gshoping-purchase-report-to"><?php echo esc_html__( 'To', 'gshoping' ); ?></label>
+				<input type="date" id="gshoping-purchase-report-to" name="report_to" value="<?php echo esc_attr( $report_to ); ?>">
+				<?php submit_button( __( 'View purchase report', 'gshoping' ), 'secondary', 'submit', false ); ?>
+			</form>
+			<?php if ( is_wp_error( $purchase_report ) ) : ?>
+				<p class="notice notice-error inline"><?php echo esc_html( $purchase_report->get_error_message() ); ?></p>
+			<?php else : ?>
+				<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Measure', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Count', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th></tr></thead><tbody>
+					<tr><td><?php echo esc_html__( 'Purchase orders (commitment)', 'gshoping' ); ?></td><td><?php echo esc_html( $purchase_report['purchase_order_count'] ); ?></td><td><?php echo esc_html( $purchase_report['ordered_value'] ); ?></td></tr>
+					<tr><td><?php echo esc_html__( 'Goods receipts (received stock cost)', 'gshoping' ); ?></td><td><?php echo esc_html( $purchase_report['receipt_count'] ); ?></td><td><?php echo esc_html( $purchase_report['received_value'] ); ?></td></tr>
+					<tr><td><?php echo esc_html__( 'Supplier invoices', 'gshoping' ); ?></td><td><?php echo esc_html( $purchase_report['invoice_count'] ); ?></td><td><?php echo esc_html( $purchase_report['invoice_value'] ); ?></td></tr>
+					<tr><td><?php echo esc_html__( 'Payments made', 'gshoping' ); ?></td><td><?php echo esc_html( $purchase_report['payment_count'] ); ?></td><td><?php echo esc_html( $purchase_report['payment_value'] ); ?></td></tr>
+					<tr><td><?php echo esc_html__( 'Supplier return credits', 'gshoping' ); ?></td><td><?php echo esc_html( $purchase_report['return_count'] ); ?></td><td><?php echo esc_html( $purchase_report['return_credit'] ); ?></td></tr>
+					<tr><th><?php echo esc_html__( 'Invoice balance for invoices dated in this period', 'gshoping' ); ?></th><th>—</th><th><?php echo esc_html( $purchase_report['net_invoiced_due'] ); ?></th></tr>
+				</tbody></table>
+			<?php endif; ?>
 		</div>
 		<?php
 	}

@@ -2504,6 +2504,14 @@ gshoping_integration_assert( is_wp_error( $pos_return_over ) && 'gshoping_pos_re
 
 // Keep the POS order because its immutable sale and return journals reference it.
 
+$purchase_report = Gshoping_Purchases::get_purchase_report( '2026-12-14', current_time( 'Y-m-d' ) );
+gshoping_integration_assert( ! is_wp_error( $purchase_report ), 'Purchase report accepts a valid inclusive date range' );
+gshoping_integration_assert( $purchase_report && $purchase_report['purchase_order_count'] >= 1 && (float) $purchase_report['ordered_value'] >= 115.00, 'Purchase report totals purchase orders independently from supplier invoices' );
+gshoping_integration_assert( $purchase_report && $purchase_report['receipt_count'] >= 1 && (float) $purchase_report['received_value'] >= 115.00, 'Purchase report totals actual received goods at recorded receipt cost' );
+gshoping_integration_assert( $purchase_report && (float) $purchase_report['invoice_value'] >= 1100.00 && (float) $purchase_report['payment_value'] >= 1000.00 && (float) $purchase_report['return_credit'] >= 10.00, 'Purchase report separately totals supplier invoices, payments and return credits' );
+$invalid_purchase_report = Gshoping_Purchases::get_purchase_report( '2026-02-30', current_time( 'Y-m-d' ) );
+gshoping_integration_assert( is_wp_error( $invalid_purchase_report ) && 'gshoping_purchase_report_date_invalid' === $invalid_purchase_report->get_error_code(), 'Purchase report rejects impossible calendar dates' );
+
 wp_delete_post( $second_batch_product_id, true );
 wp_delete_post( $product_id, true );
 wp_delete_post( $duplicate_id, true );
