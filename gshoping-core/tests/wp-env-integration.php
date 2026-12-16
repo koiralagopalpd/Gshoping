@@ -2576,21 +2576,6 @@ gshoping_integration_assert(
 $performance_actual_refund_item = ! is_wp_error( $performance_refund ) ? reset( $performance_refund->get_items( 'line_item' ) ) : false;
 $performance_expected_quantity = (float) $performance_before_product['quantity'] + 0.75;
 $performance_expected_net = (float) $performance_before_product['net_sales'] + (float) $performance_refund_line->get_total() - $performance_refund_net;
-error_log(
-	'Gshoping refund report diagnostic: ' . wp_json_encode(
-		array(
-			'refund_quantity' => $performance_actual_refund_item ? $performance_actual_refund_item->get_quantity() : null,
-			'refund_product_id' => $performance_actual_refund_item ? $performance_actual_refund_item->get_product_id() : null,
-			'refund_total' => $performance_actual_refund_item ? $performance_actual_refund_item->get_total() : null,
-			'before_quantity' => $performance_before_product ? $performance_before_product['quantity'] : null,
-			'after_quantity' => $performance_after_product ? $performance_after_product['quantity'] : null,
-			'expected_quantity' => $performance_expected_quantity,
-			'before_net' => $performance_before_product ? $performance_before_product['net_sales'] : null,
-			'after_net' => $performance_after_product ? $performance_after_product['net_sales'] : null,
-			'expected_net' => $performance_expected_net,
-		)
-	)
-);
 gshoping_integration_assert(
 	$performance_before_product && $performance_after_product &&
 	abs( (float) $performance_after_product['quantity'] - $performance_expected_quantity ) < 0.00001,

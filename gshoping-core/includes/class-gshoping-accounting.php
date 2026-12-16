@@ -2344,7 +2344,7 @@ final class Gshoping_Accounting {
 	/**
 	 * Build product, category and cashier performance summaries from WooCommerce orders.
 	 *
-	 * Product line totals exclude tax, shipping and refunds. Category totals are split
+	 * Product line totals exclude tax and shipping; refunds are deducted. Category totals are split
 	 * evenly across a product's assigned categories to prevent category double-counting.
 	 * POS cashier attribution comes only from the linked register session.
 	 *
@@ -2475,6 +2475,51 @@ final class Gshoping_Accounting {
 						}
 						$categories[ $category_key ]['net_sales'] += $base_share + ( $index < $remainder ? 1 : 0 );
 					}
+				}
+				// WooCommerce stores refund line quantities and totals as negative values.
+				// Subtract their absolute values from the same product, cashier and category
+				// aggregates used for the original sale.
+				foreach ( $order->get_refunds() as $refund ) {
+					foreach ( $refund->get_items( 'line_item' ) as $refund_item ) {
+						if ( ! $refund_item instanceof WC_Order_Item_Product ) {
+							continue;
+						}
+					$refund_product_id = absint( $refund_item->get_product_id() );
+					$refund_quantity = abs( (float) $refund_item->get_quantity() );
+					if ( ! $refund_product_id || $refund_quantity <= 0 || ! isset( $products[ $refund_product_id ] ) ) {
+							continue;
+						}
+					$refund_gross = abs( $to_cents( $refund_item->get_subtotal() ) );
+					$refund_net = abs( $to_cents( $refund_item->get_total() ) );
+					$refund_discount = max( 0, $refund_gross - $refund_net );
+					$products[ $refund_product_id ]['quantity'] = max( 0, $products[ $refund_product_id ]['quantity'] - $refund_quantity );
+					$products[ $refund_product_id ]['gross'] = max( 0, $products[ $refund_product_id ]['gross'] - $refund_gross );
+					$products[ $refund_product_id ]['discounts'] = max( 0, $products[ $refund_product_id ]['discounts'] - $refund_discount );
+					$products[ $refund_product_id ]['net_sales'] = max( 0, $products[ $refund_product_id ]['net_sales'] - $refund_net );
+					$staff[ $staff_key ]['quantity'] = max( 0, $staff[ $staff_key ]['quantity'] - $refund_quantity );
+					$staff[ $staff_key ]['net_sales'] = max( 0, $staff[ $staff_key ]['net_sales'] - $refund_net );
+
+					$refund_terms = get_the_terms( $refund_product_id, 'product_cat' );
+					$refund_valid_terms = is_array( $refund_terms ) ? array_values( $refund_terms ) : array();
+					if ( empty( $refund_valid_terms ) ) {
+						$refund_valid_terms = array(
+							(object) array(
+								'term_id' => 0,
+								'name' => __( 'Uncategorized', 'gshoping' ),
+							)
+						);
+					}
+					$refund_category_count = count( $refund_valid_terms );
+					$refund_base_share = intdiv( $refund_net, $refund_category_count );
+					$refund_remainder = $refund_net % $refund_category_count;
+					foreach ( $refund_valid_terms as $refund_index => $refund_term ) {
+						$refund_category_key = 'category-' . absint( $refund_term->term_id );
+						if ( isset( $categories[ $refund_category_key ] ) ) {
+							$refund_category_share = $refund_base_share + ( $refund_index < $refund_remainder ? 1 : 0 );
+							$categories[ $refund_category_key ]['net_sales'] = max( 0, $categories[ $refund_category_key ]['net_sales'] - $refund_category_share );
+						}
+					}
+				}
 				}
 			}
 			$page++;
