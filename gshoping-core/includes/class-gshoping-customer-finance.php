@@ -91,7 +91,10 @@ final class Gshoping_Customer_Finance {
 			return new WP_Error( 'gshoping_customer_invoice_fields_invalid', __( 'Enter a customer name, valid dates, description and positive amount. Due date cannot precede issue date.', 'gshoping' ) );
 		}
 		$table = $wpdb->prefix . 'gshoping_customer_invoices';
-		$existing = $wpdb->get_row( $wpdb->prepare( 'SELECT id, status FROM %i WHERE request_key = %s', $table, $request_key ) );
+		$existing = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE request_key = %s', $table, $request_key ) );
+		if ( $existing && ( $existing->customer_name !== substr( $name, 0, 190 ) || $existing->customer_email !== $email || (int) $existing->customer_id !== $customer_id || $existing->issue_date !== $issue_date || $existing->due_date !== $due_date || $existing->description !== substr( $description, 0, 255 ) || abs( (float) $existing->amount - ( $cents / 100 ) ) > 0.001 ) ) {
+			return new WP_Error( 'gshoping_customer_invoice_key_conflict', __( 'This request key has already been used for different invoice details.', 'gshoping' ) );
+		}
 		if ( $existing && 'posted' === $existing->status ) {
 			return (int) $existing->id;
 		}
@@ -140,19 +143,47 @@ final class Gshoping_Customer_Finance {
 				'source_type' => 'customer_invoice',
 				'source_id' => $invoice_id,
 				'lines' => array(
-					array( 'account_id' => $ar_id, 'debit' => $invoice->amount, 'credit' => '0.00', 'memo' => $invoice->invoice_number ),
-					array( 'account_id' => $sales_id, 'debit' => '0.00', 'credit' => $invoice->amount, 'memo' => $invoice->description ),
+					array(
+						'account_id' => $ar_id,
+						'debit' => $invoice->amount,
+						'credit' => '0.00',
+						'memo' => $invoice->invoice_number,
+					),
+					array(
+						'account_id' => $sales_id,
+						'debit' => '0.00',
+						'credit' => $invoice->amount,
+						'memo' => $invoice->description,
+					),
 				),
 			)
 		);
 		if ( is_wp_error( $journal_id ) ) {
 			return $journal_id;
 		}
-		$updated = $wpdb->update( $table, array( 'status' => 'posted', 'journal_entry_id' => absint( $journal_id ), 'updated_at' => current_time( 'mysql', true ) ), array( 'id' => $invoice_id ), array( '%s', '%d', '%s' ), array( '%d' ) );
+		$updated = $wpdb->update(
+			$table,
+			array(
+				'status' => 'posted',
+				'journal_entry_id' => absint( $journal_id ),
+				'updated_at' => current_time( 'mysql', true ),
+			),
+			array( 'id' => $invoice_id ),
+			array( '%s', '%d', '%s' ),
+			array( '%d' )
+		);
 		if ( false === $updated ) {
 			return new WP_Error( 'gshoping_customer_invoice_post_update_failed', __( 'The journal posted, but invoice status could not be updated. Retry the same request safely.', 'gshoping' ) );
 		}
-		Gshoping_Audit::record( 'customer_invoice_posted', 'customer_invoice', $invoice_id, array( 'invoice_number' => $invoice->invoice_number, 'amount' => $invoice->amount ) );
+		Gshoping_Audit::record(
+			'customer_invoice_posted',
+			'customer_invoice',
+			$invoice_id,
+			array(
+				'invoice_number' => $invoice->invoice_number,
+				'amount' => $invoice->amount,
+			)
+		);
 		return $invoice_id;
 	}
 
@@ -172,7 +203,13 @@ final class Gshoping_Customer_Finance {
 		$paid_date = sanitize_text_field( isset( $input['paid_date'] ) ? $input['paid_date'] : '' );
 		$method = sanitize_key( isset( $input['payment_method'] ) ? $input['payment_method'] : '' );
 		$cents = self::amount_cents( isset( $input['amount'] ) ? $input['amount'] : '' );
-		$codes = array( 'cash' => '1000', 'bank' => '1010', 'cheque' => '1010', 'card' => '1020', 'other' => '1030' );
+		$codes = array(
+			'cash' => '1000',
+			'bank' => '1010',
+			'cheque' => '1010',
+			'card' => '1020',
+			'other' => '1030',
+		);
 		if ( ! $invoice_id || strlen( $request_key ) < 8 || strlen( $request_key ) > 191 || ! self::valid_date( $paid_date ) || ! isset( $codes[ $method ] ) || is_wp_error( $cents ) ) {
 			return new WP_Error( 'gshoping_customer_receipt_fields_invalid', __( 'Receipt details are invalid.', 'gshoping' ) );
 		}
@@ -187,13 +224,13 @@ final class Gshoping_Customer_Finance {
 			if ( ! $invoice || 'posted' !== $invoice->status ) {
 				return new WP_Error( 'gshoping_customer_invoice_unavailable', __( 'Only posted customer invoices can receive payments.', 'gshoping' ) );
 			}
-			$existing = $wpdb->get_row( $wpdb->prepare( 'SELECT id, status FROM %i WHERE request_key = %s', $receipt_table, $request_key ) );
+			$existing = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE request_key = %s', $receipt_table, $request_key ) );
+			if ( $existing && ( (int) $existing->invoice_id !== $invoice_id || abs( (float) $existing->amount - ( $cents / 100 ) ) > 0.001 || $existing->payment_method !== $method || $existing->paid_date !== $paid_date ) ) {
+				return new WP_Error( 'gshoping_customer_receipt_key_conflict', __( 'This request key has already been used for different receipt details.', 'gshoping' ) );
+			}
 			if ( $existing && 'posted' === $existing->status ) {
 				self::refresh_invoice_paid_total( $invoice_id );
 				return (int) $existing->id;
-			}
-			if ( $existing && (int) $wpdb->get_var( $wpdb->prepare( 'SELECT invoice_id FROM %i WHERE id = %d', $receipt_table, $existing->id ) ) !== $invoice_id ) {
-				return new WP_Error( 'gshoping_customer_receipt_key_conflict', __( 'This request key belongs to a different invoice.', 'gshoping' ) );
 			}
 			$reserved = (float) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(amount), 0) FROM %i WHERE invoice_id = %d AND status IN ('pending','posted') AND request_key <> %s", $receipt_table, $invoice_id, $request_key ) );
 			$remaining = round( (float) $invoice->amount - $reserved, 2 );
@@ -236,20 +273,48 @@ final class Gshoping_Customer_Finance {
 					'source_type' => 'customer_receipt',
 					'source_id' => $receipt_id,
 					'lines' => array(
-						array( 'account_id' => $cash_id, 'debit' => $receipt->amount, 'credit' => '0.00', 'memo' => $receipt->receipt_number ),
-						array( 'account_id' => $ar_id, 'debit' => '0.00', 'credit' => $receipt->amount, 'memo' => 'Invoice ' . $invoice->invoice_number ),
+						array(
+							'account_id' => $cash_id,
+							'debit' => $receipt->amount,
+							'credit' => '0.00',
+							'memo' => $receipt->receipt_number,
+						),
+						array(
+							'account_id' => $ar_id,
+							'debit' => '0.00',
+							'credit' => $receipt->amount,
+							'memo' => 'Invoice ' . $invoice->invoice_number,
+						),
 					),
 				)
 			);
 			if ( is_wp_error( $journal_id ) ) {
 				return $journal_id;
 			}
-			$wpdb->update( $receipt_table, array( 'status' => 'posted', 'journal_entry_id' => absint( $journal_id ) ), array( 'id' => $receipt_id ), array( '%s', '%d' ), array( '%d' ) );
+			$wpdb->update(
+				$receipt_table,
+				array(
+					'status' => 'posted',
+					'journal_entry_id' => absint( $journal_id ),
+				),
+				array( 'id' => $receipt_id ),
+				array( '%s', '%d' ),
+				array( '%d' )
+			);
 			$paid_total = self::refresh_invoice_paid_total( $invoice_id );
 			if ( is_wp_error( $paid_total ) ) {
 				return $paid_total;
 			}
-			Gshoping_Audit::record( 'customer_receipt_posted', 'customer_receipt', $receipt_id, array( 'receipt_number' => $receipt->receipt_number, 'invoice_id' => $invoice_id, 'amount' => $receipt->amount ) );
+			Gshoping_Audit::record(
+				'customer_receipt_posted',
+				'customer_receipt',
+				$receipt_id,
+				array(
+					'receipt_number' => $receipt->receipt_number,
+					'invoice_id' => $invoice_id,
+					'amount' => $receipt->amount,
+				)
+			);
 			return $receipt_id;
 		} finally {
 			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
@@ -272,7 +337,17 @@ final class Gshoping_Customer_Finance {
 			return new WP_Error( 'gshoping_customer_invoice_balance_invalid', __( 'Receipt totals exceed the invoice amount or invoice is missing. Manual review is required.', 'gshoping' ) );
 		}
 		$status = $paid >= (float) $invoice->amount - 0.001 ? 'paid' : ( $paid > 0 ? 'partial' : 'posted' );
-		$updated = $wpdb->update( $invoice_table, array( 'paid_amount' => number_format( $paid, 2, '.', '' ), 'status' => $status, 'updated_at' => current_time( 'mysql', true ) ), array( 'id' => absint( $invoice_id ) ), array( '%s', '%s', '%s' ), array( '%d' ) );
+		$updated = $wpdb->update(
+			$invoice_table,
+			array(
+				'paid_amount' => number_format( $paid, 2, '.', '' ),
+				'status' => $status,
+				'updated_at' => current_time( 'mysql', true ),
+			),
+			array( 'id' => absint( $invoice_id ) ),
+			array( '%s', '%s', '%s' ),
+			array( '%d' )
+		);
 		return false === $updated ? new WP_Error( 'gshoping_customer_invoice_balance_save_failed', __( 'The invoice balance could not be updated.', 'gshoping' ) ) : number_format( $paid, 2, '.', '' );
 	}
 
@@ -306,6 +381,16 @@ final class Gshoping_Customer_Finance {
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Customer invoices and receipts', 'gshoping' ); ?></h1>
+			<?php if ( isset( $_GET['invoice_result'] ) && 'saved' === sanitize_key( wp_unslash( $_GET['invoice_result'] ) ) ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Customer invoice posted.', 'gshoping' ); ?></p></div>
+			<?php elseif ( isset( $_GET['invoice_result'] ) && 'error' === sanitize_key( wp_unslash( $_GET['invoice_result'] ) ) ) : ?>
+				<div class="notice notice-error"><p><?php echo esc_html__( 'Customer invoice could not be posted. Check the details and accounting accounts.', 'gshoping' ); ?></p></div>
+			<?php endif; ?>
+			<?php if ( isset( $_GET['receipt_result'] ) && 'saved' === sanitize_key( wp_unslash( $_GET['receipt_result'] ) ) ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Customer receipt recorded.', 'gshoping' ); ?></p></div>
+			<?php elseif ( isset( $_GET['receipt_result'] ) && 'error' === sanitize_key( wp_unslash( $_GET['receipt_result'] ) ) ) : ?>
+				<div class="notice notice-error"><p><?php echo esc_html__( 'Customer receipt could not be recorded. Check the remaining balance and payment details.', 'gshoping' ); ?></p></div>
+			<?php endif; ?>
 			<p><?php echo esc_html__( 'These are standalone manual receivables, separate from WooCommerce and POS orders. This simple invoice form does not calculate tax and is not an IRD/CBMS tax invoice.', 'gshoping' ); ?></p>
 			<h2><?php echo esc_html__( 'Create customer invoice', 'gshoping' ); ?></h2>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -323,23 +408,48 @@ final class Gshoping_Customer_Finance {
 				<?php submit_button( __( 'Create and post invoice', 'gshoping' ) ); ?>
 			</form>
 			<h2><?php echo esc_html__( 'Customer invoices', 'gshoping' ); ?></h2>
-			<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Invoice', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Customer', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Issue / due', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Paid', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Balance', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Status', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Record receipt', 'gshoping' ); ?></th></tr></thead><tbody>
-			<?php if ( empty( $invoices ) ) : ?><tr><td colspan="8"><?php echo esc_html__( 'No manual customer invoices yet.', 'gshoping' ); ?></td></tr><?php else : foreach ( $invoices as $invoice ) : ?>
-				<tr>
-					<td><?php echo esc_html( $invoice->invoice_number ); ?></td><td><?php echo esc_html( $invoice->customer_name . ( $invoice->customer_email ? ' (' . $invoice->customer_email . ')' : '' ) ); ?></td><td><?php echo esc_html( $invoice->issue_date . ' / ' . $invoice->due_date ); ?></td><td><?php echo esc_html( $invoice->amount ); ?></td><td><?php echo esc_html( $invoice->paid_amount ); ?></td><td><?php echo esc_html( number_format( (float) $invoice->amount - (float) $invoice->paid_amount, 2, '.', '' ) ); ?></td><td><?php echo esc_html( ucfirst( $invoice->status ) ); ?></td>
-					<td><?php if ( (float) $invoice->amount - (float) $invoice->paid_amount > 0.001 ) : ?>
-						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-							<input type="hidden" name="action" value="gshoping_record_customer_receipt"><input type="hidden" name="invoice_id" value="<?php echo esc_attr( $invoice->id ); ?>"><input type="hidden" name="request_key" value="<?php echo esc_attr( wp_generate_uuid4() ); ?>">
-							<?php wp_nonce_field( 'gshoping_record_customer_receipt_' . $invoice->id ); ?>
-							<input type="number" name="amount" min="0.01" max="<?php echo esc_attr( number_format( (float) $invoice->amount - (float) $invoice->paid_amount, 2, '.', '' ) ); ?>" step="0.01" placeholder="<?php echo esc_attr__( 'Amount', 'gshoping' ); ?>" required>
-							<input type="date" name="paid_date" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>" required>
-							<select name="payment_method"><option value="cash"><?php echo esc_html__( 'Cash', 'gshoping' ); ?></option><option value="bank"><?php echo esc_html__( 'Bank', 'gshoping' ); ?></option><option value="cheque"><?php echo esc_html__( 'Cheque', 'gshoping' ); ?></option><option value="card"><?php echo esc_html__( 'Card', 'gshoping' ); ?></option><option value="other"><?php echo esc_html__( 'Other', 'gshoping' ); ?></option></select>
-							<button type="submit" class="button"><?php echo esc_html__( 'Save receipt', 'gshoping' ); ?></button>
-						</form>
-					<?php else : echo esc_html__( 'Paid in full', 'gshoping' ); endif; ?></td>
-				</tr>
-			<?php endforeach; endif; ?>
-			</tbody></table>
+			<table class="widefat striped">
+				<thead><tr><th><?php echo esc_html__( 'Invoice', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Customer', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Issue / due', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Paid', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Balance', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Status', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Record receipt', 'gshoping' ); ?></th></tr></thead>
+				<tbody>
+				<?php if ( empty( $invoices ) ) : ?>
+					<tr><td colspan="8"><?php echo esc_html__( 'No manual customer invoices yet.', 'gshoping' ); ?></td></tr>
+				<?php else : ?>
+					<?php foreach ( $invoices as $invoice ) : ?>
+						<tr>
+							<td><?php echo esc_html( $invoice->invoice_number ); ?></td>
+							<td><?php echo esc_html( $invoice->customer_name . ( $invoice->customer_email ? ' (' . $invoice->customer_email . ')' : '' ) ); ?></td>
+							<td><?php echo esc_html( $invoice->issue_date . ' / ' . $invoice->due_date ); ?></td>
+							<td><?php echo esc_html( $invoice->amount ); ?></td>
+							<td><?php echo esc_html( $invoice->paid_amount ); ?></td>
+							<td><?php echo esc_html( number_format( (float) $invoice->amount - (float) $invoice->paid_amount, 2, '.', '' ) ); ?></td>
+							<td><?php echo esc_html( ucfirst( $invoice->status ) ); ?></td>
+							<td>
+								<?php if ( (float) $invoice->amount - (float) $invoice->paid_amount > 0.001 ) : ?>
+									<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+										<input type="hidden" name="action" value="gshoping_record_customer_receipt">
+										<input type="hidden" name="invoice_id" value="<?php echo esc_attr( $invoice->id ); ?>">
+										<input type="hidden" name="request_key" value="<?php echo esc_attr( wp_generate_uuid4() ); ?>">
+										<?php wp_nonce_field( 'gshoping_record_customer_receipt_' . $invoice->id ); ?>
+										<input type="number" name="amount" min="0.01" max="<?php echo esc_attr( number_format( (float) $invoice->amount - (float) $invoice->paid_amount, 2, '.', '' ) ); ?>" step="0.01" placeholder="<?php echo esc_attr__( 'Amount', 'gshoping' ); ?>" required>
+										<input type="date" name="paid_date" value="<?php echo esc_attr( current_time( 'Y-m-d' ) ); ?>" required>
+										<select name="payment_method">
+											<option value="cash"><?php echo esc_html__( 'Cash', 'gshoping' ); ?></option>
+											<option value="bank"><?php echo esc_html__( 'Bank', 'gshoping' ); ?></option>
+											<option value="cheque"><?php echo esc_html__( 'Cheque', 'gshoping' ); ?></option>
+											<option value="card"><?php echo esc_html__( 'Card', 'gshoping' ); ?></option>
+											<option value="other"><?php echo esc_html__( 'Other', 'gshoping' ); ?></option>
+										</select>
+										<button type="submit" class="button"><?php echo esc_html__( 'Save receipt', 'gshoping' ); ?></button>
+									</form>
+								<?php else : ?>
+									<?php echo esc_html__( 'Paid in full', 'gshoping' ); ?>
+								<?php endif; ?>
+							</td>
+						</tr>
+					<?php endforeach; ?>
+				<?php endif; ?>
+				</tbody>
+			</table>
 		</div>
 		<?php
 	}

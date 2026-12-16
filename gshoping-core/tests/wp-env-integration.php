@@ -1211,10 +1211,11 @@ foreach ( $receivables_after_payment['orders'] as $receivable_row ) {
 gshoping_integration_assert( null === $settled_order_receivable, 'Paid COD order no longer appears as an outstanding customer receivable' );
 gshoping_integration_assert( '0.00' === $receivables_after_payment['unallocated_difference'], 'Customer receivables ledger remains reconciled after payment settlement' );
 
+wp_set_current_user( 1 );
 $manual_invoice_id = Gshoping_Customer_Finance::create_invoice(
 	array(
 		'customer_name' => 'Manual Receivable Test Customer',
-		'customer_email' => 'manual-receivable@example.test',
+		'customer_email' => 'manual-receivable@example.com',
 		'issue_date' => current_time( 'Y-m-d' ),
 		'due_date' => current_time( 'Y-m-d' ),
 		'description' => 'Manual customer invoice integration test',
@@ -1222,11 +1223,11 @@ $manual_invoice_id = Gshoping_Customer_Finance::create_invoice(
 		'request_key' => 'integration-customer-invoice-001',
 	)
 );
-gshoping_integration_assert( is_int( $manual_invoice_id ) && $manual_invoice_id > 0, 'Manual customer invoice posts successfully' );
+gshoping_integration_assert( is_int( $manual_invoice_id ) && $manual_invoice_id > 0, 'Manual customer invoice posts successfully' . ( is_wp_error( $manual_invoice_id ) ? ': ' . $manual_invoice_id->get_error_code() . ' - ' . $manual_invoice_id->get_error_message() : '' ) );
 $manual_invoice_replay = Gshoping_Customer_Finance::create_invoice(
 	array(
 		'customer_name' => 'Manual Receivable Test Customer',
-		'customer_email' => 'manual-receivable@example.test',
+		'customer_email' => 'manual-receivable@example.com',
 		'issue_date' => current_time( 'Y-m-d' ),
 		'due_date' => current_time( 'Y-m-d' ),
 		'description' => 'Manual customer invoice integration test',

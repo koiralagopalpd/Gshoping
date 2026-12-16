@@ -3490,10 +3490,20 @@ final class Gshoping_Accounting {
 			<table class="widefat striped">
 				<thead><tr><th><?php echo esc_html__( 'Manual invoice', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Customer', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Email', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Due date', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Invoice total', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Outstanding', 'gshoping' ); ?></th></tr></thead>
 				<tbody>
-				<?php if ( empty( $customer_receivables['manual_invoices'] ) ) : ?><tr><td colspan="6"><?php echo esc_html__( 'No manual customer invoices are outstanding.', 'gshoping' ); ?></td></tr>
-				<?php else : foreach ( $customer_receivables['manual_invoices'] as $manual_invoice ) : ?>
-					<tr><td><?php echo esc_html( $manual_invoice['invoice_number'] ); ?></td><td><?php echo esc_html( $manual_invoice['customer'] ); ?></td><td><?php echo esc_html( $manual_invoice['email'] ); ?></td><td><?php echo esc_html( $manual_invoice['due_date'] ); ?></td><td><?php echo esc_html( $manual_invoice['invoice_total'] ); ?></td><td><?php echo esc_html( $manual_invoice['receivable_balance'] ); ?></td></tr>
-				<?php endforeach; endif; ?>
+				<?php if ( empty( $customer_receivables['manual_invoices'] ) ) : ?>
+					<tr><td colspan="6"><?php echo esc_html__( 'No manual customer invoices are outstanding.', 'gshoping' ); ?></td></tr>
+				<?php else : ?>
+					<?php foreach ( $customer_receivables['manual_invoices'] as $manual_invoice ) : ?>
+						<tr>
+							<td><?php echo esc_html( $manual_invoice['invoice_number'] ); ?></td>
+							<td><?php echo esc_html( $manual_invoice['customer'] ); ?></td>
+							<td><?php echo esc_html( $manual_invoice['email'] ); ?></td>
+							<td><?php echo esc_html( $manual_invoice['due_date'] ); ?></td>
+							<td><?php echo esc_html( $manual_invoice['invoice_total'] ); ?></td>
+							<td><?php echo esc_html( $manual_invoice['receivable_balance'] ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				<?php endif; ?>
 				</tbody>
 			</table>
 			<table class="widefat striped">
