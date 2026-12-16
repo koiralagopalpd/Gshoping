@@ -3394,8 +3394,8 @@ final class Gshoping_Accounting {
 							<tr><th><?php echo esc_html__( 'Total cost of goods sold', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $income_statement['cogs_total'], 2 ) ); ?></th></tr>
 						</tbody>
 						</table>
-						<!-- translators: %s is the calculated gross profit amount. -->
-			<p><strong><?php echo esc_html( sprintf( __( 'Gross profit: %s', 'gshoping' ), number_format_i18n( (float) $income_statement['gross_profit'], 2 ) ) ); ?></strong></p>
+						<?php /* translators: %s: Calculated gross profit amount. */ ?>
+						<p><strong><?php echo esc_html( sprintf( __( 'Gross profit: %s', 'gshoping' ), number_format_i18n( (float) $income_statement['gross_profit'], 2 ) ) ); ?></strong></p>
 						<table class="widefat striped">
 							<thead><tr><th><?php echo esc_html__( 'Operating expense account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th></tr></thead>
 							<tbody>
