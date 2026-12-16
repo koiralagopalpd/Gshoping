@@ -2527,8 +2527,12 @@ final class Gshoping_Accounting {
 		$totals = self::get_report_totals( array( 'income', 'expense' ), $to_date, $from_date );
 		$income = array();
 		$expenses = array();
+		$cost_of_goods_sold = array();
+		$operating_expenses = array();
 		$income_total = 0;
 		$expense_total = 0;
+		$cogs_total = 0;
+		$operating_expense_total = 0;
 		foreach ( $totals as $row ) {
 			$debit = self::parse_amount( $row->debit_total );
 			$credit = self::parse_amount( $row->credit_total );
@@ -2542,16 +2546,29 @@ final class Gshoping_Accounting {
 				$expense_total += $amount;
 				$row->amount = self::cents_to_decimal( $amount );
 				$expenses[] = $row;
+				if ( '5000' === $row->account_code ) {
+					$cogs_total += $amount;
+					$cost_of_goods_sold[] = $row;
+				} else {
+					$operating_expense_total += $amount;
+					$operating_expenses[] = $row;
+				}
 			}
 		}
+		$gross_profit = $income_total - $cogs_total;
 		return array(
-			'from_date'     => $from_date,
-			'to_date'       => $to_date,
-			'income'        => $income,
-			'expenses'      => $expenses,
-			'income_total'  => self::cents_to_decimal( $income_total ),
-			'expense_total' => self::cents_to_decimal( $expense_total ),
-			'net_income'    => self::cents_to_decimal( $income_total - $expense_total ),
+			'from_date'                => $from_date,
+			'to_date'                  => $to_date,
+			'income'                   => $income,
+			'expenses'                 => $expenses,
+			'cost_of_goods_sold'       => $cost_of_goods_sold,
+			'operating_expenses'       => $operating_expenses,
+			'income_total'             => self::cents_to_decimal( $income_total ),
+			'cogs_total'               => self::cents_to_decimal( $cogs_total ),
+			'gross_profit'             => self::cents_to_decimal( $gross_profit ),
+			'operating_expense_total'  => self::cents_to_decimal( $operating_expense_total ),
+			'expense_total'            => self::cents_to_decimal( $expense_total ),
+			'net_income'               => self::cents_to_decimal( $income_total - $expense_total ),
 		);
 	}
 
@@ -3369,12 +3386,22 @@ final class Gshoping_Accounting {
 							</tbody>
 						</table>
 						<table class="widefat striped">
-							<thead><tr><th><?php echo esc_html__( 'Expense account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th></tr></thead>
+							<thead><tr><th><?php echo esc_html__( 'Cost of goods sold', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th></tr></thead>
 							<tbody>
-							<?php foreach ( $income_statement['expenses'] as $expense_row ) : ?>
+							<?php foreach ( $income_statement['cost_of_goods_sold'] as $cogs_row ) : ?>
+								<tr><td><?php echo esc_html( $cogs_row->account_code . ' — ' . $cogs_row->name ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $cogs_row->amount, 2 ) ); ?></td></tr>
+							<?php endforeach; ?>
+							<tr><th><?php echo esc_html__( 'Total cost of goods sold', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $income_statement['cogs_total'], 2 ) ); ?></th></tr>
+						</tbody>
+						</table>
+						<p><strong><?php echo esc_html( sprintf( __( 'Gross profit: %s', 'gshoping' ), number_format_i18n( (float) $income_statement['gross_profit'], 2 ) ) ); ?></strong></p>
+						<table class="widefat striped">
+							<thead><tr><th><?php echo esc_html__( 'Operating expense account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th></tr></thead>
+							<tbody>
+							<?php foreach ( $income_statement['operating_expenses'] as $expense_row ) : ?>
 								<tr><td><?php echo esc_html( $expense_row->account_code . ' — ' . $expense_row->name ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $expense_row->amount, 2 ) ); ?></td></tr>
 							<?php endforeach; ?>
-							<tr><th><?php echo esc_html__( 'Total expenses', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $income_statement['expense_total'], 2 ) ); ?></th></tr>
+							<tr><th><?php echo esc_html__( 'Total operating expenses', 'gshoping' ); ?></th><th><?php echo esc_html( number_format_i18n( (float) $income_statement['operating_expense_total'], 2 ) ); ?></th></tr>
 							</tbody>
 						</table>
 						<?php

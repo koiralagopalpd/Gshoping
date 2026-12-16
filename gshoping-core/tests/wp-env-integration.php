@@ -2184,6 +2184,7 @@ gshoping_integration_assert( is_wp_error( $parked_replay ) && 'gshoping_pos_park
 
 // Capture the sales report before a POS order to prove that POS is counted once.
 $sales_report_before_pos = Gshoping_Accounting::get_sales_report( current_time( 'Y-m-d' ), current_time( 'Y-m-d' ), 'day' );
+$income_statement_before_pos = Gshoping_Accounting::get_income_statement( current_time( 'Y-m-d' ), current_time( 'Y-m-d' ) );
 // Verify POS checkout creates a WooCommerce order, records payment and deducts stock once.
 $pos_stock_before_checkout = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
 $pos_checkout = Gshoping_POS::checkout(
@@ -2224,6 +2225,30 @@ gshoping_integration_assert( is_array( $performance_report ) && in_array( get_cu
 $pos_journal_id = absint( $pos_order ? $pos_order->get_meta( '_gshoping_accounting_journal_id', true ) : 0 );
 gshoping_integration_assert( $pos_journal_id > 0 && $pos_checkout['accounting_journal_id'] === $pos_journal_id && empty( $pos_checkout['accounting_warning'] ), 'Successful POS checkout automatically posts its accounting journal' );
 $pos_journal = Gshoping_Accounting::get_entry( $pos_journal_id );
+$income_statement_after_pos = Gshoping_Accounting::get_income_statement( current_time( 'Y-m-d' ), current_time( 'Y-m-d' ) );
+$pos_income_cents = 0;
+$pos_cogs_cents = 0;
+foreach ( $pos_journal ? $pos_journal->lines : array() as $pos_journal_line ) {
+	$pos_account = Gshoping_Accounting::get_account( (int) $pos_journal_line->account_id );
+	if ( $pos_account && 'income' === $pos_account->account_type ) {
+		$pos_income_cents += (int) round( ( (float) $pos_journal_line->credit - (float) $pos_journal_line->debit ) * 100 );
+	}
+	if ( $pos_account && '5000' === $pos_account->account_code ) {
+		$pos_cogs_cents += (int) round( ( (float) $pos_journal_line->debit - (float) $pos_journal_line->credit ) * 100 );
+	}
+}
+gshoping_integration_assert(
+	is_array( $income_statement_before_pos ) && is_array( $income_statement_after_pos ) &&
+	abs( (int) round( ( (float) $income_statement_after_pos['income_total'] - (float) $income_statement_before_pos['income_total'] ) * 100 ) - $pos_income_cents ) < 1 &&
+	abs( (int) round( ( (float) $income_statement_after_pos['cogs_total'] - (float) $income_statement_before_pos['cogs_total'] ) * 100 ) - $pos_cogs_cents ) < 1,
+	'Profit and loss includes posted POS revenue and weighted-average COGS exactly once'
+);
+gshoping_integration_assert(
+	$income_statement_after_pos && abs( (float) $income_statement_after_pos['gross_profit'] - ( (float) $income_statement_after_pos['income_total'] - (float) $income_statement_after_pos['cogs_total'] ) ) < 0.001 &&
+	abs( (float) $income_statement_after_pos['net_income'] - ( (float) $income_statement_after_pos['gross_profit'] - (float) $income_statement_after_pos['operating_expense_total'] ) ) < 0.001,
+	'Profit and loss separates gross profit, operating expenses and net income'
+);
+
 $pos_sale_cost = $wpdb->get_row(
 	$wpdb->prepare(
 		'SELECT unit_cost, total_cost, cost_status FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s',
