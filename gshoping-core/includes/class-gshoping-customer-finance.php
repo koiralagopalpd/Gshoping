@@ -232,7 +232,10 @@ final class Gshoping_Customer_Finance {
 				return new WP_Error( 'gshoping_customer_receipt_key_conflict', __( 'This request key has already been used for different receipt details.', 'gshoping' ) );
 			}
 			if ( $existing && 'posted' === $existing->status ) {
-				self::refresh_invoice_paid_total( $invoice_id );
+				$paid_total = self::refresh_invoice_paid_total( $invoice_id );
+				if ( is_wp_error( $paid_total ) ) {
+					return $paid_total;
+				}
 				return (int) $existing->id;
 			}
 			$reserved = (float) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(CASE WHEN applied_amount > 0 OR credit_amount > 0 THEN applied_amount ELSE amount END), 0) FROM %i WHERE invoice_id = %d AND status = 'pending' AND request_key <> %s", $receipt_table, $invoice_id, $request_key ) );

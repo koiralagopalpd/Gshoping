@@ -1276,6 +1276,18 @@ $manual_receipt_replay = Gshoping_Customer_Finance::record_receipt(
 	)
 );
 gshoping_integration_assert( $manual_receipt_1 === $manual_receipt_replay, 'Receipt request replay does not duplicate cash or receivable journals' );
+$wpdb->update( $wpdb->prefix . 'gshoping_customer_invoices', array( 'credited_amount' => '60.01' ), array( 'id' => $manual_invoice_id ), array( '%s' ), array( '%d' ) );
+$invalid_receipt_replay = Gshoping_Customer_Finance::record_receipt(
+	array(
+		'invoice_id' => $manual_invoice_id,
+		'request_key' => 'integration-customer-receipt-001',
+		'amount' => '40.00',
+		'payment_method' => 'cash',
+		'paid_date' => current_time( 'Y-m-d' ),
+	)
+);
+gshoping_integration_assert( is_wp_error( $invalid_receipt_replay ) && 'gshoping_customer_invoice_balance_invalid' === $invalid_receipt_replay->get_error_code(), 'Receipt replay reports an invalid invoice balance instead of returning success' );
+$wpdb->update( $wpdb->prefix . 'gshoping_customer_invoices', array( 'credited_amount' => '0.00' ), array( 'id' => $manual_invoice_id ), array( '%s' ), array( '%d' ) );
 $manual_invoice_after_partial = Gshoping_Customer_Finance::get_invoices();
 $manual_invoice_current = null;
 foreach ( $manual_invoice_after_partial as $manual_row ) {
