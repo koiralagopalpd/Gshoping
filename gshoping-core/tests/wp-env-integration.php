@@ -1833,7 +1833,9 @@ gshoping_integration_assert( 2 === count( $payment_journal->lines ) && '2000' ==
 $invoice_balance = $wpdb->get_row( $wpdb->prepare( 'SELECT amount, paid_amount, status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_supplier_invoices', $invoice_id ) );
 gshoping_integration_assert( '400.00' === $invoice_balance->paid_amount && 'partial' === $invoice_balance->status, 'Partial payment updates paid amount and outstanding status' );
 $payment_replay = Gshoping_Supplier_Finance::record_payment( $invoice_id, '400.00', 'bank', 'integration-payment-001' );
-gshoping_integration_assert( is_wp_error( $payment_replay ) && 'gshoping_payment_duplicate' === $payment_replay->get_error_code(), 'Repeated payment request key is rejected' );
+gshoping_integration_assert( $partial_payment === $payment_replay, 'Supplier payment request replay returns the original payment without duplicating it' );
+$payment_key_conflict = Gshoping_Supplier_Finance::record_payment( $invoice_id, '400.00', 'cash', 'integration-payment-001' );
+gshoping_integration_assert( is_wp_error( $payment_key_conflict ) && 'gshoping_payment_key_conflict' === $payment_key_conflict->get_error_code(), 'Supplier payment request key cannot be reused with a different method' );
 $overpayment = Gshoping_Supplier_Finance::record_payment( $invoice_id, '700.00', 'cash', 'integration-payment-002' );
 gshoping_integration_assert( is_wp_error( $overpayment ) && 'gshoping_payment_overpay' === $overpayment->get_error_code(), 'Supplier invoice overpayment is rejected' );
 $final_payment = Gshoping_Supplier_Finance::record_payment( $invoice_id, '600.00', 'cash', 'integration-payment-003' );
@@ -2069,7 +2071,9 @@ gshoping_integration_assert( is_int( $credit_invoice_id ) && $credit_invoice_id 
 $credit_application = Gshoping_Purchase_Returns::settle_credit( (int) $credit_row->id, $credit_invoice_id, '4.00', 'integration-credit-apply-001' );
 gshoping_integration_assert( is_int( $credit_application ) && $credit_application > 0, 'Supplier credit can be partially applied to an invoice' );
 $credit_replay = Gshoping_Purchase_Returns::settle_credit( (int) $credit_row->id, $credit_invoice_id, '4.00', 'integration-credit-apply-001' );
-gshoping_integration_assert( is_wp_error( $credit_replay ) && 'gshoping_credit_duplicate' === $credit_replay->get_error_code(), 'Duplicate supplier credit application is rejected' );
+gshoping_integration_assert( $credit_application === $credit_replay, 'Supplier credit application replay returns the original application without duplicating it' );
+$credit_key_conflict = Gshoping_Purchase_Returns::settle_credit( (int) $credit_row->id, $credit_invoice_id, '5.00', 'integration-credit-apply-001' );
+gshoping_integration_assert( is_wp_error( $credit_key_conflict ) && 'gshoping_credit_key_conflict' === $credit_key_conflict->get_error_code(), 'Supplier credit request key cannot be reused with a different amount' );
 $credit_overapply = Gshoping_Purchase_Returns::settle_credit( (int) $credit_row->id, $credit_invoice_id, '7.00', 'integration-credit-overapply-001' );
 gshoping_integration_assert( is_wp_error( $credit_overapply ) && 'gshoping_credit_overapply' === $credit_overapply->get_error_code(), 'Supplier credit cannot be applied beyond its remaining amount' );
 $credit_final_application = Gshoping_Purchase_Returns::settle_credit( (int) $credit_row->id, $credit_invoice_id, '6.00', 'integration-credit-apply-002' );

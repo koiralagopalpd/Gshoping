@@ -351,10 +351,14 @@ final class Gshoping_Purchase_Returns {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_credit_supplier_mismatch', __( 'A supplier credit can only be applied to an invoice from the same supplier.', 'gshoping' ) );
 		}
-		$duplicate = $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE request_key = %s LIMIT 1', $applications, $request_key ) );
-		if ( null !== $duplicate ) {
+		$duplicate = $wpdb->get_row( $wpdb->prepare( 'SELECT id, credit_id, invoice_id, amount FROM %i WHERE request_key = %s LIMIT 1', $applications, $request_key ) );
+		if ( $duplicate ) {
+			$same_request = (int) $duplicate->credit_id === $credit_id && (int) $duplicate->invoice_id === $invoice_id && abs( (float) $duplicate->amount - (float) $amount ) < 0.00001;
 			$wpdb->query( 'ROLLBACK' );
-			return new WP_Error( 'gshoping_credit_duplicate', __( 'This supplier credit application was already processed.', 'gshoping' ) );
+			if ( ! $same_request ) {
+				return new WP_Error( 'gshoping_credit_key_conflict', __( 'This supplier credit request key belongs to different application details.', 'gshoping' ) );
+			}
+			return (int) $duplicate->id;
 		}
 
 		$applied = (float) $wpdb->get_var( $wpdb->prepare( 'SELECT COALESCE(SUM(amount), 0) FROM %i WHERE credit_id = %d', $applications, $credit_id ) );
