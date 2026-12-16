@@ -1946,6 +1946,56 @@ final class Gshoping_Accounting {
 				'receivable_balance' => number_format( $balance, 2, '.', '' ),
 			);
 		}
+	/**
+	 * Group supported online WooCommerce receivables by customer.
+	 *
+	 * POS orders are excluded because their paid tenders are posted at checkout.
+	 * Manual invoices and receipts are not included until their dedicated subledger exists.
+	 *
+	 * @return array Customer balances and total.
+	 */
+	public static function get_customer_balance_summary() {
+		$reconciliation = self::get_customer_receivables_reconciliation();
+		$customers = array();
+		$total_cents = 0;
+		foreach ( $reconciliation['orders'] as $order_row ) {
+			$order = wc_get_order( absint( $order_row['order_id'] ) );
+			if ( ! $order instanceof WC_Order ) {
+				continue;
+			}
+			$customer_id = absint( $order->get_customer_id() );
+			$email = sanitize_email( $order_row['email'] );
+			$key = $customer_id ? 'customer-' . $customer_id : ( '' !== $email ? 'email-' . strtolower( $email ) : 'guest-order-' . absint( $order_row['order_id'] ) );
+			if ( ! isset( $customers[ $key ] ) ) {
+				$customers[ $key ] = array(
+					'customer_id' => $customer_id,
+					'customer' => $order_row['customer'],
+					'email' => $email,
+					'order_count' => 0,
+					'outstanding_cents' => 0,
+				);
+			}
+			$amount = self::parse_amount( $order_row['receivable_balance'] );
+			if ( is_wp_error( $amount ) ) {
+				continue;
+			}
+			$customers[ $key ]['order_count']++;
+			$customers[ $key ]['outstanding_cents'] += $amount['cents'];
+			$total_cents += $amount['cents'];
+		}
+		foreach ( $customers as &$customer ) {
+			$customer['outstanding'] = self::cents_to_decimal( $customer['outstanding_cents'] );
+			unset( $customer['outstanding_cents'] );
+		}
+		unset( $customer );
+		return array(
+			'customers' => array_values( $customers ),
+			'total_outstanding' => self::cents_to_decimal( $total_cents ),
+			'ledger_balance' => $reconciliation['ledger_balance'],
+			'unallocated_difference' => $reconciliation['unallocated_difference'],
+		);
+	}
+
 		return array(
 			'orders' => $report,
 			'ledger_balance' => number_format( $ledger_balance, 2, '.', '' ),
@@ -3311,6 +3361,11 @@ final class Gshoping_Accounting {
 
 
 			<h2><?php echo esc_html__( 'Customer receivables reconciliation', 'gshoping' ); ?></h2>
+			<?php $customer_balance_summary = self::get_customer_balance_summary(); ?>
+			<p><?php echo esc_html__( 'Customer-level outstanding balances (supported online orders only)', 'gshoping' ); ?></p>
+			<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Customer', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Email', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Open orders', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Outstanding', 'gshoping' ); ?></th></tr></thead><tbody>
+			<?php if ( empty( $customer_balance_summary['customers'] ) ) : ?><tr><td colspan="4"><?php echo esc_html__( 'No customer balances are outstanding.', 'gshoping' ); ?></td></tr><?php else : foreach ( $customer_balance_summary['customers'] as $customer_balance ) : ?><tr><td><?php echo esc_html( $customer_balance['customer'] ); ?></td><td><?php echo esc_html( $customer_balance['email'] ); ?></td><td><?php echo esc_html( $customer_balance['order_count'] ); ?></td><td><?php echo esc_html( $customer_balance['outstanding'] ); ?></td></tr><?php endforeach; endif; ?>
+			</tbody><tfoot><tr><th colspan="3"><?php echo esc_html__( 'Total outstanding', 'gshoping' ); ?></th><th><?php echo esc_html( $customer_balance_summary['total_outstanding'] ); ?></th></tr></tfoot></table>
 			<p><?php echo esc_html__( 'This read-only report groups supported online WooCommerce revenue, payment settlement, refund and cancellation journals by order. Other postings to Accounts Receivable remain visible as an unallocated difference. It does not create customer invoices or manage manual/partial receipts.', 'gshoping' ); ?></p>
 			<table class="widefat striped">
 				<thead><tr>

@@ -1176,6 +1176,8 @@ foreach ( $receivables_before_payment['orders'] as $receivable_row ) {
 	}
 }
 gshoping_integration_assert( $online_order_receivable && '20.00' === $online_order_receivable['receivable_balance'], 'Customer receivables report identifies the unpaid COD order balance' );
+$customer_summary = Gshoping_Accounting::get_customer_balance_summary();
+gshoping_integration_assert( 1 === count( $customer_summary['customers'] ) && '20.00' === $customer_summary['total_outstanding'] && 1 === $customer_summary['customers'][0]['order_count'], 'Customer balance summary groups outstanding COD orders and totals once' );
 gshoping_integration_assert( '0.00' === $receivables_before_payment['unallocated_difference'], 'Supported WooCommerce receivables reconcile to the account 1100 ledger' );
 
 Gshoping_WooCommerce::order_status_changed( $online_order->get_id(), 'processing', 'completed', $online_order );
