@@ -3364,9 +3364,36 @@ final class Gshoping_Accounting {
 			<h2><?php echo esc_html__( 'Customer receivables reconciliation', 'gshoping' ); ?></h2>
 			<?php $customer_balance_summary = self::get_customer_balance_summary(); ?>
 			<p><?php echo esc_html__( 'Customer-level outstanding balances (supported online orders only)', 'gshoping' ); ?></p>
-			<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Customer', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Email', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Open orders', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Outstanding', 'gshoping' ); ?></th></tr></thead><tbody>
-			<?php if ( empty( $customer_balance_summary['customers'] ) ) : ?><tr><td colspan="4"><?php echo esc_html__( 'No customer balances are outstanding.', 'gshoping' ); ?></td></tr><?php else : foreach ( $customer_balance_summary['customers'] as $customer_balance ) : ?><tr><td><?php echo esc_html( $customer_balance['customer'] ); ?></td><td><?php echo esc_html( $customer_balance['email'] ); ?></td><td><?php echo esc_html( $customer_balance['order_count'] ); ?></td><td><?php echo esc_html( $customer_balance['outstanding'] ); ?></td></tr><?php endforeach; endif; ?>
-			</tbody><tfoot><tr><th colspan="3"><?php echo esc_html__( 'Total outstanding', 'gshoping' ); ?></th><th><?php echo esc_html( $customer_balance_summary['total_outstanding'] ); ?></th></tr></tfoot></table>
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th><?php echo esc_html__( 'Customer', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Email', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Open orders', 'gshoping' ); ?></th>
+						<th><?php echo esc_html__( 'Outstanding', 'gshoping' ); ?></th>
+					</tr>
+				</thead>
+				<tbody>
+				<?php if ( empty( $customer_balance_summary['customers'] ) ) : ?>
+					<tr><td colspan="4"><?php echo esc_html__( 'No customer balances are outstanding.', 'gshoping' ); ?></td></tr>
+				<?php else : ?>
+					<?php foreach ( $customer_balance_summary['customers'] as $customer_balance ) : ?>
+						<tr>
+							<td><?php echo esc_html( $customer_balance['customer'] ); ?></td>
+							<td><?php echo esc_html( $customer_balance['email'] ); ?></td>
+							<td><?php echo esc_html( $customer_balance['order_count'] ); ?></td>
+							<td><?php echo esc_html( $customer_balance['outstanding'] ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				<?php endif; ?>
+				</tbody>
+				<tfoot>
+					<tr>
+						<th colspan="3"><?php echo esc_html__( 'Total outstanding', 'gshoping' ); ?></th>
+						<th><?php echo esc_html( $customer_balance_summary['total_outstanding'] ); ?></th>
+					</tr>
+				</tfoot>
+			</table>
 			<p><?php echo esc_html__( 'This read-only report groups supported online WooCommerce revenue, payment settlement, refund and cancellation journals by order. Other postings to Accounts Receivable remain visible as an unallocated difference. It does not create customer invoices or manage manual/partial receipts.', 'gshoping' ); ?></p>
 			<table class="widefat striped">
 				<thead><tr>
