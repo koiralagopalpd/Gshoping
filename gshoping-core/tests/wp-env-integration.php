@@ -1496,6 +1496,18 @@ $credit_application_replay = Gshoping_Customer_Finance::apply_credit(
 	)
 );
 gshoping_integration_assert( $credit_application === $credit_application_replay, 'Customer credit application replay is idempotent' );
+$wpdb->update( $wpdb->prefix . 'gshoping_customer_invoices', array( 'credited_amount' => '0.00' ), array( 'id' => $credit_invoice_id ), array( '%s' ), array( '%d' ) );
+$credit_application_reconciled = Gshoping_Customer_Finance::apply_credit(
+	array(
+		'credit_id' => $customer_credit_id,
+		'invoice_id' => $credit_invoice_id,
+		'request_key' => 'integration-credit-application-001',
+		'amount' => '25.00',
+		'applied_date' => current_time( 'Y-m-d' ),
+	)
+);
+$credit_invoice_after_replay = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_customer_invoices', $credit_invoice_id ) );
+gshoping_integration_assert( $credit_application === $credit_application_reconciled && $credit_invoice_after_replay && '25.00' === $credit_invoice_after_replay->credited_amount && 'partial' === $credit_invoice_after_replay->status, 'Customer credit replay repairs the invoice credited balance without duplicating the journal' );
 $wrong_customer_invoice = Gshoping_Customer_Finance::create_invoice(
 	array(
 		'customer_name' => 'Different Customer',

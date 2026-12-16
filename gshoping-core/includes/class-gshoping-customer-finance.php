@@ -927,6 +927,32 @@ final class Gshoping_Customer_Finance {
 					return new WP_Error( 'gshoping_customer_credit_application_key_conflict', __( 'This request key was used for different application details.', 'gshoping' ) );
 				}
 				if ( 'posted' === $existing->status ) {
+					$credited_total = (float) $wpdb->get_var(
+						$wpdb->prepare(
+							"SELECT COALESCE(SUM(amount),0) FROM %i WHERE invoice_id = %d AND status = 'posted'",
+							$applications,
+							$invoice_id
+						)
+					);
+					$paid_total = (float) $invoice->paid_amount;
+					if ( $paid_total + $credited_total > (float) $invoice->amount + 0.001 ) {
+						return new WP_Error( 'gshoping_customer_invoice_balance_invalid', __( 'Posted payments and credits exceed the invoice amount.', 'gshoping' ) );
+					}
+					$invoice_status = $paid_total + $credited_total >= (float) $invoice->amount - 0.001 ? 'paid' : ( $paid_total + $credited_total > 0 ? 'partial' : 'posted' );
+					$invoice_updated = $wpdb->update(
+						$invoices,
+						array(
+							'credited_amount' => number_format( $credited_total, 2, '.', '' ),
+							'status' => $invoice_status,
+							'updated_at' => current_time( 'mysql', true ),
+						),
+						array( 'id' => $invoice_id ),
+						array( '%s', '%s', '%s' ),
+						array( '%d' )
+					);
+					if ( false === $invoice_updated ) {
+						return new WP_Error( 'gshoping_customer_credit_application_invoice_update_failed', __( 'The credit application is posted, but the invoice balance could not be refreshed. Retry the same request.', 'gshoping' ) );
+					}
 					return (int) $existing->id;
 				}
 				if ( 'pending' !== $existing->status ) {
