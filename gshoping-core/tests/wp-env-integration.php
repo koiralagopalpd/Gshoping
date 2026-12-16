@@ -2531,6 +2531,52 @@ $performance_staff_ids = is_array( $performance_report ) ? array_column( $perfor
 gshoping_integration_assert( is_array( $performance_report ) && in_array( $product_id, $performance_product_ids, true ), 'Performance report includes POS product line items' );
 gshoping_integration_assert( is_array( $performance_report ) && in_array( get_current_user_id(), $performance_staff_ids, true ), 'Performance report attributes POS sales to the register cashier' );
 
+$performance_before_refund = Gshoping_Accounting::get_product_performance_report( current_time( 'Y-m-d' ), current_time( 'Y-m-d' ) );
+$performance_refund_order = wc_create_order();
+$performance_refund_order->add_product( wc_get_product( $product_id ), 1 );
+$performance_refund_order->calculate_totals( false );
+$performance_refund_order->set_status( 'processing' );
+$performance_refund_order->save();
+$performance_refund_line_items = $performance_refund_order->get_items( 'line_item' );
+$performance_refund_line_id = (int) key( $performance_refund_line_items );
+$performance_refund_line = reset( $performance_refund_line_items );
+$performance_refund_net = round( (float) $performance_refund_line->get_total() * 0.25, 2 );
+$performance_refund = wc_create_refund(
+	array(
+		'amount'         => $performance_refund_net,
+		'reason'         => 'Performance report integration test',
+		'order_id'       => $performance_refund_order->get_id(),
+		'line_items'     => array(
+			$performance_refund_line_id => array(
+				'qty'          => 0.25,
+				'refund_total' => $performance_refund_net,
+				'refund_tax'   => array(),
+			),
+		),
+		'restock_items'  => false,
+		'refund_payment' => false,
+	)
+);
+$performance_after_refund = Gshoping_Accounting::get_product_performance_report( current_time( 'Y-m-d' ), current_time( 'Y-m-d' ) );
+$performance_find_product = static function ( $report, $id ) {
+	foreach ( $report['products'] as $row ) {
+		if ( (int) $row['product_id'] === (int) $id ) {
+			return $row;
+		}
+	}
+	return null;
+};
+$performance_before_product = is_array( $performance_before_refund ) ? $performance_find_product( $performance_before_refund, $product_id ) : null;
+$performance_after_product = is_array( $performance_after_refund ) ? $performance_find_product( $performance_after_refund, $product_id ) : null;
+gshoping_integration_assert(
+	! is_wp_error( $performance_refund ) && $performance_before_product && $performance_after_product &&
+	abs( (float) $performance_after_product['quantity'] - ( (float) $performance_before_product['quantity'] + 0.75 ) ) < 0.00001 &&
+	abs( (float) $performance_after_product['net_sales'] - ( (float) $performance_before_product['net_sales'] + (float) $performance_refund_line->get_total() - $performance_refund_net ) ) < 0.011,
+	'Performance report deducts partial refund quantity and net sales from product results'
+);
+$performance_refund_order->delete( true );
+
+
 
 $pos_journal_id = absint( $pos_order ? $pos_order->get_meta( '_gshoping_accounting_journal_id', true ) : 0 );
 gshoping_integration_assert( $pos_journal_id > 0 && $pos_checkout['accounting_journal_id'] === $pos_journal_id && empty( $pos_checkout['accounting_warning'] ), 'Successful POS checkout automatically posts its accounting journal' );

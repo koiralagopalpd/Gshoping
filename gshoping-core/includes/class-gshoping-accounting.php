@@ -2476,6 +2476,68 @@ final class Gshoping_Accounting {
 						$categories[ $category_key ]['net_sales'] += $base_share + ( $index < $remainder ? 1 : 0 );
 					}
 				}
+
+				// Deduct refunds linked to orders in the selected order-date range.
+				foreach ( $order->get_refunds() as $refund ) {
+					foreach ( $refund->get_items( 'line_item' ) as $refund_item ) {
+						if ( ! $refund_item instanceof WC_Order_Item_Product ) {
+							continue;
+						}
+						$refund_product_id = absint( $refund_item->get_product_id() );
+						$refund_quantity = abs( (float) $refund_item->get_quantity() );
+						if ( ! $refund_product_id || 0 >= $refund_quantity || ! isset( $products[ $refund_product_id ] ) ) {
+							continue;
+						}
+						$original_item = null;
+						foreach ( $order->get_items( 'line_item' ) as $candidate_item ) {
+							if ( $candidate_item instanceof WC_Order_Item_Product && absint( $candidate_item->get_product_id() ) === $refund_product_id ) {
+								$original_item = $candidate_item;
+								break;
+							}
+						}
+						$refund_net = abs( $to_cents( $refund_item->get_total() ) );
+						$refund_gross = abs( $to_cents( $refund_item->get_subtotal() ) );
+						if ( 0 >= $refund_gross && $original_item && 0 < (float) $original_item->get_quantity() ) {
+							$refund_gross = (int) round(
+								$to_cents( $original_item->get_subtotal() ) * $refund_quantity / (float) $original_item->get_quantity()
+							);
+						}
+						$refund_gross = max( $refund_net, $refund_gross );
+						$refund_net = min( $refund_net, $refund_gross );
+						$refund_discount = max( 0, $refund_gross - $refund_net );
+						$product_row =& $products[ $refund_product_id ];
+						$product_row['quantity'] = max( 0, $product_row['quantity'] - $refund_quantity );
+						$product_row['gross'] = max( 0, $product_row['gross'] - $refund_gross );
+						$product_row['discounts'] = max( 0, $product_row['discounts'] - $refund_discount );
+						$product_row['net_sales'] = max( 0, $product_row['net_sales'] - $refund_net );
+						unset( $product_row );
+						$staff[ $staff_key ]['quantity'] = max( 0, $staff[ $staff_key ]['quantity'] - $refund_quantity );
+						$staff[ $staff_key ]['net_sales'] = max( 0, $staff[ $staff_key ]['net_sales'] - $refund_net );
+						$refund_terms = get_the_terms( $refund_product_id, 'product_cat' );
+						$refund_valid_terms = is_array( $refund_terms ) ? array_values( $refund_terms ) : array();
+						if ( empty( $refund_valid_terms ) ) {
+							$refund_valid_terms = array(
+								(object) array(
+									'term_id' => 0,
+									'name'    => __( 'Uncategorized', 'gshoping' ),
+								),
+							);
+						}
+						$refund_category_count = count( $refund_valid_terms );
+						$refund_base_share = intdiv( $refund_net, $refund_category_count );
+						$refund_remainder = $refund_net % $refund_category_count;
+						foreach ( $refund_valid_terms as $refund_index => $refund_term ) {
+							$refund_category_key = 'category-' . absint( $refund_term->term_id );
+							if ( isset( $categories[ $refund_category_key ] ) ) {
+								$refund_share = $refund_base_share + ( $refund_index < $refund_remainder ? 1 : 0 );
+								$categories[ $refund_category_key ]['net_sales'] = max(
+									0,
+									$categories[ $refund_category_key ]['net_sales'] - $refund_share
+								);
+							}
+						}
+					}
+				}
 			}
 			$page++;
 		} while ( 100 === $order_count );
@@ -3754,7 +3816,7 @@ final class Gshoping_Accounting {
 
 
 			<h3><?php echo esc_html__( 'Product, category and staff performance', 'gshoping' ); ?></h3>
-			<p><?php echo esc_html__( 'Uses WooCommerce order line totals excluding tax, shipping and refunds. Products in multiple categories are split evenly between categories. POS sales are assigned to the cashier who owned the linked register session; online orders are unassigned.', 'gshoping' ); ?></p>
+			<p><?php echo esc_html__( 'Uses WooCommerce order line totals excluding tax and shipping, less refunds linked to orders in the selected order-date range. Products in multiple categories are split evenly between categories. POS sales are assigned to the cashier who owned the linked register session; online orders are unassigned.', 'gshoping' ); ?></p>
 			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
 				<input type="hidden" name="page" value="gshoping-accounting">
 				<input type="hidden" name="report" value="performance_report">
