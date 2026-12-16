@@ -1432,6 +1432,20 @@ $customer_credit_replay = Gshoping_Customer_Finance::issue_credit(
 	)
 );
 gshoping_integration_assert( $customer_credit_id === $customer_credit_replay, 'Customer credit issue replay does not duplicate its journal' );
+$customer_credit_conflict = Gshoping_Customer_Finance::issue_credit(
+	array(
+		'customer_name' => 'Different Customer Name',
+		'customer_email' => 'manual-receivable@example.com',
+		'issue_date' => current_time( 'Y-m-d' ),
+		'description' => 'Approved customer return',
+		'amount' => '40.00',
+		'request_key' => 'integration-customer-credit-001',
+	)
+);
+gshoping_integration_assert(
+	is_wp_error( $customer_credit_conflict ) && 'gshoping_customer_credit_key_conflict' === $customer_credit_conflict->get_error_code(),
+	'Customer credit request key rejects a replay with a different customer name'
+);
 $customer_credit_journal_count = (int) $wpdb->get_var(
 	$wpdb->prepare(
 		'SELECT COUNT(*) FROM %i WHERE idempotency_key = %s',
