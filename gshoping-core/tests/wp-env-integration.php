@@ -43,6 +43,17 @@ foreach ( $readiness_checks as $readiness_key => $readiness_check ) {
 }
 wp_set_current_user( 1 );
 Gshoping_Admin::init();
+Gshoping_Audit::init();
+gshoping_integration_assert( has_action( 'added_option', array( 'Gshoping_Audit', 'record_option_added' ) ), 'Store setting additions are audited' );
+gshoping_integration_assert( has_action( 'updated_option', array( 'Gshoping_Audit', 'record_option_updated' ) ), 'Store setting updates are audited' );
+gshoping_integration_assert( has_action( 'deleted_option', array( 'Gshoping_Audit', 'record_option_deleted' ) ), 'Store setting deletions are audited' );
+$setting_audit_option = 'gshoping_integration_audit_setting';
+add_option( $setting_audit_option, 'sensitive-test-value' );
+update_option( $setting_audit_option, 'updated-sensitive-test-value' );
+$setting_audit_rows = $wpdb->get_results( $wpdb->prepare( 'SELECT action, details FROM %i WHERE object_type = %s AND details LIKE %s ORDER BY id ASC', $wpdb->prefix . 'gshoping_audit_logs', 'wp_option', '%' . $wpdb->esc_like( $setting_audit_option ) . '%' ) );
+gshoping_integration_assert( 2 === count( $setting_audit_rows ) && 'store_setting_added' === $setting_audit_rows[0]->action && 'store_setting_updated' === $setting_audit_rows[1]->action, 'Store option additions and updates create separate audit events' );
+gshoping_integration_assert( false === strpos( wp_json_encode( $setting_audit_rows ), 'sensitive-test-value' ), 'Store settings audit never records old or new option values' );
+delete_option( $setting_audit_option );
 gshoping_integration_assert( has_action( 'admin_menu', array( 'Gshoping_Admin', 'menu' ) ), 'Gshoping admin menu is registered' );
 gshoping_integration_assert( has_action( 'admin_post_gshoping_export_inventory_csv', array( 'Gshoping_Admin', 'export_inventory_csv' ) ), 'Inventory CSV export handler is registered' );
 gshoping_integration_assert( current_user_can( 'gshoping_manage_settings' ), 'Administrator can review shop audit logs' );

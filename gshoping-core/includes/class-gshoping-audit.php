@@ -20,6 +20,63 @@ final class Gshoping_Audit {
 	 * @param array  $details Non-sensitive details.
 	 * @return int|false Insert ID or false.
 	 */
+	/**
+	 * Observe relevant store-option changes without copying their values.
+	 */
+	public static function init() {
+		add_action( 'added_option', array( __CLASS__, 'record_option_added' ), 10, 2 );
+		add_action( 'updated_option', array( __CLASS__, 'record_option_updated' ), 10, 3 );
+		add_action( 'deleted_option', array( __CLASS__, 'record_option_deleted' ) );
+	}
+
+	/**
+	 * Check whether an option belongs to the Gshoping or WooCommerce settings namespace.
+	 *
+	 * @param string $option Option name.
+	 * @return bool
+	 */
+	private static function is_store_option( $option ) {
+		return is_string( $option ) && ( 0 === strpos( $option, 'gshoping_' ) || 0 === strpos( $option, 'woocommerce_' ) );
+	}
+
+	/**
+	 * Record an option addition without its potentially sensitive value.
+	 *
+	 * @param string $option Option name.
+	 * @param mixed  $value Option value (intentionally not stored).
+	 */
+	public static function record_option_added( $option, $value = null ) {
+		unset( $value );
+		if ( self::is_store_option( $option ) ) {
+			self::record( 'store_setting_added', 'wp_option', 0, array( 'option_name' => sanitize_key( $option ), 'change_type' => 'added' ) );
+		}
+	}
+
+	/**
+	 * Record an option update without old or new values.
+	 *
+	 * @param string $option Option name.
+	 * @param mixed  $old_value Previous value (intentionally not stored).
+	 * @param mixed  $value New value (intentionally not stored).
+	 */
+	public static function record_option_updated( $option, $old_value = null, $value = null ) {
+		unset( $old_value, $value );
+		if ( self::is_store_option( $option ) ) {
+			self::record( 'store_setting_updated', 'wp_option', 0, array( 'option_name' => sanitize_key( $option ), 'change_type' => 'updated' ) );
+		}
+	}
+
+	/**
+	 * Record an option deletion without its former value.
+	 *
+	 * @param string $option Option name.
+	 */
+	public static function record_option_deleted( $option ) {
+		if ( self::is_store_option( $option ) ) {
+			self::record( 'store_setting_deleted', 'wp_option', 0, array( 'option_name' => sanitize_key( $option ), 'change_type' => 'deleted' ) );
+		}
+	}
+
 	public static function record( $action, $object_type = '', $object_id = 0, $details = array() ) {
 		global $wpdb;
 

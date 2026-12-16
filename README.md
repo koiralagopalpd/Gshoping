@@ -67,6 +67,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] All-time supplier balance reconciliation: supplier-wise invoice totals, payments, credits issued/applied, unused credits, closing due and posted Accounts Payable balance are displayed together; credit applications are not double-counted. Differences remain visible for investigation, and access is limited to accounting-capable users.
 - [x] CSV exports for purchase activity, supplier balance reconciliation and the income statement: date validation, capability checks, nonces, UTF-8 BOM, CSV quoting and spreadsheet-formula protection are applied. Purchase order/receipt commitment values remain separate from supplier invoice liabilities.
 - [x] Inventory CSV exports: stock-on-hand (up to 1,000 balances) and low-stock (up to 500 matches from the first 5,000 scanned ledger rows) can be exported for all stores or the selected active store; capability, nonce, branch validation and spreadsheet-formula protection are enforced.
+- [x] Store settings audit: additions, updates and deletions under `gshoping_` and `woocommerce_` option namespaces create audit events containing only the option name and change type; previous/new values (including credentials and secrets) are never copied into the log.
 
 ### Phase 5 — Point of Sale (POS)
 - [x] Responsive cashier screen, exact barcode/SKU lookup and editable cart preview (workflow #248 passed).

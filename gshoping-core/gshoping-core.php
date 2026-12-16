@@ -68,6 +68,7 @@ function gshoping_maybe_upgrade() {
 	}
 }
 add_action( 'plugins_loaded', 'gshoping_maybe_upgrade' );
+add_action( 'plugins_loaded', array( 'Gshoping_Audit', 'init' ), 1 );
 
 /**
  * Initialize admin screens.
