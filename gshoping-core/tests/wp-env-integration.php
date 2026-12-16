@@ -2568,11 +2568,38 @@ $performance_find_product = static function ( $report, $id ) {
 };
 $performance_before_product = is_array( $performance_before_refund ) ? $performance_find_product( $performance_before_refund, $product_id ) : null;
 $performance_after_product = is_array( $performance_after_refund ) ? $performance_find_product( $performance_after_refund, $product_id ) : null;
+gshoping_integration_assert( ! is_wp_error( $performance_refund ), 'WooCommerce creates the partial refund fixture' );
 gshoping_integration_assert(
-	! is_wp_error( $performance_refund ) && $performance_before_product && $performance_after_product &&
-	abs( (float) $performance_after_product['quantity'] - ( (float) $performance_before_product['quantity'] + 0.75 ) ) < 0.00001 &&
-	abs( (float) $performance_after_product['net_sales'] - ( (float) $performance_before_product['net_sales'] + (float) $performance_refund_line->get_total() - $performance_refund_net ) ) < 0.011,
-	'Performance report deducts partial refund quantity and net sales from product results'
+	! is_wp_error( $performance_refund ) && 1 === count( $performance_refund->get_items( 'line_item' ) ),
+	'Partial refund fixture contains its refunded product line'
+);
+$performance_actual_refund_item = ! is_wp_error( $performance_refund ) ? reset( $performance_refund->get_items( 'line_item' ) ) : false;
+$performance_expected_quantity = (float) $performance_before_product['quantity'] + 0.75;
+$performance_expected_net = (float) $performance_before_product['net_sales'] + (float) $performance_refund_line->get_total() - $performance_refund_net;
+error_log(
+	'Gshoping refund report diagnostic: ' . wp_json_encode(
+		array(
+			'refund_quantity' => $performance_actual_refund_item ? $performance_actual_refund_item->get_quantity() : null,
+			'refund_product_id' => $performance_actual_refund_item ? $performance_actual_refund_item->get_product_id() : null,
+			'refund_total' => $performance_actual_refund_item ? $performance_actual_refund_item->get_total() : null,
+			'before_quantity' => $performance_before_product ? $performance_before_product['quantity'] : null,
+			'after_quantity' => $performance_after_product ? $performance_after_product['quantity'] : null,
+			'expected_quantity' => $performance_expected_quantity,
+			'before_net' => $performance_before_product ? $performance_before_product['net_sales'] : null,
+			'after_net' => $performance_after_product ? $performance_after_product['net_sales'] : null,
+			'expected_net' => $performance_expected_net,
+		)
+	)
+);
+gshoping_integration_assert(
+	$performance_before_product && $performance_after_product &&
+	abs( (float) $performance_after_product['quantity'] - $performance_expected_quantity ) < 0.00001,
+	'Performance report deducts partial refund quantity from product results'
+);
+gshoping_integration_assert(
+	$performance_before_product && $performance_after_product &&
+	abs( (float) $performance_after_product['net_sales'] - $performance_expected_net ) < 0.011,
+	'Performance report deducts partial refund net sales from product results'
 );
 $performance_refund_order->delete( true );
 
