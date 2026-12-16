@@ -1307,7 +1307,102 @@ $manual_overpayment = Gshoping_Customer_Finance::record_receipt(
 		'paid_date' => current_time( 'Y-m-d' ),
 	)
 );
-gshoping_integration_assert( is_wp_error( $manual_overpayment ) && 'gshoping_customer_receipt_exceeds_balance' === $manual_overpayment->get_error_code(), 'Customer invoice rejects overpayment until customer-credit allocation is implemented' );
+gshoping_integration_assert( is_wp_error( $manual_overpayment ) && 'gshoping_customer_receipt_exceeds_balance' === $manual_overpayment->get_error_code(), 'Customer invoice rejects overpayment until overpayment-credit workflow is added' );
+
+$credit_invoice_id = Gshoping_Customer_Finance::create_invoice(
+	array(
+		'customer_name' => 'Manual Receivable Test Customer',
+		'customer_email' => 'manual-receivable@example.com',
+		'issue_date' => current_time( 'Y-m-d' ),
+		'due_date' => current_time( 'Y-m-d' ),
+		'description' => 'Credit application integration invoice',
+		'amount' => '80.00',
+		'request_key' => 'integration-credit-invoice-001',
+	)
+);
+gshoping_integration_assert( is_int( $credit_invoice_id ) && $credit_invoice_id > 0, 'Credit application test invoice posts successfully' );
+$customer_credit_id = Gshoping_Customer_Finance::issue_credit(
+	array(
+		'customer_name' => 'Manual Receivable Test Customer',
+		'customer_email' => 'manual-receivable@example.com',
+		'issue_date' => current_time( 'Y-m-d' ),
+		'description' => 'Approved customer return',
+		'amount' => '40.00',
+		'request_key' => 'integration-customer-credit-001',
+	)
+);
+gshoping_integration_assert( is_int( $customer_credit_id ) && $customer_credit_id > 0, 'Customer credit note posts to returns and customer-credit liability' );
+$customer_credit_replay = Gshoping_Customer_Finance::issue_credit(
+	array(
+		'customer_name' => 'Manual Receivable Test Customer',
+		'customer_email' => 'manual-receivable@example.com',
+		'issue_date' => current_time( 'Y-m-d' ),
+		'description' => 'Approved customer return',
+		'amount' => '40.00',
+		'request_key' => 'integration-customer-credit-001',
+	)
+);
+gshoping_integration_assert( $customer_credit_id === $customer_credit_replay, 'Customer credit issue replay does not duplicate its journal' );
+$credit_application = Gshoping_Customer_Finance::apply_credit(
+	array(
+		'credit_id' => $customer_credit_id,
+		'invoice_id' => $credit_invoice_id,
+		'request_key' => 'integration-credit-application-001',
+		'amount' => '25.00',
+		'applied_date' => current_time( 'Y-m-d' ),
+	)
+);
+gshoping_integration_assert( is_int( $credit_application ) && $credit_application > 0, 'Customer credit applies partially to a matching invoice' );
+$credit_application_replay = Gshoping_Customer_Finance::apply_credit(
+	array(
+		'credit_id' => $customer_credit_id,
+		'invoice_id' => $credit_invoice_id,
+		'request_key' => 'integration-credit-application-001',
+		'amount' => '25.00',
+		'applied_date' => current_time( 'Y-m-d' ),
+	)
+);
+gshoping_integration_assert( $credit_application === $credit_application_replay, 'Customer credit application replay is idempotent' );
+$wrong_customer_invoice = Gshoping_Customer_Finance::create_invoice(
+	array(
+		'customer_name' => 'Different Customer',
+		'customer_email' => 'different-customer@example.com',
+		'issue_date' => current_time( 'Y-m-d' ),
+		'due_date' => current_time( 'Y-m-d' ),
+		'description' => 'Wrong customer credit test',
+		'amount' => '50.00',
+		'request_key' => 'integration-credit-wrong-customer-invoice',
+	)
+);
+$wrong_customer_application = Gshoping_Customer_Finance::apply_credit(
+	array(
+		'credit_id' => $customer_credit_id,
+		'invoice_id' => $wrong_customer_invoice,
+		'request_key' => 'integration-credit-wrong-customer',
+		'amount' => '10.00',
+		'applied_date' => current_time( 'Y-m-d' ),
+	)
+);
+gshoping_integration_assert( is_wp_error( $wrong_customer_application ) && 'gshoping_customer_credit_customer_mismatch' === $wrong_customer_application->get_error_code(), 'Customer credit cannot be applied to another customer invoice' );
+$excess_credit_application = Gshoping_Customer_Finance::apply_credit(
+	array(
+		'credit_id' => $customer_credit_id,
+		'invoice_id' => $credit_invoice_id,
+		'request_key' => 'integration-credit-excess',
+		'amount' => '20.00',
+		'applied_date' => current_time( 'Y-m-d' ),
+	)
+);
+gshoping_integration_assert( is_wp_error( $excess_credit_application ) && 'gshoping_customer_credit_exceeds_balance' === $excess_credit_application->get_error_code(), 'Credit application cannot spend more than the remaining credit' );
+$credit_invoice_rows = Gshoping_Customer_Finance::get_invoices();
+$credit_invoice_current = null;
+foreach ( $credit_invoice_rows as $credit_row ) {
+	if ( $credit_invoice_id === (int) $credit_row->id ) {
+		$credit_invoice_current = $credit_row;
+		break;
+	}
+}
+gshoping_integration_assert( $credit_invoice_current && '25.00' === $credit_invoice_current->credited_amount && '55.00' === number_format( (float) $credit_invoice_current->amount - (float) $credit_invoice_current->paid_amount - (float) $credit_invoice_current->credited_amount, 2, '.', '' ), 'Applied credit updates invoice credited total and remaining receivable' );
 $manual_receivables_final = Gshoping_Accounting::get_customer_receivables_reconciliation();
 gshoping_integration_assert( '0.00' === $manual_receivables_final['unallocated_difference'], 'Manual invoice and partial/final receipts reconcile exactly to the Accounts Receivable ledger' );
 

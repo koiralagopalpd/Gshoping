@@ -1951,7 +1951,7 @@ final class Gshoping_Accounting {
 		$manual_invoices = array();
 		$invoice_rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE status IN ('posted','partial','paid') ORDER BY issue_date ASC, id ASC", $invoice_table ) );
 		foreach ( $invoice_rows as $invoice ) {
-			$balance = round( (float) $invoice->amount - (float) $invoice->paid_amount, 2 );
+			$balance = round( (float) $invoice->amount - (float) $invoice->paid_amount - (float) $invoice->credited_amount, 2 );
 			$mapped_balance = round( $mapped_balance + $balance, 2 );
 			if ( $balance > 0.001 ) {
 				$manual_invoices[] = array(
@@ -1981,7 +1981,7 @@ final class Gshoping_Accounting {
 	 * Group supported online WooCommerce receivables by customer.
 	 *
 	 * POS orders are excluded because their paid tenders are posted at checkout.
-	 * Manual invoices and receipts are not included until their dedicated subledger exists.
+	 * Manual invoices, receipts and posted credit applications are included in the customer subledger.
 	 *
 	 * @return array Customer balances and total.
 	 */
