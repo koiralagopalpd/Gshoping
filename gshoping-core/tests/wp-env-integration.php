@@ -2795,6 +2795,18 @@ $performance_find_product = static function ( $report, $id ) {
 };
 $performance_before_product = is_array( $performance_before_refund ) ? $performance_find_product( $performance_before_refund, $product_id ) : null;
 $performance_after_product = is_array( $performance_after_refund ) ? $performance_find_product( $performance_after_refund, $product_id ) : null;
+$performance_find_staff = static function ( $report, $staff_id ) {
+	foreach ( $report['staff'] as $row ) {
+		if ( (int) $row['staff_id'] === (int) $staff_id ) {
+			return $row;
+		}
+	}
+	return null;
+};
+$performance_before_unassigned = is_array( $performance_before_refund ) ? $performance_find_staff( $performance_before_refund, 0 ) : null;
+$performance_after_unassigned = is_array( $performance_after_refund ) ? $performance_find_staff( $performance_after_refund, 0 ) : null;
+$performance_before_category_total = is_array( $performance_before_refund ) ? array_sum( array_column( $performance_before_refund['categories'], 'net_sales' ) ) : 0;
+$performance_after_category_total = is_array( $performance_after_refund ) ? array_sum( array_column( $performance_after_refund['categories'], 'net_sales' ) ) : 0;
 gshoping_integration_assert( ! is_wp_error( $performance_refund ), 'WooCommerce creates the partial refund fixture' );
 gshoping_integration_assert(
 	! is_wp_error( $performance_refund ) && 1 === count( $performance_refund->get_items( 'line_item' ) ),
@@ -2814,6 +2826,24 @@ gshoping_integration_assert(
 	$performance_before_product && $performance_after_product &&
 	abs( (float) $performance_after_product['net_sales'] - $performance_expected_net ) < 0.011,
 	'Performance report deducts partial refund net sales from product results'
+);
+$performance_expected_staff_net = $performance_before_unassigned
+	? (float) $performance_before_unassigned['net_sales'] + (float) $performance_refund_line->get_total() - $performance_actual_refund_net
+	: (float) $performance_refund_line->get_total() - $performance_actual_refund_net;
+$performance_expected_staff_quantity = $performance_before_unassigned
+	? (float) $performance_before_unassigned['quantity'] + 0.75
+	: 0.75;
+gshoping_integration_assert(
+	$performance_after_unassigned &&
+	abs( (float) $performance_after_unassigned['quantity'] - $performance_expected_staff_quantity ) < 0.00001 &&
+	abs( (float) $performance_after_unassigned['net_sales'] - $performance_expected_staff_net ) < 0.011,
+	'Performance report deducts partial refund quantity and net sales from unassigned staff results'
+);
+$performance_expected_category_total = $performance_before_category_total + (float) $performance_refund_line->get_total() - $performance_actual_refund_net;
+gshoping_integration_assert(
+	is_array( $performance_after_refund ) &&
+	abs( $performance_after_category_total - $performance_expected_category_total ) < 0.011,
+	'Performance report deducts partial refund net sales from category results without double-counting categories'
 );
 $performance_refund_order->delete( true );
 

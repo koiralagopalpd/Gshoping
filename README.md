@@ -121,13 +121,13 @@ POS cash refunds and store-credit returns with linked, idempotent journal entrie
 
 ### Phase 9 — Reports and business dashboard
 - [x] Daily/monthly sales and payment reports: aggregate WooCommerce and POS orders once using HPOS-compatible WooCommerce CRUD, exclude cancelled/failed orders, report gross sales, discounts, net sales, tax, shipping, order totals and refunds by refund date, and break out paid tender totals including POS split tenders. Real WordPress/WooCommerce integration tests cover POS inclusion, one-time counting, payment breakdown, monthly grouping and invalid dates. Management reporting only; not a tax filing.
-- [x] Product, category and staff performance reports: WooCommerce order lines are aggregated once, category revenue is split evenly across assigned categories, and POS cashier attribution uses the linked register session. Refunds are not yet deducted in this breakdown; all six CI jobs must pass for release.
+- [x] Product, category and staff performance reports: WooCommerce order lines are aggregated once, category revenue is split evenly across assigned categories, POS cashier attribution uses the linked register session, and partial/full refund line quantities and net sales are deducted from product, category and staff totals. Real WordPress/WooCommerce integration tests verify partial-refund effects across all three breakdowns.
 - [x] Stock-on-hand and low-stock reports list product and variation balances by store or across all stores, with bounded detail tables, filters, CSV exports and print-friendly pages that can be saved as PDF from the browser. Recent stock movements and low-stock alerts respect the selected store filter; integration tests cover opening balances, empty branches, movement filtering and print/export handler registration. Low-stock scanning inspects up to 5,000 balance rows per report request; automated notifications remain pending.
 - [x] Purchase activity report with inclusive date filters separates purchase-order commitments, actual receipt costs, supplier invoices, payments and supplier-return credits to prevent double counting; supplier balances are reconciled per supplier against posted Accounts Payable journals, including issued/applied/unused credits and any posting difference. Integration tests cover purchase/receipt/invoice/payment/return totals and invalid dates.
 - [x] Profit/loss and management cash-flow reports. Cash-flow classification uses configurable chart-code heuristics with an explicit unclassified remainder; tax control report summarizes account 2100 movements only and is not a VAT/IRD return. Accountant review is required.
 - [x] CSV exports for posted journal lines, income statement, trial balance, general ledger and customer receivables reconciliation. PDF export remains deferred.
 
-### Phase 10 — Multi-branch readiness
+### Phase 10 — Multi-branch readiness (deferred; current release is single-store)
 - [ ] Branch-specific stock and registers.
 - [ ] Inter-branch transfers and transfer audit trail.
 - [ ] Branch permissions and consolidated reporting.
@@ -190,7 +190,7 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 7 — Accounting, bank reconciliation and reporting. Core POS, stock-cost, supplier/customer ledgers, period closing and management reports have integration coverage. Control-ledger comparisons now surface AR, AP, inventory, trial-balance and cash/bank balances; full operational sales-to-stock-to-cash tracing, external payment gateway onboarding, provider-side settlement feeds, live bank feeds and statutory Nepal tax integration remain pending. Phase 3 concurrency stress testing, configurable branch routing, branch management UI and browser acceptance also remain pending.
+- Current phase: Phase 12 — Quality assurance and release, scoped to a single physical store. Accounting, bank reconciliation, staff/security/audit and core management reports have real WordPress/WooCommerce integration coverage. Product/category/staff performance reports deduct partial refunds. Multi-branch development is explicitly deferred until the owner requests it. Remaining gates include stock concurrency stress testing, mobile/printer/scanner acceptance, owner verification of shop settings, external payment/provider onboarding, live bank feeds, Nepal tax/IRD/CBMS verification and a full production backup/restore rehearsal.
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
 
