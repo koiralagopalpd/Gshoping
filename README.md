@@ -144,7 +144,7 @@ POS cash refunds and store-credit returns with linked, idempotent journal entrie
 
 ### Phase 12 — Quality assurance and release
 - [ ] Unit, integration, security and regression test suites.
-- [ ] Test simultaneous online/POS sales and stock race conditions.
+- [x] Stress-test simultaneous POS/online stock deductions with two independent WordPress processes racing to sell the same five-unit balance; verify exactly one sale commits, the competing sale is rejected, stock never goes negative, and only one movement is recorded.
 - [ ] Test refunds, returns, partial receipts and accounting reversals.
 - [ ] Mobile usability and printer/scanner compatibility tests.
 - [ ] Backup/restore and migration rehearsal.
@@ -193,6 +193,7 @@ For every task:
 - Version: `0.1.0-dev`
 - Current phase: Phase 12 — Quality assurance and release, scoped to a single physical store. Accounting, bank reconciliation, staff/security/audit and core management reports have real WordPress/WooCommerce integration coverage. Product/category/staff performance reports deduct partial refunds. Multi-branch development is explicitly deferred until the owner requests it. Remaining gates include stock concurrency stress testing, mobile/printer/scanner acceptance, owner verification of shop settings, external payment/provider onboarding, live bank feeds, Nepal tax/IRD/CBMS verification and a full production backup/restore rehearsal.
 - Production readiness: **Not ready**
+- Automated stock race-condition test: implemented in CI; hardware/mobile acceptance, live provider onboarding, legal tax verification and production recovery rehearsal remain outstanding.
 - Real sales, tax invoices and payment processing: **Not enabled**
 
 
