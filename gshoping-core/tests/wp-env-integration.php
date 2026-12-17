@@ -3061,7 +3061,14 @@ gshoping_integration_assert(
 	is_array( $closed_pos_session ) && '0.00' === $closed_pos_session['cash_difference'] &&
 	abs( (float) $closed_pos_session['cash_refunds'] - (float) $pos_cash_return['amount'] ) < 0.001 &&
 	abs( (float) $closed_pos_session['expected_cash'] - $pos_expected_cash ) < 0.001,
-	'Register close deducts cash refunds but excludes store-credit returns from drawer cash'
+	sprintf(
+		'POS register cash reconciliation (difference=%s, refunds=%s/%s, expected=%s/%s)',
+		is_array( $closed_pos_session ) ? $closed_pos_session['cash_difference'] : 'error',
+		is_array( $closed_pos_session ) ? $closed_pos_session['cash_refunds'] : 'error',
+		wc_format_decimal( $pos_cash_return['amount'], 2 ),
+		is_array( $closed_pos_session ) ? $closed_pos_session['expected_cash'] : 'error',
+		wc_format_decimal( $pos_expected_cash, 2 )
+	)
 );
 gshoping_integration_assert( ! Gshoping_POS::get_active_session(), 'Closed register is no longer active for the cashier' );
 

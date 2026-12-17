@@ -529,7 +529,14 @@ final class Gshoping_POS {
 
 		$result = self::checkout_without_request_key( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments );
 		if ( is_wp_error( $result ) ) {
-			$wpdb->delete( $table, array( 'request_key' => $request_key, 'user_id' => $user_id ), array( '%s', '%d' ) );
+			$wpdb->delete(
+				$table,
+				array(
+					'request_key' => $request_key,
+					'user_id' => $user_id,
+				),
+				array( '%s', '%d' )
+			);
 			return $result;
 		}
 		$updated = $wpdb->update(
@@ -540,7 +547,10 @@ final class Gshoping_POS {
 				'result_json' => wp_json_encode( $result ),
 				'updated_at' => current_time( 'mysql', true ),
 			),
-			array( 'request_key' => $request_key, 'user_id' => $user_id ),
+			array(
+				'request_key' => $request_key,
+				'user_id' => $user_id,
+			),
 			array( '%s', '%d', '%s', '%s' ),
 			array( '%s', '%d' )
 		);
