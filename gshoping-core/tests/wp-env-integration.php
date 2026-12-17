@@ -3465,6 +3465,57 @@ gshoping_integration_assert(
 	abs( (float) $pos_followup_close['cash_refunds'] - (float) $pos_followup_return['amount'] ) < 0.001,
 	'POS follow-up register reconciliation deducts only refunds paid in that session'
 );
+$followup_return_movement_count = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT COUNT(*) FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s',
+		$wpdb->prefix . 'gshoping_stock_movements',
+		'pos_return',
+		$pos_order->get_id(),
+		'sale_return'
+	)
+);
+$pos_followup_retry = Gshoping_POS_Returns::record_return(
+	(int) $pos_order->get_id(),
+	array(
+		array(
+			'order_item_id' => $pos_return_item_id,
+			'quantity' => '0.20',
+		),
+	),
+	'cash',
+	'integration-pos-return-followup-session-001'
+);
+$followup_return_movement_after_retry = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT COUNT(*) FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s',
+		$wpdb->prefix . 'gshoping_stock_movements',
+		'pos_return',
+		$pos_order->get_id(),
+		'sale_return'
+	)
+);
+gshoping_integration_assert(
+	is_array( $pos_followup_retry ) && (int) $pos_followup_retry['return_id'] === (int) $pos_followup_return['return_id'] &&
+	$followup_return_movement_count === $followup_return_movement_after_retry,
+	'Exact POS refund retry remains idempotent after its paying register has closed'
+);
+$stock_before_closed_register_refund = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
+$blocked_closed_register_refund = Gshoping_POS_Returns::record_return(
+	(int) $pos_order->get_id(),
+	array(
+		array(
+			'order_item_id' => $pos_return_item_id,
+			'quantity' => '0.01',
+		),
+	),
+	'cash',
+	'integration-pos-return-closed-register-001'
+);
+gshoping_integration_assert(
+	is_wp_error( $blocked_closed_register_refund ) && 'gshoping_pos_return_session_required' === $blocked_closed_register_refund->get_error_code() &&
+	abs( $stock_before_closed_register_refund - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ) < 0.00001,
+	'New POS refunds are blocked without an open register and do not alter stock'
+);
 
 // Keep the POS order because its immutable sale and return journals reference it.
 
