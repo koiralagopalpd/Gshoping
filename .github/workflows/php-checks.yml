@@ -51,16 +51,20 @@ jobs:
         run: wp-env run cli wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/stock-race-integration.php
       - name: Stress-test concurrent duplicate sale idempotency claims
         run: wp-env run cli wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/stock-idempotency-race-integration.php
+      - name: Snapshot Gshoping business-table row counts before backup
+        run: |
+          wp-env run cli wp eval 'global $wpdb; $tables = $wpdb->get_col( $wpdb->prepare( "SHOW TABLES LIKE %s", $wpdb->esc_like( $wpdb->prefix . "gshoping_" ) . "%" ) ); $snapshot = array(); foreach ( $tables as $table ) { $snapshot[$table] = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table`" ); } if ( empty( $snapshot ) ) { WP_CLI::error( "No Gshoping business tables found before backup." ); } update_option( "_gshoping_ci_backup_snapshot", $snapshot, false ); WP_CLI::log( "Captured row counts for " . count( $snapshot ) . " Gshoping business tables." );'
       - name: Export disposable WordPress database backup
         run: wp-env run cli wp db export /tmp/gshoping-ci-backup.sql
       - name: Restore disposable WordPress database backup
         run: |
           wp-env run cli wp db reset --yes
           wp-env run cli wp db import /tmp/gshoping-ci-backup.sql
-      - name: Verify restored database and Gshoping schema version
+      - name: Verify restored database and Gshoping business records
         run: |
           wp-env run cli wp db check
           test "$(wp-env run cli wp option get gshoping_db_version | tail -n 1)" = "23"
+          wp-env run cli wp eval 'global $wpdb; $snapshot = get_option( "_gshoping_ci_backup_snapshot", array() ); if ( empty( $snapshot ) || ! is_array( $snapshot ) ) { WP_CLI::error( "Backup snapshot metadata was not restored." ); } foreach ( $snapshot as $table => $expected ) { if ( ! preg_match( "/^[A-Za-z0-9_]+$/", $table ) ) { WP_CLI::error( "Invalid table name in backup snapshot." ); } $actual = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table`" ); if ( $actual !== (int) $expected ) { WP_CLI::error( sprintf( "Restore row-count mismatch for %s: expected %d, got %d.", $table, $expected, $actual ) ); } } WP_CLI::success( "Restored " . count( $snapshot ) . " Gshoping business tables with matching row counts." );'
       - name: Stop wp-env
         if: always()
         run: wp-env stop
