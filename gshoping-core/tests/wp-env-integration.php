@@ -392,11 +392,11 @@ $role_capability_expectations = array(
 	'gshoping_accountant'  => array( 'gshoping_manage_accounting', 'gshoping_view_reports' ),
 );
 foreach ( $role_capability_expectations as $role_name => $expected_capabilities ) {
-	$role = get_role( $role_name );
-	gshoping_integration_assert( $role, 'Role ' . $role_name . ' exists after capability installation' );
+	$shop_role = get_role( $role_name );
+	gshoping_integration_assert( $shop_role, 'Role ' . $role_name . ' exists after capability installation' );
 	$actual_capabilities = array();
 	foreach ( $gshoping_capabilities as $capability ) {
-		if ( $role->has_cap( $capability ) ) {
+		if ( $shop_role->has_cap( $capability ) ) {
 			$actual_capabilities[] = $capability;
 		}
 	}
