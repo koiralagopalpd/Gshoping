@@ -2777,13 +2777,21 @@ gshoping_integration_assert(
 );
 $wpdb->update(
 	$wpdb->prefix . 'gshoping_pos_sale_requests',
-	array( 'status' => 'processing', 'result_json' => '' ),
+	array(
+		'status'      => 'processing',
+		'result_json' => '',
+	),
 	array( 'request_key' => 'integration-pos-checkout-001' ),
 	array( '%s', '%s' ),
 	array( '%s' )
 );
 $pos_idempotent_recovery = Gshoping_POS::checkout(
-	array( array( 'product_id' => $product_id, 'quantity' => '0.10' ) ),
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '0.10',
+		),
+	),
 	'cash',
 	'20.00',
 	'none',

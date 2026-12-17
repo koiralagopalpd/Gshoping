@@ -479,7 +479,7 @@ final class Gshoping_POS {
 
 		$request_key = sanitize_text_field( $request_key );
 		if ( '' === $request_key ) {
-			return self::checkout_without_request_key( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments, $request_key, $payload_hash );
+			return self::checkout_without_request_key( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments );
 		}
 		if ( strlen( $request_key ) > 160 || ! preg_match( '/^[A-Za-z0-9._:-]+$/', $request_key ) ) {
 			return new WP_Error( 'gshoping_pos_invalid_request_key', __( 'The checkout request key is invalid. Refresh the POS screen and try again.', 'gshoping' ) );
@@ -524,8 +524,14 @@ final class Gshoping_POS {
 						'created_via' => 'gshoping_pos',
 						'meta_query' => array(
 							'relation' => 'AND',
-							array( 'key' => '_gshoping_pos_checkout_request_key', 'value' => $request_key ),
-							array( 'key' => '_gshoping_pos_checkout_payload_hash', 'value' => $payload_hash ),
+							array(
+								'key'   => '_gshoping_pos_checkout_request_key',
+								'value' => $request_key,
+							),
+							array(
+								'key'   => '_gshoping_pos_checkout_payload_hash',
+								'value' => $payload_hash,
+							),
 						),
 					)
 				);
@@ -540,7 +546,24 @@ final class Gshoping_POS {
 					}
 					$recovered_order->save();
 					$recovered_result = self::build_checkout_result( $recovered_order, $accounting_warning ? 0 : (int) $journal_id, $accounting_warning );
-					$wpdb->update( $table, array( 'status' => 'completed', 'order_id' => $recovered_order->get_id(), 'result_json' => wp_json_encode( $recovered_result ), 'updated_at' => current_time( 'mysql', true ) ), array( 'request_key' => $request_key, 'user_id' => $user_id ), array( '%s', '%d', '%s', '%s' ), array( '%s', '%d' ) );
+					$recovered_update = $wpdb->update(
+						$table,
+						array(
+							'status'      => 'completed',
+							'order_id'    => $recovered_order->get_id(),
+							'result_json' => wp_json_encode( $recovered_result ),
+							'updated_at'  => current_time( 'mysql', true ),
+						),
+						array(
+							'request_key' => $request_key,
+							'user_id'     => $user_id,
+						),
+						array( '%s', '%d', '%s', '%s' ),
+						array( '%s', '%d' )
+					);
+					if ( false === $recovered_update ) {
+						return new WP_Error( 'gshoping_pos_checkout_recovery_save_failed', __( 'The sale exists, but its retry receipt could not be saved. Check the order list.', 'gshoping' ) );
+					}
 					return $recovered_result;
 				}
 				return new WP_Error( 'gshoping_pos_checkout_in_progress', __( 'This sale request is still being processed. Wait a moment and check the order before trying again.', 'gshoping' ) );
@@ -552,7 +575,7 @@ final class Gshoping_POS {
 			return $result;
 		}
 
-		$result = self::checkout_without_request_key( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments );
+		$result = self::checkout_without_request_key( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments, $request_key, $payload_hash );
 		if ( is_wp_error( $result ) ) {
 			$wpdb->delete(
 				$table,
@@ -594,6 +617,8 @@ final class Gshoping_POS {
 	 * @param string $discount_type Discount type.
 	 * @param string $discount_value Discount value.
 	 * @param array  $split_payments Split tender rows.
+	 * @param string $request_key Claimed checkout request key.
+	 * @param string $payload_hash Hash of the normalized checkout payload.
 	 * @return array|WP_Error
 	 */
 	private static function checkout_without_request_key( $items, $payment_method, $cash_received = '', $discount_type = 'none', $discount_value = '', $split_payments = array(), $request_key = '', $payload_hash = '' ) {
@@ -858,20 +883,29 @@ final class Gshoping_POS {
 	 */
 	private static function build_checkout_result( $order, $journal_id, $accounting_warning ) {
 		return array(
-			'order_id' => $order->get_id(),
-			'order_number' => $order->get_order_number(),
-			'subtotal' => wc_format_decimal( $order->get_subtotal(), 2 ),
-			'tax' => wc_format_decimal( $order->get_total_tax(), 2 ),
-			'total' => wc_format_decimal( $order->get_total(), 2 ),
-			'change' => wc_format_decimal( (float) $order->get_meta( '_gshoping_pos_change', true ), 2 ),
-			'currency' => get_woocommerce_currency(),
-			'payment_method' => (string) $order->get_meta( '_gshoping_pos_payment_method', true ),
+			'order_id'              => $order->get_id(),
+			'order_number'          => $order->get_order_number(),
+			'subtotal'              => wc_format_decimal( $order->get_subtotal(), 2 ),
+			'tax'                   => wc_format_decimal( $order->get_total_tax(), 2 ),
+			'total'                 => wc_format_decimal( $order->get_total(), 2 ),
+			'change'                => wc_format_decimal( (float) $order->get_meta( '_gshoping_pos_change', true ), 2 ),
+			'currency'              => get_woocommerce_currency(),
+			'payment_method'        => (string) $order->get_meta( '_gshoping_pos_payment_method', true ),
 			'accounting_journal_id' => $accounting_warning ? 0 : absint( $journal_id ),
-			'accounting_warning' => (bool) $accounting_warning,
+			'accounting_warning'    => (bool) $accounting_warning,
 			'accounting_cost_warning' => ! $accounting_warning && 'yes' === $order->get_meta( '_gshoping_accounting_cost_warning', true ),
-			'discount' => wc_format_decimal( (float) $order->get_meta( '_gshoping_pos_discount_amount', true ), 2 ),
-			'tenders' => is_array( $order->get_meta( '_gshoping_pos_tenders', true ) ) ? $order->get_meta( '_gshoping_pos_tenders', true ) : array(),
-			'receipt_url' => wp_nonce_url( add_query_arg( array( 'action' => 'gshoping_pos_print_receipt', 'order_id' => $order->get_id() ), admin_url( 'admin-post.php' ) ), 'gshoping_pos_receipt_' . $order->get_id() ),
+			'discount'              => wc_format_decimal( (float) $order->get_meta( '_gshoping_pos_discount_amount', true ), 2 ),
+			'tenders'               => is_array( $order->get_meta( '_gshoping_pos_tenders', true ) ) ? $order->get_meta( '_gshoping_pos_tenders', true ) : array(),
+			'receipt_url'           => wp_nonce_url(
+				add_query_arg(
+					array(
+						'action'   => 'gshoping_pos_print_receipt',
+						'order_id' => $order->get_id(),
+					),
+					admin_url( 'admin-post.php' )
+				),
+				'gshoping_pos_receipt_' . $order->get_id()
+			),
 		);
 	}
 
