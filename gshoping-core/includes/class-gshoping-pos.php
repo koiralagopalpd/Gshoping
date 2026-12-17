@@ -536,7 +536,25 @@ final class Gshoping_POS {
 					)
 				);
 				$recovered_order = ! empty( $recovered_orders ) ? $recovered_orders[0] : false;
-				if ( $recovered_order instanceof WC_Order && 'processing' === $recovered_order->get_status() && 'yes' === $recovered_order->get_meta( '_gshoping_pos_stock_recorded', true ) ) {
+				$stock_batch_exists = $recovered_order instanceof WC_Order
+					? (bool) $wpdb->get_var(
+						$wpdb->prepare(
+							'SELECT batch_key FROM %i WHERE batch_key = %s LIMIT 1',
+							$wpdb->prefix . 'gshoping_stock_batches',
+							'pos-order-' . $recovered_order->get_id()
+						)
+					)
+					: false;
+				if ( $recovered_order instanceof WC_Order && $stock_batch_exists && in_array( $recovered_order->get_status(), array( 'pending', 'processing' ), true ) ) {
+					if ( 'pending' === $recovered_order->get_status() ) {
+						$recovered_order->update_status( 'processing', __( 'POS sale recovered after confirming its committed stock batch.', 'gshoping' ), true );
+						$recovered_order = wc_get_order( $recovered_order->get_id() );
+					}
+					if ( ! $recovered_order || 'processing' !== $recovered_order->get_status() ) {
+						return new WP_Error( 'gshoping_pos_checkout_recovery_status_failed', __( 'The sale stock is recorded, but the order status needs review.', 'gshoping' ) );
+					}
+					$recovered_order->update_meta_data( '_gshoping_pos_stock_recorded', 'yes' );
+					$recovered_order->save();
 					$journal_id = Gshoping_Accounting::post_pos_sale( $recovered_order->get_id() );
 					$accounting_warning = is_wp_error( $journal_id );
 					if ( $accounting_warning ) {
@@ -806,7 +824,6 @@ final class Gshoping_POS {
 		$order->update_meta_data( '_gshoping_pos_discount_amount', wc_format_decimal( $discount_amount, 2 ) );
 		$order->update_meta_data( '_gshoping_pos_cash_received', wc_format_decimal( $cash_received, 2 ) );
 		$order->update_meta_data( '_gshoping_pos_change', wc_format_decimal( $change, 2 ) );
-		$order->update_meta_data( '_gshoping_pos_stock_recorded', 'yes' );
 		$order->save();
 
 		$stock_result = Gshoping_Inventory::record_sale_batch( $branch_id, $sale_items, 'pos-order-' . $order->get_id(), 'pos_order', $order->get_id() );
@@ -814,6 +831,10 @@ final class Gshoping_POS {
 			$order->delete( true );
 			return $stock_result;
 		}
+
+		// The stock batch and its movements commit atomically; only then mark stock as recorded.
+		$order->update_meta_data( '_gshoping_pos_stock_recorded', 'yes' );
+		$order->save();
 
 		/* translators: %s: cashier payment method. */
 		$order->update_status( 'processing', sprintf( __( 'POS sale completed. Payment: %s. Stock ledger updated.', 'gshoping' ), $method_titles[ $payment_method ] ), true );

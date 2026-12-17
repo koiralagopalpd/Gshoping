@@ -2781,7 +2781,7 @@ $wpdb->update(
 		'status'      => 'processing',
 		'result_json' => '',
 	),
-	array( 'request_key' => 'integration-pos-checkout-001' ),
+	array( 'request_key' => 'integration-pos-checkout-idempotent-001' ),
 	array( '%s', '%s' ),
 	array( '%s' )
 );
@@ -2793,15 +2793,39 @@ $pos_idempotent_recovery = Gshoping_POS::checkout(
 		),
 	),
 	'cash',
-	'20.00',
+	'1000.00',
 	'none',
 	'',
 	array(),
-	'integration-pos-checkout-001'
+	'integration-pos-checkout-idempotent-001'
+);
+$pos_idempotent_stock_movements = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT COUNT(*) FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s',
+		$wpdb->prefix . 'gshoping_stock_movements',
+		'pos_order',
+		(int) $pos_idempotent_sale['order_id'],
+		'sale'
+	)
+);
+$pos_idempotent_batch_count = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT COUNT(*) FROM %i WHERE batch_key = %s',
+		$wpdb->prefix . 'gshoping_stock_batches',
+		'pos-order-' . (int) $pos_idempotent_sale['order_id']
+	)
 );
 gshoping_integration_assert(
 	is_array( $pos_idempotent_recovery ) && (int) $pos_idempotent_recovery['order_id'] === (int) $pos_idempotent_sale['order_id'],
 	'POS checkout recovers a completed WooCommerce sale when request completion data was not saved'
+);
+gshoping_integration_assert(
+	1 === $pos_idempotent_stock_movements && 1 === $pos_idempotent_batch_count,
+	'POS recovery confirms one committed stock batch and does not duplicate stock movements'
+);
+gshoping_integration_assert(
+	(int) $pos_idempotent_recovery['accounting_journal_id'] === (int) $pos_idempotent_order->get_meta( '_gshoping_accounting_journal_id', true ),
+	'POS recovery returns the existing idempotent accounting journal'
 );
 
 $pos_receipt_html = Gshoping_POS::get_receipt_html( $pos_order );
