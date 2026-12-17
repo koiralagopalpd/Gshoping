@@ -227,10 +227,17 @@ gshoping_stock_race_pass( 'Two independent simultaneous sales compete for five u
 gshoping_stock_race_pass( 'Exactly one four-unit sale commits and the competing sale is rejected for insufficient stock.' );
 gshoping_stock_race_pass( 'Final stock is one unit and exactly one sale movement is recorded.' );
 
-$wpdb->delete( $wpdb->prefix . 'gshoping_stock_movements', array( 'reference_type' => 'race_test', 'reference_id' => $product_id ) );
+$wpdb->delete( $wpdb->prefix . 'gshoping_stock_movements', array(
+			'reference_type' => 'race_test',
+			'reference_id'   => $product_id,
+		) );
 $wpdb->delete( $wpdb->prefix . 'gshoping_stock_batches', array( 'batch_key' => $keys[0] ) );
 $wpdb->delete( $wpdb->prefix . 'gshoping_stock_batches', array( 'batch_key' => $keys[1] ) );
-$wpdb->delete( $wpdb->prefix . 'gshoping_stock_balances', array( 'branch_id' => $branch_id, 'product_id' => $product_id, 'variation_id' => 0 ) );
+$wpdb->delete( $wpdb->prefix . 'gshoping_stock_balances', array(
+			'branch_id'    => $branch_id,
+			'product_id'   => $product_id,
+			'variation_id' => 0,
+		) );
 $wpdb->delete( $wpdb->prefix . 'gshoping_stock_movements', array( 'id' => $opening_id ) );
 wp_delete_post( $product_id, true );
 gshoping_stock_race_pass( 'Temporary race-test products, stock balances, movements and sale claims are cleaned up.' );
