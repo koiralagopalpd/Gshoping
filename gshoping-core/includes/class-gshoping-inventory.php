@@ -60,8 +60,9 @@ final class Gshoping_Inventory {
 			return false;
 		}
 		/* translators: %s: Site name. */
+		$subject_template = __( '[%s] Low-stock inventory alert', 'gshoping' );
 		$subject = sprintf(
-			__( '[%s] Low-stock inventory alert', 'gshoping' ),
+			$subject_template,
 			wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES )
 		);
 		$message = __( "The following products are at or below their low-stock threshold:\n\n", 'gshoping' )
