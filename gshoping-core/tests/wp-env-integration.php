@@ -3079,6 +3079,36 @@ gshoping_integration_assert(
 );
 gshoping_integration_assert( ! Gshoping_POS::get_active_session(), 'Closed register is no longer active for the cashier' );
 
+// A refund paid after the original sale's register closes belongs to the new cashier session.
+$pos_followup_session = Gshoping_POS::open_register_session( '50.00' );
+$pos_followup_return = Gshoping_POS_Returns::record_return(
+	(int) $pos_order->get_id(),
+	array(
+		array(
+			'order_item_id' => $pos_return_item_id,
+			'quantity' => '0.20',
+		),
+	),
+	'cash',
+	'integration-pos-return-followup-session-001'
+);
+$pos_followup_return_row = is_array( $pos_followup_return )
+	? $wpdb->get_row( $wpdb->prepare( 'SELECT session_id, amount FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_pos_returns', (int) $pos_followup_return['return_id'] ) )
+	: null;
+gshoping_integration_assert(
+	is_array( $pos_followup_return ) && $pos_followup_return_row && (int) $pos_followup_return_row->session_id === (int) $pos_followup_session,
+	'POS refund after the original register closes is assigned to the active refund session'
+);
+$pos_followup_close = Gshoping_POS::close_register_session(
+	wc_format_decimal( 50.00 - (float) $pos_followup_return['amount'], 2 ),
+	'Follow-up refund close'
+);
+gshoping_integration_assert(
+	is_array( $pos_followup_close ) && '0.00' === $pos_followup_close['cash_difference'] &&
+	abs( (float) $pos_followup_close['cash_refunds'] - (float) $pos_followup_return['amount'] ) < 0.001,
+	'POS follow-up register reconciliation deducts only refunds paid in that session'
+);
+
 // Keep the POS order because its immutable sale and return journals reference it.
 
 $purchase_report = Gshoping_Purchases::get_purchase_report( '2026-12-14', current_time( 'Y-m-d' ) );

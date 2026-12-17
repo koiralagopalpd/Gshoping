@@ -38,8 +38,8 @@ final class Gshoping_POS_Returns {
 		if ( ! $order instanceof WC_Order || 'gshoping_pos' !== $order->get_created_via() || 'yes' !== $order->get_meta( '_gshoping_pos_stock_recorded', true ) ) {
 			return new WP_Error( 'gshoping_pos_return_order_invalid', __( 'Enter a valid completed Gshoping POS sale number.', 'gshoping' ) );
 		}
-		$session_id = absint( $order->get_meta( '_gshoping_pos_register_session_id', true ) );
-		if ( ! $session_id ) {
+		$original_session_id = absint( $order->get_meta( '_gshoping_pos_register_session_id', true ) );
+		if ( ! $original_session_id ) {
 			return new WP_Error( 'gshoping_pos_return_session_missing', __( 'The original sale has no register session; return was not recorded.', 'gshoping' ) );
 		}
 		$refund_method = sanitize_key( $refund_method );
@@ -73,10 +73,7 @@ final class Gshoping_POS_Returns {
 		}
 		ksort( $normalized, SORT_NUMERIC );
 
-		$branch_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT branch_id FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_pos_register_sessions', $session_id ) );
-		if ( ! $branch_id ) {
-			return new WP_Error( 'gshoping_pos_return_branch_missing', __( 'The original register branch could not be found.', 'gshoping' ) );
-		}
+		$session_id = $original_session_id;
 		$returns_table = $wpdb->prefix . 'gshoping_pos_returns';
 		$items_table = $wpdb->prefix . 'gshoping_pos_return_items';
 		$batch_table = $wpdb->prefix . 'gshoping_stock_batches';
@@ -149,6 +146,19 @@ final class Gshoping_POS_Returns {
 				'cost_warning' => $unknown_cost_count > 0,
 			);
 		}
+		// Attribute a new refund to the register that actually pays it, not the original sale.
+		$active_session = Gshoping_POS::get_active_session();
+		if ( ! $active_session ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_return_session_required', __( 'Open your register before recording a new refund.', 'gshoping' ) );
+		}
+		$session_id = (int) $active_session->id;
+		$branch_id = (int) $active_session->branch_id;
+		if ( ! $branch_id ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_return_branch_missing', __( 'The active register branch could not be found.', 'gshoping' ) );
+		}
+
 		$batch_key = 'pos-return-' . hash( 'sha256', $request_key );
 		$claimed = $wpdb->insert(
 			$batch_table,

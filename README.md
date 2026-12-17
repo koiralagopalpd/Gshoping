@@ -192,3 +192,8 @@ For every task:
 - Current phase: Phase 6 — Online shopping storefront (responsive homepage, product grid, product search and category navigation verified in workflow #320; brand filters, sorting and pagination verified in workflow #324). Phase 5 POS checkout, register sessions, parked sales, POS returns, cash-refund-aware register reconciliation and weighted-average COGS postings are verified through workflow #571. Online WooCommerce COGS/refund/cancellation journals are integration-tested in workflow #457; online revenue/payment-clearing journals, external gateways and physical cash-drawer hardware remain pending. Phase 3 still needs concurrency stress testing, configurable branch routing, branch management UI and browser acceptance.
 - Production readiness: **Not ready**
 - Real sales, tax invoices and payment processing: **Not enabled**
+
+
+### POS refund register attribution
+
+New POS refunds are recorded against the currently open register session that actually pays the refund. This keeps cash reconciliation accurate when a customer returns goods after the original sale's register has closed. Exact retries still return the original credit note without requiring a new register session.
