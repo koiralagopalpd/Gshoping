@@ -1334,7 +1334,7 @@ $low_stock_ids   = array_map(
 	$low_stock_items
 );
 gshoping_integration_assert( in_array( $product_id, $low_stock_ids, true ), 'Ledger low-stock report respects a product-specific WooCommerce threshold' );
-$product->set_low_stock_amount( '4' );
+$product->set_low_stock_amount( '3' );
 $product->save();
 $low_stock_items = Gshoping_Inventory::get_low_stock_items( 100 );
 $low_stock_ids   = array_map(
