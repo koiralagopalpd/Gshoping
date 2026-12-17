@@ -114,7 +114,7 @@ final class Gshoping_Supplier_Finance {
 		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 			return new WP_Error( 'gshoping_payment_transaction', __( 'Could not start payment transaction.', 'gshoping' ) );
 		}
-		$invoice = $wpdb->get_row( $wpdb->prepare( 'SELECT id, amount, paid_amount FROM %i WHERE id = %d FOR UPDATE', $invoices, $invoice_id ) );
+		$invoice = $wpdb->get_row( $wpdb->prepare( 'SELECT id, amount, paid_amount, credited_amount FROM %i WHERE id = %d FOR UPDATE', $invoices, $invoice_id ) );
 		if ( ! $invoice ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_payment_invoice_missing', __( 'Supplier invoice not found.', 'gshoping' ) );
@@ -138,7 +138,7 @@ final class Gshoping_Supplier_Finance {
 			}
 			return (int) $duplicate->id;
 		}
-		$remaining = round( (float) $invoice->amount - (float) $invoice->paid_amount, 2 );
+		$remaining = round( (float) $invoice->amount - (float) $invoice->paid_amount - (float) $invoice->credited_amount, 2 );
 		if ( (float) $amount > $remaining + 0.00001 ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_payment_overpay', __( 'Payment cannot exceed the outstanding invoice balance.', 'gshoping' ) );
@@ -161,7 +161,8 @@ final class Gshoping_Supplier_Finance {
 			return new WP_Error( 'gshoping_payment_save_failed', __( 'Payment could not be saved.', 'gshoping' ) );
 		}
 		$new_paid = round( (float) $invoice->paid_amount + (float) $amount, 2 );
-		$status = $new_paid >= (float) $invoice->amount - 0.00001 ? 'paid' : 'partial';
+		$settled_total = $new_paid + (float) $invoice->credited_amount;
+		$status = $settled_total >= (float) $invoice->amount - 0.00001 ? 'paid' : 'partial';
 		$updated = $wpdb->update(
 			$invoices,
 			array(
@@ -186,7 +187,8 @@ final class Gshoping_Supplier_Finance {
 			$wpdb->query( 'START TRANSACTION' );
 			$wpdb->delete( $payments, array( 'id' => $payment_id ), array( '%d' ) );
 			$rollback_paid = max( 0, round( $new_paid - (float) $amount, 2 ) );
-			$rollback_status = $rollback_paid >= (float) $invoice->amount - 0.00001 ? 'paid' : ( $rollback_paid > 0 ? 'partial' : 'unpaid' );
+			$rollback_settled = $rollback_paid + (float) $invoice->credited_amount;
+			$rollback_status = $rollback_settled >= (float) $invoice->amount - 0.00001 ? 'paid' : ( $rollback_settled > 0 ? 'partial' : 'unpaid' );
 			$wpdb->update(
 				$invoices,
 				array(
@@ -350,7 +352,7 @@ final class Gshoping_Supplier_Finance {
 				<tr><td colspan="8"><?php echo esc_html__( 'No supplier invoices recorded.', 'gshoping' ); ?></td></tr>
 			<?php else : ?>
 				<?php foreach ( $invoices as $invoice ) : ?>
-					<?php $due = max( 0, (float) $invoice->amount - (float) $invoice->paid_amount ); ?>
+					<?php $due = max( 0, (float) $invoice->amount - (float) $invoice->paid_amount - (float) $invoice->credited_amount ); ?>
 					<tr>
 						<td><?php echo esc_html( $invoice->supplier_name ); ?></td>
 						<td><?php echo esc_html( $invoice->invoice_number ); ?></td>

@@ -2089,6 +2089,12 @@ $settled_credit = $wpdb->get_row( $wpdb->prepare( 'SELECT status FROM %i WHERE i
 $settled_invoice = $wpdb->get_row( $wpdb->prepare( 'SELECT amount, paid_amount, credited_amount, status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_supplier_invoices', $credit_invoice_id ) );
 gshoping_integration_assert( $settled_credit && 'applied' === $settled_credit->status, 'Supplier credit status changes to applied when fully used' );
 gshoping_integration_assert( $settled_invoice && '10.00' === $settled_invoice->credited_amount && 'partial' === $settled_invoice->status, 'Invoice separately tracks credit applied and recalculates its outstanding status' );
+$supplier_invoice_overpay_after_credit = Gshoping_Supplier_Finance::record_payment( $credit_invoice_id, '91.00', 'bank', 'integration-payment-after-credit-overpay' );
+gshoping_integration_assert( is_wp_error( $supplier_invoice_overpay_after_credit ) && 'gshoping_payment_overpay' === $supplier_invoice_overpay_after_credit->get_error_code(), 'Supplier payment cannot exceed invoice balance after applied supplier credits' );
+$supplier_invoice_final_payment = Gshoping_Supplier_Finance::record_payment( $credit_invoice_id, '90.00', 'bank', 'integration-payment-after-credit-final' );
+gshoping_integration_assert( is_int( $supplier_invoice_final_payment ) && $supplier_invoice_final_payment > 0, 'Supplier invoice remaining balance can be paid after supplier credit application' );
+$credit_invoice_after_payment = $wpdb->get_row( $wpdb->prepare( 'SELECT amount, paid_amount, credited_amount, status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_supplier_invoices', $credit_invoice_id ) );
+gshoping_integration_assert( $credit_invoice_after_payment && '90.00' === $credit_invoice_after_payment->paid_amount && '10.00' === $credit_invoice_after_payment->credited_amount && 'paid' === $credit_invoice_after_payment->status, 'Supplier invoice status includes both cash payments and applied supplier credits' );
 $supplier_reconciliation = Gshoping_Accounting::get_supplier_reconciliation();
 $purchase_supplier_reconciliation = array_values(
 	array_filter(
