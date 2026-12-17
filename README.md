@@ -145,6 +145,7 @@ POS cash refunds and store-credit returns with linked, idempotent journal entrie
 ### Phase 12 — Quality assurance and release
 - [x] Automated foundation smoke/unit-style tests, real WordPress/WooCommerce integration scenarios, role/endpoint/security checks and regression coverage. PHP syntax, smoke and WordPress Coding Standards checks pass on PHP 7.4, 8.1, 8.2, 8.3 and 8.4; CI requires both runtime integration and quality matrix jobs to pass.
 - [x] Stress-test simultaneous POS/online stock deductions with two independent WordPress processes racing to sell the same five-unit balance; verify exactly one sale commits, the competing sale is rejected, stock never goes negative, and only one movement is recorded.
+- [x] Verify concurrent duplicate sale idempotency claims: two independent requests using the same sale key must create exactly one stock deduction and one movement.
 - [x] Verify WooCommerce partial refunds and full returns, POS returns/credit notes, partial/full customer receipts, supplier partial receipts/payments/returns and linked accounting reversals through real WordPress/WooCommerce integration scenarios.
 - [ ] Mobile usability and printer/scanner compatibility tests.
 - [x] Automate disposable WordPress database export/reset/restore, integrity check and schema-version verification in CI; test additive installer upgrades and repeated installation against populated business tables. Full production recovery rehearsal must still include uploads, configuration and a staging restore.
