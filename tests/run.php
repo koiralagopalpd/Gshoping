@@ -153,31 +153,35 @@ check(isset($GLOBALS['filters']['woocommerce_product_export_product_default_colu
 check(isset($GLOBALS['filters']['woocommerce_csv_product_import_mapping_default_columns']),'Gshoping CSV import mappings registered');
 check(isset($GLOBALS['filters']['woocommerce_product_import_inserted_product_object']),'Gshoping CSV import handler registered');
 
-// Nepali locale translates Gshoping catalogue labels while English remains unchanged.
+// Nepali locale covers every catalogue label, CSV heading and validation message.
 $GLOBALS['test_locale'] = 'ne_NP';
-check(
-	'बारकोड' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Barcode', 'Barcode', 'gshoping' ),
-	'Nepali locale translates the barcode label'
+$nepali_catalogue_labels = array(
+	'Barcode', 'Unit', 'All units', 'All brands', 'Gshoping Barcode', 'Gshoping Unit',
+	'Gshoping Brand', 'Gshoping Internal Cost Price', 'Brands', 'Brand', 'Search brands',
+	'Edit brand', 'Update brand', 'Add new brand', 'New brand name', 'Enter a unique barcode for this product. Leave blank if not available.',
+	'Piece (pcs)', 'Kilogram (kg)', 'Gram (g)', 'Litre (L)', 'Millilitre (ml)', 'Metre (m)',
+	'Centimetre (cm)', 'Pack', 'Box', 'Dozen', 'Unit of measure',
+	'Choose the unit used when counting or selling this product.', 'Please select a supported unit of measure.',
+	'Cost price (internal)', 'Internal purchase cost. This value is not shown to customers.',
+	'Internal purchase cost for this variation. Not shown to customers.',
+	'Variation cost price must be a valid non-negative amount.',
+	'Cost price must be a valid non-negative amount.', 'Barcode must not exceed 100 characters.',
+	'This barcode is already assigned to another product.',
 );
-check(
-	'किलोग्राम (kg)' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Kilogram (kg)', 'Kilogram (kg)', 'gshoping' ),
-	'Nepali locale translates product units'
-);
-check(
-	'Gshoping आन्तरिक लागत मूल्य' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Gshoping Internal Cost Price', 'Gshoping Internal Cost Price', 'gshoping' ),
-	'Nepali locale translates CSV catalogue headings'
-);
-check(
-	'कृपया उपलब्ध मापन एकाइ छान्नुहोस्।' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Please select a supported unit of measure.', 'Please select a supported unit of measure.', 'gshoping' ),
-	'Nepali locale translates catalogue validation messages'
-);
-check(
-	'यो बारकोड अर्को सामानमा पहिले नै प्रयोग भएको छ.' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'This barcode is already assigned to another product.', 'This barcode is already assigned to another product.', 'gshoping' ),
-	'Nepali locale translates duplicate barcode errors'
-);
+foreach ( $nepali_catalogue_labels as $catalogue_label ) {
+	$translated_label = Gshoping_Catalogue::translate_nepali_catalogue_labels( $catalogue_label, $catalogue_label, 'gshoping' );
+	check(
+		$translated_label !== $catalogue_label && '' !== $translated_label,
+		'Nepali locale translates catalogue string: ' . $catalogue_label
+	);
+}
 check(
 	'Barcode' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Barcode', 'Barcode', 'other-domain' ),
 	'translation does not affect other text domains'
+);
+check(
+	'Unmapped catalogue text' === Gshoping_Catalogue::translate_nepali_catalogue_labels( 'Unmapped catalogue text', 'Unmapped catalogue text', 'gshoping' ),
+	'unmapped text preserves the WordPress translation'
 );
 $GLOBALS['test_locale'] = 'en_US';
 check(
@@ -188,7 +192,6 @@ check(
 	'नेपाली सामान' === sanitize_text_field( 'नेपाली सामान' ),
 	'WordPress text sanitization preserves Nepali product text'
 );
-
 
 call_user_func($GLOBALS['hooks']['init'][0][0]);
 check(isset($GLOBALS['taxonomies']['product_brand']),'Product brand taxonomy registered');
