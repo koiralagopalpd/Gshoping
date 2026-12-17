@@ -145,11 +145,11 @@ POS cash refunds and store-credit returns with linked, idempotent journal entrie
 ### Phase 12 — Quality assurance and release
 - [ ] Unit, integration, security and regression test suites.
 - [x] Stress-test simultaneous POS/online stock deductions with two independent WordPress processes racing to sell the same five-unit balance; verify exactly one sale commits, the competing sale is rejected, stock never goes negative, and only one movement is recorded.
-- [ ] Test refunds, returns, partial receipts and accounting reversals.
+- [x] Verify WooCommerce partial refunds and full returns, POS returns/credit notes, partial/full customer receipts, supplier partial receipts/payments/returns and linked accounting reversals through real WordPress/WooCommerce integration scenarios.
 - [ ] Mobile usability and printer/scanner compatibility tests.
-- [ ] Backup/restore and migration rehearsal.
+- [x] Automate disposable WordPress database export/reset/restore, integrity check and schema-version verification in CI; test additive installer upgrades and repeated installation against populated business tables. Full production recovery rehearsal must still include uploads, configuration and a staging restore.
 - [ ] User acceptance testing with sample data.
-- [ ] Document installation, upgrades, recovery and daily operation.
+- [x] Document plugin installation, schema upgrades, stock/POS/purchasing/accounting workflows, daily opening/closing and operational limitations in `docs/STORE-OPERATIONS.md` and the plugin readme.
 - [ ] Tag a release only after its acceptance tests pass.
 
 ### Phase 13 — Hosting and deployment (after software is ready)
@@ -191,7 +191,7 @@ For every task:
 ## Current release status
 
 - Version: `0.1.0-dev`
-- Current phase: Phase 12 — Quality assurance and release, scoped to a single physical store. Accounting, bank reconciliation, staff/security/audit and core management reports have real WordPress/WooCommerce integration coverage. Product/category/staff performance reports deduct partial refunds. Multi-branch development is explicitly deferred until the owner requests it. Remaining gates include stock concurrency stress testing, mobile/printer/scanner acceptance, owner verification of shop settings, external payment/provider onboarding, live bank feeds, Nepal tax/IRD/CBMS verification and a full production backup/restore rehearsal.
+- Current phase: Phase 12 — Quality assurance and release, scoped to a single physical store. Accounting, bank reconciliation, staff/security/audit and core management reports have real WordPress/WooCommerce integration coverage. Refund/return/partial-receipt/reversal flows, additive installer safety, database backup/restore and concurrent stock deductions are automated in CI. Multi-branch development is explicitly deferred until the owner requests it. Remaining gates include mobile/printer/scanner acceptance, owner user-acceptance testing and shop-settings verification, external payment/provider onboarding, live bank feeds, Nepal tax/IRD/CBMS verification and a full production backup/restore rehearsal.
 - Production readiness: **Not ready**
 - Automated stock race-condition test: implemented in CI; hardware/mobile acceptance, live provider onboarding, legal tax verification and production recovery rehearsal remain outstanding.
 - Real sales, tax invoices and payment processing: **Not enabled**
