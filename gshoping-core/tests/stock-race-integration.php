@@ -203,41 +203,76 @@ $sale_movements = (int) $wpdb->get_var(
 );
 
 if ( 1 !== $successes || 1 !== $insufficient || 1.0 !== (float) $final_quantity || 1 !== $sale_movements ) {
-	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_movements', array(
+	$wpdb->delete(
+		$wpdb->prefix . 'gshoping_stock_movements',
+		array(
 			'reference_type' => 'race_test',
 			'reference_id'   => $product_id,
-		) );
-	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_batches', array( 'batch_key' => $keys[0] ) );
-	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_batches', array( 'batch_key' => $keys[1] ) );
-	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_balances', array(
+		)
+	);
+	$wpdb->delete(
+		$wpdb->prefix . 'gshoping_stock_batches',
+		array( 'batch_key' => $keys[0] )
+	);
+	$wpdb->delete(
+		$wpdb->prefix . 'gshoping_stock_batches',
+		array( 'batch_key' => $keys[1] )
+	);
+	$wpdb->delete(
+		$wpdb->prefix . 'gshoping_stock_balances',
+		array(
 			'branch_id'    => $branch_id,
 			'product_id'   => $product_id,
 			'variation_id' => 0,
-		) );
-	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_movements', array( 'id' => $opening_id ) );
+		)
+	);
+	$wpdb->delete(
+		$wpdb->prefix . 'gshoping_stock_movements',
+		array( 'id' => $opening_id )
+	);
 	wp_delete_post( $product_id, true );
-	gshoping_stock_race_fail( 'Expected one sale, one insufficient-stock rejection, one remaining unit and one movement; got ' . wp_json_encode( array(
-				'outcomes'   => $outcomes,
-				'quantity'   => $final_quantity,
-				'movements'  => $sale_movements,
-			) ) );
+	$diagnostics = wp_json_encode(
+		array(
+			'outcomes'  => $outcomes,
+			'quantity'  => $final_quantity,
+			'movements' => $sale_movements,
+		)
+	);
+	gshoping_stock_race_fail(
+		'Expected one sale, one insufficient-stock rejection, one remaining unit and one movement; got ' . $diagnostics
+	);
 }
 
 gshoping_stock_race_pass( 'Two independent simultaneous sales compete for five units without overselling.' );
 gshoping_stock_race_pass( 'Exactly one four-unit sale commits and the competing sale is rejected for insufficient stock.' );
 gshoping_stock_race_pass( 'Final stock is one unit and exactly one sale movement is recorded.' );
 
-$wpdb->delete( $wpdb->prefix . 'gshoping_stock_movements', array(
-			'reference_type' => 'race_test',
-			'reference_id'   => $product_id,
-		) );
-$wpdb->delete( $wpdb->prefix . 'gshoping_stock_batches', array( 'batch_key' => $keys[0] ) );
-$wpdb->delete( $wpdb->prefix . 'gshoping_stock_batches', array( 'batch_key' => $keys[1] ) );
-$wpdb->delete( $wpdb->prefix . 'gshoping_stock_balances', array(
-			'branch_id'    => $branch_id,
-			'product_id'   => $product_id,
-			'variation_id' => 0,
-		) );
-$wpdb->delete( $wpdb->prefix . 'gshoping_stock_movements', array( 'id' => $opening_id ) );
+$wpdb->delete(
+	$wpdb->prefix . 'gshoping_stock_movements',
+	array(
+		'reference_type' => 'race_test',
+		'reference_id'   => $product_id,
+	)
+);
+$wpdb->delete(
+	$wpdb->prefix . 'gshoping_stock_batches',
+	array( 'batch_key' => $keys[0] )
+);
+$wpdb->delete(
+	$wpdb->prefix . 'gshoping_stock_batches',
+	array( 'batch_key' => $keys[1] )
+);
+$wpdb->delete(
+	$wpdb->prefix . 'gshoping_stock_balances',
+	array(
+		'branch_id'    => $branch_id,
+		'product_id'   => $product_id,
+		'variation_id' => 0,
+	)
+);
+$wpdb->delete(
+	$wpdb->prefix . 'gshoping_stock_movements',
+	array( 'id' => $opening_id )
+);
 wp_delete_post( $product_id, true );
 gshoping_stock_race_pass( 'Temporary race-test products, stock balances, movements and sale claims are cleaned up.' );
