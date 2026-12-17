@@ -31,12 +31,12 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] Document backup, restore rehearsal and additive migration safety procedures.
 
 ### Phase 1 — WordPress/WooCommerce core integration
-- [~] Create installable Gshoping Core plugin with activation and additive schema installation (runtime installation test still pending).
-- [~] Add capability-based roles and permissions (owner, manager, cashier, stock staff, accountant); runtime permission tests still pending.
-- [~] Add admin navigation and basic audit logging; settings and health checks still pending.
-- [~] Add WooCommerce hooks for product saves, customer creation, order status changes and refunds; live WordPress/WooCommerce event tests still pending.
+- [x] Create installable Gshoping Core plugin with activation and additive schema installation; real WordPress/WooCommerce CI verifies schema creation, version-23 upgrade, repeated-install data preservation and default account seeding.
+- [x] Add capability-based roles and permissions (owner, manager, cashier, stock staff, accountant); real WordPress CI verifies the exact Gshoping capability allow-list for all five shop roles and the administrator, including removal of stale permissions.
+- [x] Add admin navigation, audit logging, store readiness diagnostics and settings-change auditing; real WordPress CI verifies menu/handler registration, readiness diagnostics and that secret option values are never written to audit logs.
+- [x] Add WooCommerce hooks for product saves, customer creation, order status changes and refunds; real WordPress/WooCommerce integration tests exercise catalogue persistence, order-to-ledger synchronization, duplicate status transitions, refunds and privacy-safe customer records.
 - [x] Add safe uninstall/deactivation policy that preserves all business records (destructive deletion is not exposed).
-- [~] Add automated foundation smoke tests for schema creation, initial store, role capabilities, hashed-IP audit logging and WooCommerce hook registration. A Docker-based `wp-env` environment with real WordPress + WooCommerce integration checks is now wired into CI; migration/upgrade paths, full role matrix and complete order/refund event coverage remain pending.
+- [x] Add automated foundation smoke tests and Docker-based `wp-env` real WordPress + WooCommerce integration checks in CI, including additive migration/upgrade paths, repeated installation, the full role matrix, order/refund events, audit privacy and readiness diagnostics.
 
 ### Phase 2 — Product catalogue
 - [x] Use WooCommerce as the canonical product/category manager; add a Gshoping product-brand taxonomy (real WordPress CI verifies taxonomy registration, term creation and filtering).

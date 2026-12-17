@@ -372,6 +372,40 @@ gshoping_integration_assert( $owner_role && $owner_role->has_cap( 'gshoping_mana
 gshoping_integration_assert( $stock_staff_role && $stock_staff_role->has_cap( 'gshoping_manage_inventory' ) && ! $stock_staff_role->has_cap( 'gshoping_use_pos' ), 'Stock Staff can manage inventory but cannot use POS' );
 gshoping_integration_assert( $accountant_role && $accountant_role->has_cap( 'gshoping_view_reports' ) && ! $accountant_role->has_cap( 'gshoping_manage_inventory' ), 'Accountant can view reports but cannot manage inventory' );
 
+// Verify every shop role against the complete Gshoping capability allow-list.
+$gshoping_capabilities = array(
+	'gshoping_view_dashboard',
+	'gshoping_manage_settings',
+	'gshoping_manage_orders',
+	'gshoping_manage_inventory',
+	'gshoping_manage_purchases',
+	'gshoping_use_pos',
+	'gshoping_manage_accounting',
+	'gshoping_view_reports',
+);
+$role_capability_expectations = array(
+	'administrator'        => $gshoping_capabilities,
+	'gshoping_owner'       => $gshoping_capabilities,
+	'gshoping_manager'     => array( 'gshoping_view_dashboard', 'gshoping_manage_orders', 'gshoping_manage_inventory', 'gshoping_manage_purchases', 'gshoping_use_pos', 'gshoping_view_reports' ),
+	'gshoping_cashier'     => array( 'gshoping_use_pos' ),
+	'gshoping_stock_staff' => array( 'gshoping_manage_inventory' ),
+	'gshoping_accountant'  => array( 'gshoping_manage_accounting', 'gshoping_view_reports' ),
+);
+foreach ( $role_capability_expectations as $role_name => $expected_capabilities ) {
+	$role = get_role( $role_name );
+	gshoping_integration_assert( $role, 'Role ' . $role_name . ' exists after capability installation' );
+	$actual_capabilities = array();
+	foreach ( $gshoping_capabilities as $capability ) {
+		if ( $role->has_cap( $capability ) ) {
+			$actual_capabilities[] = $capability;
+		}
+	}
+	sort( $actual_capabilities );
+	sort( $expected_capabilities );
+	gshoping_integration_assert( $expected_capabilities === $actual_capabilities, 'Role ' . $role_name . ' has exactly its approved Gshoping capability set' );
+}
+
+
 gshoping_integration_assert( taxonomy_exists( 'product_brand' ), 'Product brand taxonomy is registered' );
 
 $user_id = get_current_user_id();
