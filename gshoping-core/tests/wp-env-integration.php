@@ -40,7 +40,7 @@ $wpdb->insert(
 		'description'    => 'Privacy integration test',
 		'amount'         => '10.00',
 		'paid_amount'    => '0.00',
-		'credited_amount'=> '0.00',
+		'credited_amount' => '0.00',
 		'status'         => 'pending',
 		'journal_entry_id' => 0,
 		'created_by'     => 0,
