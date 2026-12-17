@@ -1381,6 +1381,36 @@ gshoping_integration_assert( ! in_array( $product_id, $low_stock_ids, true ), 'L
 $product->set_low_stock_amount( '7' );
 $product->save();
 
+// The scheduled digest sends once for an unchanged alert set and re-arms after recovery.
+$mail_captures = array();
+$previous_recipient = get_option( 'woocommerce_notify_low_stock_recipient', false );
+update_option( 'woocommerce_notify_low_stock_recipient', get_option( 'admin_email' ) );
+add_filter(
+	'pre_wp_mail',
+	static function ( $preempt, $atts ) use ( &$mail_captures ) {
+		$mail_captures[] = $atts;
+		return true;
+	},
+	10,
+	2
+);
+delete_option( 'gshoping_low_stock_alert_fingerprint' );
+gshoping_integration_assert( true === Gshoping_Inventory::send_low_stock_digest(), 'Low-stock digest sends an email when a new low-stock set is detected' );
+gshoping_integration_assert( false === Gshoping_Inventory::send_low_stock_digest() && 1 === count( $mail_captures ), 'Low-stock digest suppresses duplicate emails for an unchanged alert set' );
+$product->set_low_stock_amount( '0' );
+$product->save();
+Gshoping_Inventory::send_low_stock_digest();
+$product->set_low_stock_amount( '7' );
+$product->save();
+gshoping_integration_assert( true === Gshoping_Inventory::send_low_stock_digest() && 2 === count( $mail_captures ), 'Low-stock digest sends a fresh alert after the previous low-stock condition has recovered' );
+remove_all_filters( 'pre_wp_mail' );
+if ( false === $previous_recipient ) {
+	delete_option( 'woocommerce_notify_low_stock_recipient' );
+} else {
+	update_option( 'woocommerce_notify_low_stock_recipient', $previous_recipient );
+}
+delete_option( 'gshoping_low_stock_alert_fingerprint' );
+
 $unvalued_valuation_product = new WC_Product_Simple();
 $unvalued_valuation_product->set_name( 'Gshoping Unvalued Stock Sample' );
 $unvalued_valuation_product->set_status( 'publish' );
