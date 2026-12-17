@@ -597,6 +597,76 @@ final class Gshoping_Inventory {
 	}
 
 	/**
+	 * Reverse one manual inventory movement exactly once.
+	 *
+	 * Sales, purchases, supplier returns and other externally linked movements
+	 * must be corrected through their owning workflow, never by this action.
+	 *
+	 * @param int    $movement_id Original movement ID.
+	 * @param string $reason Required correction reason.
+	 * @return int|WP_Error Reversal movement ID or an error.
+	 */
+	public static function reverse_movement( $movement_id, $reason ) {
+		global $wpdb;
+
+		$movement_id = absint( $movement_id );
+		$reason      = sanitize_textarea_field( $reason );
+		if ( ! $movement_id || '' === trim( $reason ) ) {
+			return new WP_Error( 'gshoping_invalid_reversal', __( 'A stock movement and a correction reason are required.', 'gshoping' ) );
+		}
+		if ( ! current_user_can( 'gshoping_manage_inventory' ) ) {
+			return new WP_Error( 'gshoping_forbidden_movement', __( 'You are not allowed to reverse stock movements.', 'gshoping' ) );
+		}
+
+		$movement_table = $wpdb->prefix . 'gshoping_stock_movements';
+		$lock_name      = 'gshoping_reversal_' . md5( $wpdb->prefix . ':' . $movement_id );
+		$locked         = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 10 )', $lock_name ) );
+		if ( '1' !== (string) $locked ) {
+			return new WP_Error( 'gshoping_reversal_lock_failed', __( 'Could not safely lock this stock movement for reversal. Try again.', 'gshoping' ) );
+		}
+
+		try {
+			$existing = $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE reference_type = %s AND reference_id = %d LIMIT 1',
+					$movement_table,
+					'movement_reversal',
+					$movement_id
+				)
+			);
+			if ( $existing ) {
+				return new WP_Error( 'gshoping_movement_already_reversed', __( 'This stock movement has already been reversed.', 'gshoping' ) );
+			}
+
+			$original = $wpdb->get_row(
+				$wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $movement_table, $movement_id )
+			);
+			$allowed_types = array( 'opening', 'adjustment_in', 'adjustment_out', 'damaged', 'expired' );
+			if ( ! $original || ! in_array( $original->movement_type, $allowed_types, true ) || '' !== (string) $original->reference_type ) {
+				return new WP_Error( 'gshoping_movement_not_reversible', __( 'Only unlinked manual stock movements can be reversed here. Use the original sale, purchase or return workflow for linked movements.', 'gshoping' ) );
+			}
+
+			$reverse_type = in_array( $original->movement_type, array( 'opening', 'adjustment_in' ), true ) ? 'adjustment_out' : 'adjustment_in';
+			$result = self::record_movement(
+				array(
+					'branch_id'      => (int) $original->branch_id,
+					'product_id'     => (int) $original->product_id,
+					'variation_id'   => (int) $original->variation_id,
+					'movement_type'  => $reverse_type,
+					'quantity'       => $original->quantity,
+					'unit_cost'      => in_array( $reverse_type, array( 'adjustment_in' ), true ) ? $original->unit_cost : '',
+					'reference_type' => 'movement_reversal',
+					'reference_id'   => $movement_id,
+					'note'           => sprintf( __( 'Reversal of movement #%1$d: %2$s', 'gshoping' ), $movement_id, $reason ),
+				)
+			);
+			return $result;
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $lock_name ) );
+		}
+	}
+
+	/**
 	 * Get the current stock balance for a product at a branch.
 	 *
 	 * @param int $branch_id Branch ID.
