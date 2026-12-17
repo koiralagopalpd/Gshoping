@@ -18,6 +18,7 @@ final class Gshoping_Supplier_Finance {
 		add_submenu_page( 'gshoping', __( 'Supplier invoices & payments', 'gshoping' ), __( 'Invoices & payments', 'gshoping' ), 'gshoping_manage_purchases', 'gshoping-supplier-finance', array( __CLASS__, 'render_page' ) );
 		add_action( 'admin_post_gshoping_record_supplier_invoice', array( __CLASS__, 'handle_invoice' ) );
 		add_action( 'admin_post_gshoping_record_supplier_payment', array( __CLASS__, 'handle_payment' ) );
+		add_action( 'admin_post_gshoping_retry_supplier_journals', array( __CLASS__, 'handle_retry_journals' ) );
 		add_action( 'admin_post_gshoping_export_supplier_balances_csv', array( __CLASS__, 'handle_export_balances_csv' ) );
 	}
 
@@ -215,6 +216,127 @@ final class Gshoping_Supplier_Finance {
 		return $payment_id;
 	}
 
+
+	/**
+	 * Repair missing supplier invoice, payment and return-credit journals.
+	 *
+	 * The source records remain authoritative. Journal posting uses deterministic
+	 * source keys, so a retry is safe after an interrupted request.
+	 *
+	 * @return array|WP_Error Repair summary.
+	 */
+	public static function retry_pending_journals() {
+		global $wpdb;
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) || ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			return new WP_Error( 'gshoping_supplier_retry_forbidden', __( 'You need purchasing and accounting permissions to repair supplier journals.', 'gshoping' ) );
+		}
+
+		$entries = $wpdb->prefix . 'gshoping_journal_entries';
+		$invoices = $wpdb->prefix . 'gshoping_supplier_invoices';
+		$payments = $wpdb->prefix . 'gshoping_supplier_payments';
+		$credits = $wpdb->prefix . 'gshoping_supplier_credits';
+		$pending = array(
+			'invoices' => $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT i.id, i.invoice_number, i.invoice_date, i.amount
+					FROM %i i
+					LEFT JOIN %i e ON e.source_type = %s AND e.source_id = i.id
+					WHERE e.id IS NULL ORDER BY i.id ASC LIMIT %d',
+					$invoices,
+					$entries,
+					'supplier_invoice',
+					100
+				)
+			),
+			'payments' => $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT p.id, p.invoice_id, p.amount, p.method, p.paid_at
+					FROM %i p
+					LEFT JOIN %i e ON e.source_type = %s AND e.source_id = p.id
+					WHERE e.id IS NULL ORDER BY p.id ASC LIMIT %d',
+					$payments,
+					$entries,
+					'supplier_payment',
+					100
+				)
+			),
+			'credits' => $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT c.id, c.credit_number, c.amount, c.created_at
+					FROM %i c
+					LEFT JOIN %i e ON e.source_type = %s AND e.source_id = c.id
+					WHERE e.id IS NULL ORDER BY c.id ASC LIMIT %d',
+					$credits,
+					$entries,
+					'supplier_credit',
+					100
+				)
+			),
+		);
+
+		$summary = array(
+			'attempted' => 0,
+			'posted' => 0,
+			'failed' => 0,
+			'errors' => array(),
+		);
+		foreach ( $pending['invoices'] as $invoice ) {
+			++$summary['attempted'];
+			$result = Gshoping_Accounting::post_supplier_invoice( (int) $invoice->id, $invoice->invoice_number, $invoice->invoice_date, $invoice->amount );
+			self::record_retry_result( $summary, $result, 'supplier_invoice', (int) $invoice->id );
+		}
+		foreach ( $pending['payments'] as $payment ) {
+			++$summary['attempted'];
+			$result = Gshoping_Accounting::post_supplier_payment( (int) $payment->id, (int) $payment->invoice_id, substr( $payment->paid_at, 0, 10 ), $payment->amount, $payment->method );
+			self::record_retry_result( $summary, $result, 'supplier_payment', (int) $payment->id );
+		}
+		foreach ( $pending['credits'] as $credit ) {
+			++$summary['attempted'];
+			$result = Gshoping_Accounting::post_supplier_credit( (int) $credit->id, $credit->credit_number, substr( $credit->created_at, 0, 10 ), $credit->amount );
+			self::record_retry_result( $summary, $result, 'supplier_credit', (int) $credit->id );
+		}
+		return $summary;
+	}
+
+	/**
+	 * Record the result of one idempotent supplier journal repair.
+	 *
+	 * @param array  $summary Repair summary, passed by reference.
+	 * @param mixed  $result Journal ID or WP_Error.
+	 * @param string $source_type Source record type.
+	 * @param int    $source_id Source record ID.
+	 */
+	private static function record_retry_result( &$summary, $result, $source_type, $source_id ) {
+		if ( is_wp_error( $result ) ) {
+			++$summary['failed'];
+			$summary['errors'][] = array(
+				'source_type' => $source_type,
+				'source_id' => $source_id,
+				'error_code' => $result->get_error_code(),
+			);
+			Gshoping_Audit::record( 'supplier_journal_retry_failed', $source_type, $source_id, array( 'error_code' => $result->get_error_code() ) );
+			return;
+		}
+		++$summary['posted'];
+		Gshoping_Audit::record( 'supplier_journal_retry_posted', $source_type, $source_id, array( 'journal_id' => (int) $result ) );
+	}
+
+	/**
+	 * Handle the protected supplier journal repair action.
+	 */
+	public static function handle_retry_journals() {
+		check_admin_referer( 'gshoping_retry_supplier_journals' );
+		$result = self::retry_pending_journals();
+		$args = array(
+			'page' => 'gshoping-supplier-finance',
+			'supplier_retry' => is_wp_error( $result ) ? 'error' : 'complete',
+			'supplier_retry_posted' => is_wp_error( $result ) ? 0 : (int) $result['posted'],
+			'supplier_retry_failed' => is_wp_error( $result ) ? 0 : (int) $result['failed'],
+		);
+		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) );
+		exit;
+	}
+
 	/**
 	 * Handle invoice form.
 	 */
@@ -289,7 +411,16 @@ final class Gshoping_Supplier_Finance {
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Supplier invoices & payments', 'gshoping' ); ?></h1>
 			<div class="notice notice-info inline"><p><?php echo esc_html__( 'Supplier invoices are posted as Inventory debit and Accounts Payable credit. This entry assumes the full invoice amount is for stock purchases; record services, tax and other charges separately only after their accounting treatment is configured.', 'gshoping' ); ?></p></div>
-			<?php if ( current_user_can( 'gshoping_manage_accounting' ) ) : ?>
+		<?php if ( current_user_can( 'gshoping_manage_accounting' ) ) : ?>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="gshoping_retry_supplier_journals">
+					<?php wp_nonce_field( 'gshoping_retry_supplier_journals' ); ?>
+					<?php submit_button( __( 'Repair missing supplier journals', 'gshoping' ), 'secondary', 'submit', false ); ?>
+				</form>
+				<?php if ( isset( $_GET['supplier_retry'] ) ) : ?>
+					<p class="notice notice-info inline"><?php echo esc_html( sprintf( __( 'Supplier journal repair: %1$d posted, %2$d failed.', 'gshoping' ), isset( $_GET['supplier_retry_posted'] ) ? absint( $_GET['supplier_retry_posted'] ) : 0, isset( $_GET['supplier_retry_failed'] ) ? absint( $_GET['supplier_retry_failed'] ) : 0 ) ); ?></p>
+				<?php endif; ?>
+
 				<?php $supplier_reconciliation = Gshoping_Accounting::get_supplier_reconciliation(); ?>
 				<h2><?php echo esc_html__( 'Supplier balance reconciliation (all time)', 'gshoping' ); ?></h2>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">

@@ -2096,6 +2096,44 @@ $supplier_invoice_final_payment = Gshoping_Supplier_Finance::record_payment( $cr
 gshoping_integration_assert( is_int( $supplier_invoice_final_payment ) && $supplier_invoice_final_payment > 0, 'Supplier invoice remaining balance can be paid after supplier credit application' );
 $credit_invoice_after_payment = $wpdb->get_row( $wpdb->prepare( 'SELECT amount, paid_amount, credited_amount, status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_supplier_invoices', $credit_invoice_id ) );
 gshoping_integration_assert( $credit_invoice_after_payment && '90.00' === $credit_invoice_after_payment->paid_amount && '10.00' === $credit_invoice_after_payment->credited_amount && 'paid' === $credit_invoice_after_payment->status, 'Supplier invoice status includes both cash payments and applied supplier credits' );
+
+$supplier_retry_invoice_inserted = $wpdb->insert(
+	$wpdb->prefix . 'gshoping_supplier_invoices',
+	array(
+		'supplier_id' => $purchase_supplier_id,
+		'purchase_order_id' => 0,
+		'invoice_number' => 'RETRY-ACCOUNTING-001',
+		'invoice_date' => '2026-12-16',
+		'amount' => '12.34',
+		'paid_amount' => '0.00',
+		'credited_amount' => '0.00',
+		'status' => 'unpaid',
+		'created_by' => 1,
+		'created_at' => current_time( 'mysql', true ),
+	),
+	array( '%d', '%d', '%s', '%s', '%f', '%f', '%f', '%s', '%d', '%s' )
+);
+$supplier_retry_invoice_id = (int) $wpdb->insert_id;
+gshoping_integration_assert( 1 === $supplier_retry_invoice_inserted && $supplier_retry_invoice_id > 0, 'Supplier journal recovery fixture is saved without a journal' );
+$supplier_retry_result = Gshoping_Supplier_Finance::retry_pending_journals();
+$supplier_retry_journal = $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE source_type = %s AND source_id = %d AND status = %s',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'supplier_invoice',
+		$supplier_retry_invoice_id,
+		'posted'
+	)
+);
+gshoping_integration_assert(
+	! is_wp_error( $supplier_retry_result ) && $supplier_retry_result['posted'] >= 1 && $supplier_retry_journal,
+	'Supplier journal repair posts a missing invoice journal from its saved source record'
+);
+$supplier_retry_again = Gshoping_Supplier_Finance::retry_pending_journals();
+gshoping_integration_assert(
+	! is_wp_error( $supplier_retry_again ) && 0 === $supplier_retry_again['attempted'],
+	'Repeated supplier journal repair is idempotent and does not create duplicate journals'
+);
 $supplier_reconciliation = Gshoping_Accounting::get_supplier_reconciliation();
 $purchase_supplier_reconciliation = array_values(
 	array_filter(
