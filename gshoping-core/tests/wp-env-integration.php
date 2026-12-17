@@ -1280,7 +1280,7 @@ $oversell = Gshoping_Inventory::record_movement(
 	)
 );
 gshoping_integration_assert( is_wp_error( $oversell ) && 'gshoping_insufficient_stock' === $oversell->get_error_code(), 'Insufficient stock sale is rejected' );
-gshoping_integration_assert( 4.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Rejected oversell leaves the balance unchanged' );
+gshoping_integration_assert( 3.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Rejected oversell leaves the balance unchanged after the successful batch retry' );
 
 $invalid_quantity = Gshoping_Inventory::record_movement(
 	array(
