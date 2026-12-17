@@ -1395,6 +1395,10 @@ gshoping_integration_assert( true === Gshoping_Inventory::send_low_stock_digest(
 gshoping_integration_assert( false === Gshoping_Inventory::send_low_stock_digest() && 1 === count( $mail_captures ), 'Low-stock digest suppresses duplicate emails for an unchanged alert set' );
 
 // Recover every currently alerted product so unrelated fixtures cannot keep the digest active.
+// WooCommerce treats a product threshold of zero as "use the global threshold", so disable
+// the global fallback as well while proving that the alert set has completely recovered.
+$previous_global_threshold = get_option( 'woocommerce_notify_low_stock_amount', false );
+update_option( 'woocommerce_notify_low_stock_amount', 0 );
 $recovery_thresholds = array();
 foreach ( Gshoping_Inventory::get_low_stock_items( 500 ) as $recovery_item ) {
 	$recovery_product_id = $recovery_item->variation_id ? (int) $recovery_item->variation_id : (int) $recovery_item->product_id;
@@ -1409,6 +1413,7 @@ foreach ( Gshoping_Inventory::get_low_stock_items( 500 ) as $recovery_item ) {
 	$recovery_product->set_low_stock_amount( '0' );
 	$recovery_product->save();
 }
+gshoping_integration_assert( empty( Gshoping_Inventory::get_low_stock_items( 500 ) ), 'Low-stock recovery fixture removes every alert using the product and global thresholds' );
 gshoping_integration_assert( false === Gshoping_Inventory::send_low_stock_digest(), 'Low-stock digest clears its fingerprint when every low-stock condition has recovered' );
 // Re-arm only the primary fixture; unrelated products remain recovered until after this assertion.
 $product->set_low_stock_amount( '7' );
@@ -1426,6 +1431,11 @@ if ( false === $previous_recipient ) {
 	delete_option( 'woocommerce_notify_low_stock_recipient' );
 } else {
 	update_option( 'woocommerce_notify_low_stock_recipient', $previous_recipient );
+}
+if ( false === $previous_global_threshold ) {
+	delete_option( 'woocommerce_notify_low_stock_amount' );
+} else {
+	update_option( 'woocommerce_notify_low_stock_amount', $previous_global_threshold );
 }
 delete_option( 'gshoping_low_stock_alert_fingerprint' );
 
