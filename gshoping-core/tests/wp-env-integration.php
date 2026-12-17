@@ -3405,6 +3405,13 @@ gshoping_integration_assert(
 	)
 );
 gshoping_integration_assert( ! Gshoping_POS::get_active_session(), 'Closed register is no longer active for the cashier' );
+$park_after_close = Gshoping_POS::park_sale( array() );
+$resume_after_close = Gshoping_POS::resume_parked_sale( 1 );
+gshoping_integration_assert(
+	is_wp_error( $park_after_close ) && 'gshoping_pos_session_required' === $park_after_close->get_error_code() &&
+	is_wp_error( $resume_after_close ) && 'gshoping_pos_session_required' === $resume_after_close->get_error_code(),
+	'Closed register rejects new parked carts and parked-sale resumes'
+);
 
 // A refund paid after the original sale's register closes belongs to the new cashier session.
 $pos_followup_session = Gshoping_POS::open_register_session( '50.00' );
