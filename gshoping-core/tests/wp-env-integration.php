@@ -2964,7 +2964,7 @@ $pos_return_duplicate = Gshoping_POS_Returns::record_return(
 	array(
 		array(
 			'order_item_id' => $pos_return_item_id,
-			'quantity' => '0.10',
+			'quantity' => '0.20',
 		),
 	),
 	'store_credit',
@@ -2979,7 +2979,12 @@ gshoping_integration_assert( 1 === $pos_return_movement_after_replay, 'POS retur
 $wpdb->update( $wpdb->prefix . 'gshoping_pos_returns', array( 'journal_entry_id' => 0 ), array( 'id' => (int) $pos_return['return_id'] ), array( '%d' ), array( '%d' ) );
 $pos_return_journal_replay_after_repair = Gshoping_POS_Returns::record_return(
 	(int) $pos_order->get_id(),
-	array( array( 'order_item_id' => $pos_return_item_id, 'quantity' => '0.20' ) ),
+	array(
+		array(
+			'order_item_id' => $pos_return_item_id,
+			'quantity' => '0.20',
+		),
+	),
 	'store_credit',
 	'integration-pos-return-001'
 );
@@ -2989,7 +2994,12 @@ gshoping_integration_assert(
 );
 $pos_return_conflict = Gshoping_POS_Returns::record_return(
 	(int) $pos_order->get_id(),
-	array( array( 'order_item_id' => $pos_return_item_id, 'quantity' => '0.10' ) ),
+	array(
+		array(
+			'order_item_id' => $pos_return_item_id,
+			'quantity' => '0.10',
+		),
+	),
 	'store_credit',
 	'integration-pos-return-001'
 );
