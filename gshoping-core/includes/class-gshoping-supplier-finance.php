@@ -119,12 +119,22 @@ final class Gshoping_Supplier_Finance {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_payment_invoice_missing', __( 'Supplier invoice not found.', 'gshoping' ) );
 		}
-		$duplicate = $wpdb->get_row( $wpdb->prepare( 'SELECT id, invoice_id, amount, method FROM %i WHERE request_key = %s', $payments, $request_key ) );
+		$duplicate = $wpdb->get_row( $wpdb->prepare( 'SELECT id, invoice_id, amount, method, paid_at FROM %i WHERE request_key = %s', $payments, $request_key ) );
 		if ( $duplicate ) {
 			$same_request = (int) $duplicate->invoice_id === $invoice_id && abs( (float) $duplicate->amount - (float) $amount ) < 0.00001 && $duplicate->method === $method;
 			$wpdb->query( 'ROLLBACK' );
 			if ( ! $same_request ) {
 				return new WP_Error( 'gshoping_payment_key_conflict', __( 'This payment request key belongs to different payment details.', 'gshoping' ) );
+			}
+			$journal_id = Gshoping_Accounting::post_supplier_payment(
+				(int) $duplicate->id,
+				$invoice_id,
+				substr( $duplicate->paid_at, 0, 10 ),
+				$duplicate->amount,
+				$duplicate->method
+			);
+			if ( is_wp_error( $journal_id ) ) {
+				return $journal_id;
 			}
 			return (int) $duplicate->id;
 		}

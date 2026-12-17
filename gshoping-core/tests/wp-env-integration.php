@@ -1834,6 +1834,13 @@ $invoice_balance = $wpdb->get_row( $wpdb->prepare( 'SELECT amount, paid_amount, 
 gshoping_integration_assert( '400.00' === $invoice_balance->paid_amount && 'partial' === $invoice_balance->status, 'Partial payment updates paid amount and outstanding status' );
 $payment_replay = Gshoping_Supplier_Finance::record_payment( $invoice_id, '400.00', 'bank', 'integration-payment-001' );
 gshoping_integration_assert( $partial_payment === $payment_replay, 'Supplier payment request replay returns the original payment without duplicating it' );
+$wpdb->delete( $wpdb->prefix . 'gshoping_journal_lines', array( 'entry_id' => $payment_journal_id ), array( '%d' ) );
+$wpdb->delete( $wpdb->prefix . 'gshoping_journal_entries', array( 'id' => $payment_journal_id ), array( '%d' ) );
+$payment_recovery = Gshoping_Supplier_Finance::record_payment( $invoice_id, '400.00', 'bank', 'integration-payment-001' );
+$recovered_payment_journal_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE source_type = %s AND source_id = %d', $wpdb->prefix . 'gshoping_journal_entries', 'supplier_payment', $partial_payment ) );
+$recovered_payment_journal = Gshoping_Accounting::get_entry( $recovered_payment_journal_id );
+gshoping_integration_assert( $partial_payment === $payment_recovery, 'Supplier payment retry preserves the original payment ID while repairing a missing journal' );
+gshoping_integration_assert( $recovered_payment_journal && '400.00' === $recovered_payment_journal->total_debit && '400.00' === $recovered_payment_journal->total_credit, 'Supplier payment replay restores its balanced accounting journal exactly once' );
 $payment_key_conflict = Gshoping_Supplier_Finance::record_payment( $invoice_id, '400.00', 'cash', 'integration-payment-001' );
 gshoping_integration_assert( is_wp_error( $payment_key_conflict ) && 'gshoping_payment_key_conflict' === $payment_key_conflict->get_error_code(), 'Supplier payment request key cannot be reused with a different method' );
 $overpayment = Gshoping_Supplier_Finance::record_payment( $invoice_id, '700.00', 'cash', 'integration-payment-002' );
