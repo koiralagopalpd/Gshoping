@@ -657,6 +657,7 @@ final class Gshoping_Inventory {
 					'unit_cost'      => in_array( $reverse_type, array( 'adjustment_in' ), true ) ? $original->unit_cost : '',
 					'reference_type' => 'movement_reversal',
 					'reference_id'   => $movement_id,
+					/* translators: 1: Original stock movement ID, 2: Reason for the correction. */
 					'note'           => sprintf( __( 'Reversal of movement #%1$d: %2$s', 'gshoping' ), $movement_id, $reason ),
 				)
 			);
