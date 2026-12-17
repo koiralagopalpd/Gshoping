@@ -193,7 +193,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 22' );
+gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 23' );
 
 // Simulate a v9 site and verify the v10 POS tables are added without resetting existing data.
 $pos_sessions_table = $wpdb->prefix . 'gshoping_pos_register_sessions';
@@ -3385,7 +3385,7 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v22 after additive install' );
+gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v23 after additive install' );
 
 // Add known classification fixtures after the baseline cash summary assertions.
 $fixed_asset_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '1501' ) );
