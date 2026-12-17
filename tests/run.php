@@ -107,7 +107,7 @@ check(isset($GLOBALS['activation']),'activation hook registered');
 check(isset($GLOBALS['deactivation']),'deactivation hook registered');
 check(count($GLOBALS['hooks']['plugins_loaded']) >= 3,'initialization hooks registered');
 call_user_func($GLOBALS['activation']);
-check(count($GLOBALS['deltas']) === 30,'thirty schema tables passed to dbDelta');
+check(count($GLOBALS['deltas']) === 31,'thirty-one schema tables passed to dbDelta');
 $branch_inserts = array_filter( $GLOBALS['wpdb']->inserts, function( $insert ) { return 'wp_gshoping_branches' === $insert[0]; } );
 $account_inserts = array_filter( $GLOBALS['wpdb']->inserts, function( $insert ) { return 'wp_gshoping_accounts' === $insert[0]; } );
 check(count($branch_inserts) === 1,'initial store inserted');
