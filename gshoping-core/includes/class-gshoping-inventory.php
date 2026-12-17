@@ -380,25 +380,26 @@ final class Gshoping_Inventory {
 			return new WP_Error( 'gshoping_duplicate_sale_batch', __( 'This sale has already been recorded; no stock was changed.', 'gshoping' ) );
 		}
 
-		$now     = current_time( 'mysql', true );
-		$suppress_db_errors = $wpdb->suppress_errors( true );
-		$claimed = $wpdb->insert(
-			$batch_table,
-			array(
-				'batch_key'     => $idempotency_key,
-				'reference_type' => $reference_type,
-				'reference_id'  => $reference_id,
-				'created_at'    => $now,
-			),
-			array( '%s', '%s', '%d', '%s' )
+		$now = current_time( 'mysql', true );
+		// INSERT IGNORE waits for a concurrent unique-key claimant and reports
+		// zero affected rows for the losing request without relying on DB error text.
+		$claimed = $wpdb->query(
+			$wpdb->prepare(
+				'INSERT IGNORE INTO %i (batch_key, reference_type, reference_id, created_at) VALUES (%s, %s, %d, %s)',
+				$batch_table,
+				$idempotency_key,
+				$reference_type,
+				$reference_id,
+				$now
+			)
 		);
-		$wpdb->suppress_errors( $suppress_db_errors );
 		if ( false === $claimed ) {
 			$wpdb->query( 'ROLLBACK' );
-			if ( '23000' === substr( (string) $wpdb->last_error, 0, 5 ) || false !== stripos( (string) $wpdb->last_error, 'Duplicate' ) ) {
-				return new WP_Error( 'gshoping_duplicate_sale_batch', __( 'This sale has already been recorded; no stock was changed.', 'gshoping' ) );
-			}
 			return new WP_Error( 'gshoping_sale_claim_failed', __( 'Could not reserve this sale transaction.', 'gshoping' ) );
+		}
+		if ( 1 !== (int) $claimed ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_duplicate_sale_batch', __( 'This sale has already been recorded; no stock was changed.', 'gshoping' ) );
 		}
 
 		$movement_ids = array();
