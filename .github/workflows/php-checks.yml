@@ -47,6 +47,8 @@ jobs:
         run: wp-env start
       - name: Run real WordPress and WooCommerce integration tests
         run: wp-env run cli php -d memory_limit=512M /usr/local/bin/wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/wp-env-integration.php
+      - name: Verify POS cashier session and parked-cart isolation
+        run: wp-env run cli wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/pos-cashier-isolation-integration.php
       - name: Stress-test concurrent POS and online stock deductions
         run: wp-env run cli wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/stock-race-integration.php
       - name: Stress-test concurrent duplicate sale idempotency claims
