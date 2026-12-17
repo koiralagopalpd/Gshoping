@@ -2756,6 +2756,7 @@ gshoping_integration_assert(
 	abs( ( $pos_idempotent_before - 0.10 ) - $pos_idempotent_after ) < 0.00001,
 	'POS checkout retry does not deduct shared stock twice'
 );
+$pos_idempotent_order = is_array( $pos_idempotent_sale ) ? wc_get_order( (int) $pos_idempotent_sale['order_id'] ) : false;
 $pos_idempotent_conflict = Gshoping_POS::checkout(
 	array(
 		array(
@@ -3053,6 +3054,12 @@ $pos_split_cash_tenders = $pos_split_order->get_meta( '_gshoping_pos_tenders', t
 foreach ( $pos_split_cash_tenders as $pos_split_tender ) {
 	if ( 'cash' === $pos_split_tender['method'] ) {
 		$pos_cash_tender_total += (float) $pos_split_tender['amount'];
+	}
+}
+$pos_idempotent_tenders = $pos_idempotent_order ? $pos_idempotent_order->get_meta( '_gshoping_pos_tenders', true ) : array();
+foreach ( $pos_idempotent_tenders as $pos_idempotent_tender ) {
+	if ( 'cash' === $pos_idempotent_tender['method'] ) {
+		$pos_cash_tender_total += (float) $pos_idempotent_tender['amount'];
 	}
 }
 $pos_expected_cash = 100.00 + $pos_cash_tender_total - (float) $pos_cash_return['amount'];
