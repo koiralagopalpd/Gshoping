@@ -340,6 +340,21 @@ $bank_statement_lines_table = $wpdb->prefix . 'gshoping_bank_statement_import_li
 gshoping_integration_assert( $bank_statement_imports_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $bank_statement_imports_table ) ) ), 'Schema-v22 upgrade creates bank statement import records' );
 gshoping_integration_assert( $bank_statement_lines_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $bank_statement_lines_table ) ) ), 'Schema-v22 upgrade creates imported bank statement transaction rows' );
 gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema-v15 upgrade completes at version 23' );
+
+// Re-running the complete additive installer must preserve existing business data.
+$branch_count_before_reinstall = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}gshoping_branches" );
+$account_count_before_reinstall = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}gshoping_accounts" );
+$audit_count_before_reinstall = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}gshoping_audit_logs" );
+$main_store_id_before_reinstall = (int) $main_store->id;
+Gshoping_Installer::install();
+$branch_count_after_reinstall = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}gshoping_branches" );
+$account_count_after_reinstall = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}gshoping_accounts" );
+$audit_count_after_reinstall = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}gshoping_audit_logs" );
+$main_store_after_reinstall = $wpdb->get_row( $wpdb->prepare( 'SELECT id, name, code FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_branches', $main_store_id_before_reinstall ) );
+gshoping_integration_assert( $branch_count_before_reinstall === $branch_count_after_reinstall && $main_store_after_reinstall && 'Main Store' === $main_store_after_reinstall->name && 'MAIN' === $main_store_after_reinstall->code, 'Repeated additive install preserves the existing Main Store record without creating duplicates' );
+gshoping_integration_assert( $account_count_before_reinstall === $account_count_after_reinstall, 'Repeated additive install does not duplicate or remove chart-of-account records' );
+gshoping_integration_assert( $audit_count_before_reinstall === $audit_count_after_reinstall, 'Repeated additive install preserves the existing audit history' );
+gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Repeated additive install retains the current schema version' );
 $accountant_role = get_role( 'gshoping_accountant' );
 gshoping_integration_assert( $accountant_role && $accountant_role->has_cap( 'gshoping_manage_accounting' ), 'Accountant role can manage accounting' );
 $owner_role = get_role( 'gshoping_owner' );

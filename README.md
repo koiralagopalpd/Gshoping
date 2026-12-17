@@ -184,6 +184,7 @@ For every task:
 
 - `.wp-env.json` provisions a disposable WordPress + WooCommerce environment using Docker; it is for automated testing only and contains no production credentials or business data.
 - `gshoping-core/tests/wp-env-integration.php` checks real database tables, initial store, role capabilities, brand taxonomy, WooCommerce product CRUD, barcode duplicate rejection, unit/cost metadata, CSV import, manager-only cost export and audit writes.
+- The integration suite re-runs the additive installer against populated test tables and verifies that the Main Store, chart-of-account records and audit history are preserved without duplicate seed records.
 - GitHub Actions runs this integration suite separately from the five-version PHP syntax/smoke/coding-standards matrix. A green result is required before marking the relevant runtime checks complete.
 - Local command sequence (requires Docker and Node.js): `npm install --global @wordpress/env`, `wp-env start`, then `wp-env run cli wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/wp-env-integration.php`, and finally `wp-env stop`.
 
