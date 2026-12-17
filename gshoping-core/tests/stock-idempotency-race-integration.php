@@ -125,7 +125,9 @@ for ( $index = 0; $index < 2; $index++ ) {
 	if ( ! is_resource( $process ) ) {
 		touch( $gate_file );
 		foreach ( $processes as $started ) {
-			fclose( $started['pipes'][0] );
+			if ( is_resource( $started['pipes'][0] ) ) {
+				fclose( $started['pipes'][0] );
+			}
 			stream_get_contents( $started['pipes'][1] );
 			stream_get_contents( $started['pipes'][2] );
 			fclose( $started['pipes'][1] );
@@ -162,19 +164,20 @@ do {
 
 if ( ! $all_ready ) {
 	touch( $gate_file );
+	$worker_diagnostics = array();
 	foreach ( $processes as $started ) {
-		fclose( $started['pipes'][0] );
-		stream_get_contents( $started['pipes'][1] );
-		stream_get_contents( $started['pipes'][2] );
+		$worker_output = stream_get_contents( $started['pipes'][1] );
+		$worker_error  = stream_get_contents( $started['pipes'][2] );
 		fclose( $started['pipes'][1] );
 		fclose( $started['pipes'][2] );
 		proc_close( $started['process'] );
+		$worker_diagnostics[] = trim( $worker_error . ' ' . $worker_output );
 		if ( is_file( $started['ready_file'] ) ) {
 			unlink( $started['ready_file'] );
 		}
 	}
 	$cleanup();
-	gshoping_idempotency_race_fail( 'Both workers did not reach the simultaneous-start barrier.' );
+	gshoping_idempotency_race_fail( 'Both workers did not reach the simultaneous-start barrier. Worker output: ' . implode( '; ', $worker_diagnostics ) );
 }
 
 touch( $gate_file );
