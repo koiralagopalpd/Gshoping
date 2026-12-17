@@ -1385,15 +1385,11 @@ $product->save();
 $mail_captures = array();
 $previous_recipient = get_option( 'woocommerce_notify_low_stock_recipient', false );
 update_option( 'woocommerce_notify_low_stock_recipient', get_option( 'admin_email' ) );
-add_filter(
-	'pre_wp_mail',
-	static function ( $preempt, $atts ) use ( &$mail_captures ) {
-		$mail_captures[] = $atts;
-		return true;
-	},
-	10,
-	2
-);
+$mail_capture_callback = static function ( $preempt, $atts ) use ( &$mail_captures ) {
+	$mail_captures[] = $atts;
+	return true;
+};
+add_filter( 'pre_wp_mail', $mail_capture_callback, 10, 2 );
 delete_option( 'gshoping_low_stock_alert_fingerprint' );
 gshoping_integration_assert( true === Gshoping_Inventory::send_low_stock_digest(), 'Low-stock digest sends an email when a new low-stock set is detected' );
 gshoping_integration_assert( false === Gshoping_Inventory::send_low_stock_digest() && 1 === count( $mail_captures ), 'Low-stock digest suppresses duplicate emails for an unchanged alert set' );
@@ -1403,7 +1399,7 @@ Gshoping_Inventory::send_low_stock_digest();
 $product->set_low_stock_amount( '7' );
 $product->save();
 gshoping_integration_assert( true === Gshoping_Inventory::send_low_stock_digest() && 2 === count( $mail_captures ), 'Low-stock digest sends a fresh alert after the previous low-stock condition has recovered' );
-remove_all_filters( 'pre_wp_mail' );
+remove_filter( 'pre_wp_mail', $mail_capture_callback, 10 );
 if ( false === $previous_recipient ) {
 	delete_option( 'woocommerce_notify_low_stock_recipient' );
 } else {
