@@ -7,11 +7,21 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Fail the integration run with a diagnostic message.
+ *
+ * @param string $message Failure detail.
+ */
 function gshoping_idempotency_race_fail( $message ) {
 	fwrite( STDERR, 'FAIL: ' . $message . "\n" );
 	exit( 1 );
 }
 
+/**
+ * Print a successful integration assertion.
+ *
+ * @param string $message Assertion detail.
+ */
 function gshoping_idempotency_race_pass( $message ) {
 	fwrite( STDOUT, 'PASS: ' . $message . "\n" );
 }
@@ -64,13 +74,36 @@ $batch_key = 'gshoping-idempotency-race-' . $product_id;
 $gate_file = sys_get_temp_dir() . '/gshoping-idempotency-' . $product_id . '-' . wp_generate_password( 8, false ) . '.go';
 $worker_path = '/var/www/html/wp-content/plugins/gshoping-core/tests/stock-race-worker.php';
 $processes = array();
-$descriptors = array( 0 => array( 'pipe', 'r' ), 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) );
+$descriptors = array(
+	0 => array( 'pipe', 'r' ),
+	1 => array( 'pipe', 'w' ),
+	2 => array( 'pipe', 'w' ),
+);
 
 $cleanup = static function () use ( $wpdb, $branch_id, $product_id, $opening_id, $batch_key, $gate_file ) {
-	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_movements', array( 'reference_type' => 'race_test', 'reference_id' => $product_id ) );
-	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_batches', array( 'batch_key' => $batch_key ) );
-	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_balances', array( 'branch_id' => $branch_id, 'product_id' => $product_id, 'variation_id' => 0 ) );
-	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_movements', array( 'id' => $opening_id ) );
+	$wpdb->delete(
+		$wpdb->prefix . 'gshoping_stock_movements',
+		array(
+			'reference_type' => 'race_test',
+			'reference_id'   => $product_id,
+		)
+	);
+	$wpdb->delete(
+		$wpdb->prefix . 'gshoping_stock_batches',
+		array( 'batch_key' => $batch_key )
+	);
+	$wpdb->delete(
+		$wpdb->prefix . 'gshoping_stock_balances',
+		array(
+			'branch_id'    => $branch_id,
+			'product_id'   => $product_id,
+			'variation_id' => 0,
+		)
+	);
+	$wpdb->delete(
+		$wpdb->prefix . 'gshoping_stock_movements',
+		array( 'id' => $opening_id )
+	);
 	if ( is_file( $gate_file ) ) {
 		unlink( $gate_file );
 	}
@@ -106,7 +139,11 @@ for ( $index = 0; $index < 2; $index++ ) {
 		gshoping_idempotency_race_fail( 'Could not start both concurrent idempotency workers.' );
 	}
 	fclose( $pipes[0] );
-	$processes[] = array( 'process' => $process, 'pipes' => $pipes, 'ready_file' => $ready_file );
+	$processes[] = array(
+		'process'    => $process,
+		'pipes'      => $pipes,
+		'ready_file' => $ready_file,
+	);
 }
 
 $ready_deadline = microtime( true ) + 30;
@@ -160,8 +197,24 @@ foreach ( $processes as $started ) {
 	$outcomes[] = $payload;
 }
 
-$successes = count( array_filter( $outcomes, static function ( $outcome ) { return ! empty( $outcome['success'] ); } ) );
-$duplicates = count( array_filter( $outcomes, static function ( $outcome ) { return empty( $outcome['success'] ) && isset( $outcome['error'] ) && 'gshoping_duplicate_sale_batch' === $outcome['error']; } ) );
+$successes = count(
+	array_filter(
+		$outcomes,
+		static function ( $outcome ) {
+			return ! empty( $outcome['success'] );
+		}
+	)
+);
+$duplicates = count(
+	array_filter(
+		$outcomes,
+		static function ( $outcome ) {
+			return empty( $outcome['success'] )
+				&& isset( $outcome['error'] )
+				&& 'gshoping_duplicate_sale_batch' === $outcome['error'];
+		}
+	)
+);
 $final_quantity = Gshoping_Inventory::get_stock_balance( $branch_id, $product_id );
 $movement_count = (int) $wpdb->get_var(
 	$wpdb->prepare(
@@ -176,7 +229,13 @@ $movement_count = (int) $wpdb->get_var(
 );
 
 if ( 1 !== $successes || 1 !== $duplicates || 3.0 !== (float) $final_quantity || 1 !== $movement_count ) {
-	$diagnostics = wp_json_encode( array( 'outcomes' => $outcomes, 'quantity' => $final_quantity, 'movements' => $movement_count ) );
+	$diagnostics = wp_json_encode(
+		array(
+			'outcomes'  => $outcomes,
+			'quantity'  => $final_quantity,
+			'movements' => $movement_count,
+		)
+	);
 	$cleanup();
 	gshoping_idempotency_race_fail( 'Expected one committed request and one duplicate rejection with three units remaining; got ' . $diagnostics );
 }
