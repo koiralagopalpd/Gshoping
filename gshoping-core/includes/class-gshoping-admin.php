@@ -579,7 +579,7 @@ final class Gshoping_Admin {
 											<button type="submit" class="button button-small"><?php echo esc_html__( 'Reverse', 'gshoping' ); ?></button>
 										</form>
 									<?php elseif ( 'movement_reversal' === $movement->reference_type ) : ?>
-										<?php echo esc_html( sprintf( __( 'Reverses #%d', 'gshoping' ), (int) $movement->reference_id ) ); ?>
+										<?php /* translators: %d: Original stock movement ID. */ echo esc_html( sprintf( __( 'Reverses #%d', 'gshoping' ), (int) $movement->reference_id ) ); ?>
 									<?php endif; ?>
 								</td>
 							</tr>
