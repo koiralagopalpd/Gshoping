@@ -1045,7 +1045,12 @@ gshoping_integration_assert(
 	'Cashier cannot open a second register while one is already open'
 );
 $parked_sale_id = Gshoping_POS::park_sale(
-	array( array( 'product_id' => $product_id, 'quantity' => '0.5' ) ),
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '0.5',
+		),
+	),
 	'none',
 	'',
 	'Register lifecycle fixture'
@@ -1072,7 +1077,12 @@ gshoping_integration_assert(
 	'Resumed parked cart cannot be resumed or processed a second time'
 );
 $second_parked_sale_id = Gshoping_POS::park_sale(
-	array( array( 'product_id' => $product_id, 'quantity' => '1' ) ),
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '1',
+		),
+	),
 	'none',
 	'',
 	'Close register fixture'
