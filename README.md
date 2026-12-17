@@ -143,7 +143,7 @@ POS cash refunds and store-credit returns with linked, idempotent journal entrie
 - [ ] Obtain formal confirmation before production use.
 
 ### Phase 12 — Quality assurance and release
-- [ ] Unit, integration, security and regression test suites.
+- [x] Automated foundation smoke/unit-style tests, real WordPress/WooCommerce integration scenarios, role/endpoint/security checks and regression coverage. PHP syntax, smoke and WordPress Coding Standards checks pass on PHP 7.4, 8.1, 8.2, 8.3 and 8.4; CI requires both runtime integration and quality matrix jobs to pass.
 - [x] Stress-test simultaneous POS/online stock deductions with two independent WordPress processes racing to sell the same five-unit balance; verify exactly one sale commits, the competing sale is rejected, stock never goes negative, and only one movement is recorded.
 - [x] Verify WooCommerce partial refunds and full returns, POS returns/credit notes, partial/full customer receipts, supplier partial receipts/payments/returns and linked accounting reversals through real WordPress/WooCommerce integration scenarios.
 - [ ] Mobile usability and printer/scanner compatibility tests.
@@ -186,7 +186,7 @@ For every task:
 - `gshoping-core/tests/wp-env-integration.php` checks real database tables, initial store, role capabilities, brand taxonomy, WooCommerce product CRUD, barcode duplicate rejection, unit/cost metadata, CSV import, manager-only cost export and audit writes.
 - The integration suite re-runs the additive installer against populated test tables and verifies that the Main Store, chart-of-account records and audit history are preserved without duplicate seed records.
 - GitHub Actions runs this integration suite separately from the five-version PHP syntax/smoke/coding-standards matrix. A green result is required before marking the relevant runtime checks complete.
-- Local command sequence (requires Docker and Node.js): `npm install --global @wordpress/env`, `wp-env start`, then `wp-env run cli wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/wp-env-integration.php`, and finally `wp-env stop`.
+- Local command sequence (requires Docker and Node.js): `npm install --global @wordpress/env`, `wp-env start`, run `wp-env run cli wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/wp-env-integration.php`, then run `wp-env run cli wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/stock-race-integration.php`, and finally `wp-env stop`.
 
 ## Current release status
 

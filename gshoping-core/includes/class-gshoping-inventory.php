@@ -110,6 +110,8 @@ final class Gshoping_Inventory {
 			return new WP_Error( 'gshoping_transaction_failed', __( 'Could not start the stock transaction.', 'gshoping' ) );
 		}
 		$now = current_time( 'mysql', true );
+		// A no-op upsert takes the duplicate row lock before SELECT FOR UPDATE,
+		// serializing concurrent stock writers without a shared-lock upgrade deadlock.
 		$created_balance = $wpdb->query(
 			$wpdb->prepare(
 				'INSERT INTO %i (branch_id, product_id, variation_id, quantity, inventory_value, cost_complete, updated_at)
@@ -401,6 +403,7 @@ final class Gshoping_Inventory {
 
 		$movement_ids = array();
 		foreach ( $normalized as $line ) {
+			// Keep the same exclusive-lock behavior for each line in a sale batch.
 			$created = $wpdb->query(
 				$wpdb->prepare(
 					'INSERT INTO %i (branch_id, product_id, variation_id, quantity, inventory_value, cost_complete, updated_at) VALUES (%d, %d, %d, 0, 0.00, 1, %s) ON DUPLICATE KEY UPDATE id = id',
