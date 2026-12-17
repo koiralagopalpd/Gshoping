@@ -58,7 +58,10 @@ final class Gshoping_Privacy {
 		global $wpdb;
 		$email   = sanitize_email( $email_address );
 		if ( '' === $email ) {
-			return array( 'data' => array(), 'done' => true );
+			return array(
+				'data' => array(),
+				'done' => true,
+			);
 		}
 		$user    = get_user_by( 'email', $email );
 		$user_id = $user ? (int) $user->ID : 0;
@@ -127,7 +130,12 @@ final class Gshoping_Privacy {
 		unset( $page );
 		$email   = sanitize_email( $email_address );
 		if ( '' === $email ) {
-			return array( 'items_removed' => false, 'items_retained' => false, 'messages' => array(), 'done' => true );
+			return array(
+				'items_removed'  => false,
+				'items_retained' => false,
+				'messages'       => array(),
+				'done'           => true,
+			);
 		}
 		$user    = get_user_by( 'email', $email );
 		$user_id = $user ? (int) $user->ID : 0;

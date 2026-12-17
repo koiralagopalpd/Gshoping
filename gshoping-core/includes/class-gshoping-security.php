@@ -29,8 +29,8 @@ final class Gshoping_Security {
 	 * Prevent repeated authentication attempts for the same username and IP.
 	 *
 	 * @param WP_User|WP_Error|null $user Authentication result.
-	 * @param string               $username Submitted username.
-	 * @param string               $password Submitted password.
+	 * @param string                $username Submitted username.
+	 * @param string                $password Submitted password.
 	 * @return WP_User|WP_Error|null
 	 */
 	public static function check_login_attempts( $user, $username, $password ) {

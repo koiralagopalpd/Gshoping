@@ -25,6 +25,7 @@ function gshoping_integration_assert( $condition, $message ) {
 gshoping_integration_assert( class_exists( 'WooCommerce' ), 'WooCommerce is active' );
 gshoping_integration_assert( class_exists( 'Gshoping_Installer' ), 'Gshoping plugin is loaded' );
 gshoping_integration_assert( class_exists( 'Gshoping_Privacy' ), 'Gshoping privacy integration is loaded' );
+global $wpdb;
 $privacy_test_email = 'gshoping-privacy-test@example.com';
 $wpdb->insert(
 	$wpdb->prefix . 'gshoping_customer_invoices',
@@ -54,7 +55,7 @@ $privacy_row = $wpdb->get_row( $wpdb->prepare( 'SELECT customer_name, customer_e
 gshoping_integration_assert( ! empty( $privacy_erase['items_removed'] ) && $privacy_row && '' === $privacy_row->customer_email && 'Anonymized customer' === $privacy_row->customer_name, 'Customer privacy eraser anonymizes identifiers while preserving accounting records' );
 
 gshoping_integration_assert( class_exists( 'Gshoping_Security' ), 'Authentication security module is loaded' );
-$original_remote_addr = isset( $_SERVER['REMOTE_ADDR'] ) ? $_SERVER['REMOTE_ADDR'] : null;
+// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Fixed synthetic address isolates this authentication test.
 $_SERVER['REMOTE_ADDR'] = '192.0.2.45';
 $throttle_username = 'gshoping-rate-limit-integration';
 Gshoping_Security::clear_login_attempts( $throttle_username );
@@ -66,11 +67,7 @@ gshoping_integration_assert( is_wp_error( $throttled_login ) && 'gshoping_login_
 Gshoping_Security::clear_login_attempts( $throttle_username );
 $released_login = Gshoping_Security::check_login_attempts( null, $throttle_username, 'not-a-real-password' );
 gshoping_integration_assert( null === $released_login, 'Successful-login reset clears the rate-limit counter' );
-if ( null === $original_remote_addr ) {
-	unset( $_SERVER['REMOTE_ADDR'] );
-} else {
-	$_SERVER['REMOTE_ADDR'] = $original_remote_addr;
-}
+unset( $_SERVER['REMOTE_ADDR'] );
 
 
 gshoping_integration_assert( class_exists( 'Gshoping_Shipping' ), 'Order fulfilment service is loaded' );
