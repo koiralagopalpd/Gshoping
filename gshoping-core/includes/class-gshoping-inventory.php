@@ -40,8 +40,9 @@ final class Gshoping_Inventory {
 		foreach ( $items as $item ) {
 			$key = (int) $item->branch_id . ':' . (int) $item->product_id . ':' . (int) $item->variation_id;
 			$alert_rows[] = $key;
+			/* translators: 1: Product name, 2: store ID, 3: current quantity, 4: low-stock threshold. */
 			$lines[] = sprintf(
-				'%s — %s: %s (threshold %s)',
+				'%1$s — %2$s: %3$s (threshold %4$s)',
 				(string) $item->product_name,
 				(string) $item->branch_id,
 				(string) $item->quantity,
@@ -58,7 +59,11 @@ final class Gshoping_Inventory {
 		if ( ! $recipient || ! is_email( $recipient ) ) {
 			return false;
 		}
-		$subject = sprintf( __( '[%s] Low-stock inventory alert', 'gshoping' ), wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES ) );
+		/* translators: %s: Site name. */
+		$subject = sprintf(
+			__( '[%s] Low-stock inventory alert', 'gshoping' ),
+			wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES )
+		);
 		$message = __( "The following products are at or below their low-stock threshold:\n\n", 'gshoping' )
 			. implode( "\n", $lines )
 			. "\n\n"
