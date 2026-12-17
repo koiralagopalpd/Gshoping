@@ -209,6 +209,9 @@ final class Gshoping_Purchases {
 	 * Handle purchase order creation form submission.
 	 */
 	public static function handle_create() {
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) ) {
+			wp_die( esc_html__( 'You cannot create purchase orders.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
 		check_admin_referer( 'gshoping_create_purchase_order' );
 		$result = self::create_order( $_POST );
 		$status = is_wp_error( $result ) ? 'error' : 'created';
@@ -228,6 +231,9 @@ final class Gshoping_Purchases {
 	 * Handle draft-to-ordered status transition.
 	 */
 	public static function handle_order() {
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) ) {
+			wp_die( esc_html__( 'You cannot order purchase orders.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
 		check_admin_referer( 'gshoping_order_purchase_order' );
 		$order_id = isset( $_POST['purchase_order_id'] ) ? absint( wp_unslash( $_POST['purchase_order_id'] ) ) : 0;
 		$result = self::mark_ordered( $order_id );

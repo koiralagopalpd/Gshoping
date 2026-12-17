@@ -323,6 +323,9 @@ final class Gshoping_Receiving {
 	 * Process the protected receiving form.
 	 */
 	public static function handle_receive() {
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) || ! current_user_can( 'gshoping_manage_inventory' ) ) {
+			wp_die( esc_html__( 'You cannot receive purchase goods.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
 		check_admin_referer( 'gshoping_receive_purchase_goods' );
 		$order_id = isset( $_POST['purchase_order_id'] ) ? absint( wp_unslash( $_POST['purchase_order_id'] ) ) : 0;
 		$request_key = isset( $_POST['request_key'] ) ? sanitize_text_field( wp_unslash( $_POST['request_key'] ) ) : '';

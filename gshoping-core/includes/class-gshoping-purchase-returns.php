@@ -440,6 +440,9 @@ final class Gshoping_Purchase_Returns {
 	 * Process the protected supplier-credit application form.
 	 */
 	public static function handle_credit_application() {
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) || ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You cannot apply supplier credits.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
 		check_admin_referer( 'gshoping_apply_supplier_credit' );
 		$credit_id = isset( $_POST['credit_id'] ) ? absint( wp_unslash( $_POST['credit_id'] ) ) : 0;
 		$invoice_id = isset( $_POST['invoice_id'] ) ? absint( wp_unslash( $_POST['invoice_id'] ) ) : 0;
@@ -462,6 +465,9 @@ final class Gshoping_Purchase_Returns {
 	 * Process the protected supplier-return form.
 	 */
 	public static function handle_return() {
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) || ! current_user_can( 'gshoping_manage_inventory' ) ) {
+			wp_die( esc_html__( 'You cannot return supplier goods.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
 		check_admin_referer( 'gshoping_create_purchase_return' );
 		$receipt_id = isset( $_POST['receipt_id'] ) ? absint( wp_unslash( $_POST['receipt_id'] ) ) : 0;
 		$request_key = isset( $_POST['request_key'] ) ? sanitize_text_field( wp_unslash( $_POST['request_key'] ) ) : '';
