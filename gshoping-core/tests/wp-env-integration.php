@@ -1357,6 +1357,29 @@ $precision_out = Gshoping_Inventory::record_movement(
 gshoping_integration_assert( is_int( $precision_in ) && is_int( $precision_out ), 'Stock ledger accepts exact six-decimal quantities' );
 gshoping_integration_assert( number_format( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 6, '.', '' ) === $precision_before, 'Six-decimal inbound and outbound movements preserve the exact starting balance' );
 
+$reversal_balance_before = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
+$reversible_movement_id = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $product_id,
+		'movement_type' => 'adjustment_in',
+		'quantity'      => '0.5',
+		'note'          => 'Inventory reversal integration fixture',
+	)
+);
+gshoping_integration_assert( is_int( $reversible_movement_id ), 'Manual inventory adjustment fixture is recorded before reversal' );
+$reversal_movement_id = Gshoping_Inventory::reverse_movement( $reversible_movement_id, 'Incorrect count entered' );
+gshoping_integration_assert( is_int( $reversal_movement_id ) && $reversal_movement_id > 0, 'Manual inventory movement can be reversed with a linked opposite movement' );
+gshoping_integration_assert( abs( $reversal_balance_before - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ) < 0.0000005, 'Linked inventory reversal restores the exact original quantity balance' );
+$reversal_row = $wpdb->get_row(
+	$wpdb->prepare( 'SELECT movement_type, reference_type, reference_id FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_stock_movements', $reversal_movement_id )
+);
+gshoping_integration_assert( $reversal_row && 'adjustment_out' === $reversal_row->movement_type && 'movement_reversal' === $reversal_row->reference_type && $reversible_movement_id === (int) $reversal_row->reference_id, 'Reversal ledger entry permanently identifies the original movement' );
+$duplicate_movement_reversal = Gshoping_Inventory::reverse_movement( $reversible_movement_id, 'Duplicate reversal attempt' );
+gshoping_integration_assert( is_wp_error( $duplicate_movement_reversal ) && 'gshoping_movement_already_reversed' === $duplicate_movement_reversal->get_error_code(), 'A manual stock movement cannot be reversed twice' );
+$linked_sale_reversal = Gshoping_Inventory::reverse_movement( $opening_movement_id, 'Attempt linked source reversal' );
+gshoping_integration_assert( is_wp_error( $linked_sale_reversal ), 'Reversal service rejects movements that are not eligible manual adjustments' );
+
 $product->set_manage_stock( true );
 $product->set_low_stock_amount( '7' );
 $product->save();
