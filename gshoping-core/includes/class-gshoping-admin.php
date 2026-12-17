@@ -17,6 +17,7 @@ final class Gshoping_Admin {
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_gshoping_record_stock_movement', array( __CLASS__, 'record_stock_movement' ) );
+		add_action( 'admin_post_gshoping_reverse_stock_movement', array( __CLASS__, 'reverse_stock_movement' ) );
 		add_action( 'admin_post_gshoping_export_inventory_csv', array( __CLASS__, 'export_inventory_csv' ) );
 		add_action( 'admin_post_gshoping_print_inventory_report', array( __CLASS__, 'print_inventory_report' ) );
 	}
@@ -553,10 +554,11 @@ final class Gshoping_Admin {
 					<th><?php echo esc_html__( 'Quantity', 'gshoping' ); ?></th>
 					<th><?php echo esc_html__( 'Reason / note', 'gshoping' ); ?></th>
 					<th><?php echo esc_html__( 'Recorded by', 'gshoping' ); ?></th>
+					<th><?php echo esc_html__( 'Correction', 'gshoping' ); ?></th>
 				</tr></thead>
 				<tbody>
 					<?php if ( empty( $recent_movements ) ) : ?>
-						<tr><td colspan="7"><?php echo esc_html__( 'No stock movements have been recorded yet.', 'gshoping' ); ?></td></tr>
+						<tr><td colspan="8"><?php echo esc_html__( 'No stock movements have been recorded yet.', 'gshoping' ); ?></td></tr>
 					<?php else : ?>
 						<?php foreach ( $recent_movements as $movement ) : ?>
 							<tr>
@@ -567,6 +569,19 @@ final class Gshoping_Admin {
 								<td><?php echo esc_html( $movement->quantity ); ?></td>
 								<td><?php echo esc_html( $movement->note ); ?></td>
 								<td><?php echo esc_html( $movement->user_name ); ?></td>
+								<td>
+									<?php if ( current_user_can( 'gshoping_manage_inventory' ) && in_array( $movement->movement_type, array( 'opening', 'adjustment_in', 'adjustment_out', 'damaged', 'expired' ), true ) && '' === (string) $movement->reference_type ) : ?>
+										<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+											<input type="hidden" name="action" value="gshoping_reverse_stock_movement">
+											<input type="hidden" name="movement_id" value="<?php echo esc_attr( $movement->id ); ?>">
+											<?php wp_nonce_field( 'gshoping_reverse_stock_movement_' . $movement->id ); ?>
+											<input type="text" name="reason" required maxlength="500" placeholder="<?php echo esc_attr__( 'Correction reason', 'gshoping' ); ?>">
+											<button type="submit" class="button button-small"><?php echo esc_html__( 'Reverse', 'gshoping' ); ?></button>
+										</form>
+									<?php elseif ( 'movement_reversal' === $movement->reference_type ) : ?>
+										<?php echo esc_html( sprintf( __( 'Reverses #%d', 'gshoping' ), (int) $movement->reference_id ) ); ?>
+									<?php endif; ?>
+								</td>
 							</tr>
 						<?php endforeach; ?>
 					<?php endif; ?>
@@ -658,6 +673,29 @@ final class Gshoping_Admin {
 			<?php endif; ?>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Reverse an eligible manual stock movement from the inventory page.
+	 */
+	public static function reverse_stock_movement() {
+		if ( ! current_user_can( 'gshoping_manage_inventory' ) ) {
+			wp_die( esc_html__( 'You do not have permission to reverse stock movements.', 'gshoping' ) );
+		}
+		$movement_id = isset( $_POST['movement_id'] ) ? absint( wp_unslash( $_POST['movement_id'] ) ) : 0;
+		check_admin_referer( 'gshoping_reverse_stock_movement_' . $movement_id );
+		$reason = isset( $_POST['reason'] ) ? sanitize_textarea_field( wp_unslash( $_POST['reason'] ) ) : '';
+		$result = Gshoping_Inventory::reverse_movement( $movement_id, $reason );
+		$redirect_url = add_query_arg(
+			array(
+				'page'            => 'gshoping-inventory',
+				'gshoping_result' => is_wp_error( $result ) ? 'error' : 'success',
+				'gshoping_error'  => is_wp_error( $result ) ? $result->get_error_code() : '',
+			),
+			admin_url( 'admin.php' )
+		);
+		wp_safe_redirect( $redirect_url );
+		exit;
 	}
 
 	/**
