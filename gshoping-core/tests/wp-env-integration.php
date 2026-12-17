@@ -1206,6 +1206,71 @@ $batch_insufficient = Gshoping_Inventory::record_sale_batch(
 gshoping_integration_assert( is_wp_error( $batch_insufficient ) && 'gshoping_insufficient_stock' === $batch_insufficient->get_error_code(), 'Insufficient stock on any sale line rejects the complete batch' );
 gshoping_integration_assert( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) === $batch_before_failure, 'Failed multi-line sale rolls back earlier line deductions' );
 
+$failed_batch_retry_opening = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $second_batch_product_id,
+		'movement_type' => 'opening',
+		'quantity'      => '1000',
+		'note'          => 'Fund the previously rejected atomic batch retry test',
+	)
+);
+gshoping_integration_assert( is_int( $failed_batch_retry_opening ) && $failed_batch_retry_opening > 0, 'A rejected sale batch can be prepared for a safe retry after stock is replenished' );
+$failed_batch_retry = Gshoping_Inventory::record_sale_batch(
+	$main_branch_id,
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'  => '1',
+		),
+		array(
+			'product_id' => $second_batch_product_id,
+			'quantity'  => '999',
+		),
+	),
+	'integration-pos-batch-002',
+	'pos_sale',
+	1002
+);
+gshoping_integration_assert( is_array( $failed_batch_retry ) && 2 === count( $failed_batch_retry ), 'A failed multi-line sale key remains available for a complete retry after the stock issue is fixed' );
+gshoping_integration_assert( 3.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Successful retry deducts the first line exactly once after the earlier rollback' );
+gshoping_integration_assert( 1.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $second_batch_product_id ), 'Successful retry deducts the replenished second line and preserves its remaining unit' );
+$retried_batch_movements = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT COUNT(*) FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s',
+		$wpdb->prefix . 'gshoping_stock_movements',
+		'pos_sale',
+		1002,
+		'sale'
+	)
+);
+$retried_batch_claims = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT COUNT(*) FROM %i WHERE batch_key = %s',
+		$wpdb->prefix . 'gshoping_stock_batches',
+		'integration-pos-batch-002'
+	)
+);
+gshoping_integration_assert( 2 === $retried_batch_movements && 1 === $retried_batch_claims, 'Successful retry creates exactly two stock movements and one idempotency claim' );
+$retried_batch_duplicate = Gshoping_Inventory::record_sale_batch(
+	$main_branch_id,
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'  => '1',
+		),
+		array(
+			'product_id' => $second_batch_product_id,
+			'quantity'  => '999',
+		),
+	),
+	'integration-pos-batch-002',
+	'pos_sale',
+	1002
+);
+gshoping_integration_assert( is_wp_error( $retried_batch_duplicate ) && 'gshoping_duplicate_sale_batch' === $retried_batch_duplicate->get_error_code(), 'A successful retry permanently claims its key and rejects subsequent replays' );
+gshoping_integration_assert( 3.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) && 1.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $second_batch_product_id ), 'Replaying the successfully retried batch leaves every line balance unchanged' );
+
 $oversell = Gshoping_Inventory::record_movement(
 	array(
 		'branch_id'     => $main_branch_id,
