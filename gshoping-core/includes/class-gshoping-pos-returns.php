@@ -87,6 +87,68 @@ final class Gshoping_POS_Returns {
 			return new WP_Error( 'gshoping_pos_return_transaction', __( 'Could not start the return transaction.', 'gshoping' ) );
 		}
 		$wpdb->get_var( $wpdb->prepare( 'SELECT ID FROM %i WHERE ID = %d FOR UPDATE', $wpdb->posts, $order->get_id() ) );
+
+		// A retry must return the original credit note without restoring stock twice.
+		$existing_return = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE request_key = %s FOR UPDATE',
+				$returns_table,
+				$request_key
+			)
+		);
+		if ( $existing_return ) {
+			if ( (int) $existing_return->order_id !== (int) $order->get_id() || $existing_return->refund_method !== $refund_method ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_pos_return_key_conflict', __( 'This return request key was already used with different details.', 'gshoping' ) );
+			}
+			$existing_items = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT order_item_id, quantity FROM %i WHERE return_id = %d ORDER BY order_item_id ASC',
+					$items_table,
+					(int) $existing_return->id
+				)
+			);
+			$matches = count( $existing_items ) === count( $normalized );
+			if ( $matches ) {
+				$index = 0;
+				foreach ( $normalized as $normalized_line ) {
+					$existing_line = $existing_items[ $index ];
+					if ( (int) $existing_line->order_item_id !== (int) $normalized_line['order_item_id'] || abs( (float) $existing_line->quantity - (float) $normalized_line['quantity'] ) > 0.0000005 ) {
+						$matches = false;
+						break;
+					}
+					++$index;
+				}
+			}
+			if ( ! $matches ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_pos_return_key_conflict', __( 'This return request key was already used with different returned items.', 'gshoping' ) );
+			}
+			$return_id = (int) $existing_return->id;
+			$wpdb->query( 'ROLLBACK' );
+			$journal_id = absint( $existing_return->journal_entry_id );
+			if ( ! $journal_id ) {
+				$journal_id = Gshoping_Accounting::post_pos_return( $return_id );
+			}
+			$accounting_warning = is_wp_error( $journal_id );
+			$unknown_cost_count = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT COUNT(*) FROM %i WHERE return_id = %d AND cost_status <> %s',
+					$items_table,
+					$return_id,
+					'known'
+				)
+			);
+			return array(
+				'return_id' => $return_id,
+				'credit_note_number' => $existing_return->credit_note_number,
+				'amount' => $existing_return->amount,
+				'refund_method' => $existing_return->refund_method,
+				'journal_entry_id' => $accounting_warning ? 0 : absint( $journal_id ),
+				'accounting_warning' => $accounting_warning,
+				'cost_warning' => $unknown_cost_count > 0,
+			);
+		}
 		$batch_key = 'pos-return-' . hash( 'sha256', $request_key );
 		$claimed = $wpdb->insert(
 			$batch_table,

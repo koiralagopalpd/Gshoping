@@ -2970,7 +2970,33 @@ $pos_return_duplicate = Gshoping_POS_Returns::record_return(
 	'store_credit',
 	'integration-pos-return-001'
 );
-gshoping_integration_assert( is_wp_error( $pos_return_duplicate ) && 'gshoping_pos_return_duplicate' === $pos_return_duplicate->get_error_code(), 'POS return rejects duplicate request replay' );
+gshoping_integration_assert(
+	is_array( $pos_return_duplicate ) && (int) $pos_return['return_id'] === (int) $pos_return_duplicate['return_id'] && $pos_return['credit_note_number'] === $pos_return_duplicate['credit_note_number'],
+	'POS return exact retry returns the original credit note'
+);
+$pos_return_movement_after_replay = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s', $wpdb->prefix . 'gshoping_stock_movements', 'pos_return', $pos_order->get_id(), 'sale_return' ) );
+gshoping_integration_assert( 1 === $pos_return_movement_after_replay, 'POS return exact retry does not restore stock a second time' );
+$wpdb->update( $wpdb->prefix . 'gshoping_pos_returns', array( 'journal_entry_id' => 0 ), array( 'id' => (int) $pos_return['return_id'] ), array( '%d' ), array( '%d' ) );
+$pos_return_journal_replay_after_repair = Gshoping_POS_Returns::record_return(
+	(int) $pos_order->get_id(),
+	array( array( 'order_item_id' => $pos_return_item_id, 'quantity' => '0.20' ) ),
+	'store_credit',
+	'integration-pos-return-001'
+);
+gshoping_integration_assert(
+	is_array( $pos_return_journal_replay_after_repair ) && (int) $pos_return['journal_entry_id'] === (int) $pos_return_journal_replay_after_repair['journal_entry_id'],
+	'POS return retry repairs a missing journal pointer without duplicating the journal'
+);
+$pos_return_conflict = Gshoping_POS_Returns::record_return(
+	(int) $pos_order->get_id(),
+	array( array( 'order_item_id' => $pos_return_item_id, 'quantity' => '0.10' ) ),
+	'store_credit',
+	'integration-pos-return-001'
+);
+gshoping_integration_assert(
+	is_wp_error( $pos_return_conflict ) && 'gshoping_pos_return_key_conflict' === $pos_return_conflict->get_error_code(),
+	'POS return rejects reuse of a request key with different return details'
+);
 $pos_return_over = Gshoping_POS_Returns::record_return(
 	(int) $pos_order->get_id(),
 	array(
