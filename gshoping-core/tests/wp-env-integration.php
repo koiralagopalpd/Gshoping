@@ -1112,6 +1112,20 @@ gshoping_integration_assert(
 		&& 0.00 === (float) $closed_register->cash_difference,
 	'Closed register persists its final cash reconciliation in the register ledger'
 );
+$checkout_after_close = Gshoping_POS::checkout(
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '0.10',
+		),
+	),
+	'cash',
+	'100.00'
+);
+gshoping_integration_assert(
+	is_wp_error( $checkout_after_close ) && 'gshoping_pos_session_required' === $checkout_after_close->get_error_code(),
+	'POS checkout cannot create a sale after its register has been closed'
+);
 
 $sale_movement_id = Gshoping_Inventory::record_movement(
 	array(
