@@ -243,7 +243,7 @@ final class Gshoping_POS {
 			$wpdb->prepare(
 				'SELECT id FROM %i WHERE id = %d AND user_id = %d AND status = %s FOR UPDATE',
 				$wpdb->prefix . 'gshoping_pos_register_sessions',
-			(int) $session->id,
+				(int) $session->id,
 				get_current_user_id(),
 				'open'
 			)
