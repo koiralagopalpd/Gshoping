@@ -1417,6 +1417,9 @@ foreach ( $recovery_thresholds as $recovery_product_id => $recovery_threshold ) 
 		$recovery_product->save();
 	}
 }
+// Keep one known fixture below an explicit threshold so the re-armed alert is deterministic.
+$product->set_low_stock_amount( '999999' );
+$product->save();
 gshoping_integration_assert( true === Gshoping_Inventory::send_low_stock_digest() && 2 === count( $mail_captures ), 'Low-stock digest sends a fresh alert after all previous low-stock conditions recover' );
 remove_filter( 'pre_wp_mail', $mail_capture_callback, 10 );
 if ( false === $previous_recipient ) {
