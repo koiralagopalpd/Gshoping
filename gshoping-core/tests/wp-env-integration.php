@@ -1026,6 +1026,83 @@ gshoping_integration_assert(
 	'POS lookup returns a controlled error for unknown codes'
 );
 
+// Exercise the cashier register lifecycle and parked-sale protections against real tables.
+$invalid_register_open = Gshoping_POS::open_register_session( '-1.00' );
+gshoping_integration_assert(
+	is_wp_error( $invalid_register_open ) && 'gshoping_pos_invalid_opening_cash' === $invalid_register_open->get_error_code(),
+	'POS rejects a negative opening cash float'
+);
+$register_session_id = Gshoping_POS::open_register_session( '100.00' );
+gshoping_integration_assert( is_int( $register_session_id ) && $register_session_id > 0, 'Cashier can open a register with a valid opening float' );
+$active_register = Gshoping_POS::get_active_session();
+gshoping_integration_assert(
+	$active_register && (int) $active_register->id === $register_session_id && 100.00 === (float) $active_register->opening_cash,
+	'Opened register is linked to the current cashier and preserves its opening float'
+);
+$duplicate_register_open = Gshoping_POS::open_register_session( '25.00' );
+gshoping_integration_assert(
+	is_wp_error( $duplicate_register_open ) && 'gshoping_pos_session_already_open' === $duplicate_register_open->get_error_code(),
+	'Cashier cannot open a second register while one is already open'
+);
+$parked_sale_id = Gshoping_POS::park_sale(
+	array( array( 'product_id' => $product_id, 'quantity' => '0.5' ) ),
+	'none',
+	'',
+	'Register lifecycle fixture'
+);
+gshoping_integration_assert( is_int( $parked_sale_id ) && $parked_sale_id > 0, 'Cashier can park a valid cart in the active register' );
+$listed_parked_sales = Gshoping_POS::get_parked_sales();
+gshoping_integration_assert(
+	! empty( $listed_parked_sales ) && (int) $listed_parked_sales[0]['id'] === $parked_sale_id,
+	'Parked cart is listed only in its owning cashier session'
+);
+$blocked_register_close = Gshoping_POS::close_register_session( '100.00' );
+gshoping_integration_assert(
+	is_wp_error( $blocked_register_close ) && 'gshoping_pos_parked_sales_pending' === $blocked_register_close->get_error_code(),
+	'Register cannot close while an unfinished parked sale remains'
+);
+$resumed_parked_sale = Gshoping_POS::resume_parked_sale( $parked_sale_id );
+gshoping_integration_assert(
+	is_array( $resumed_parked_sale ) && (int) $resumed_parked_sale['id'] === $parked_sale_id && 0.5 === (float) $resumed_parked_sale['items'][0]['quantity'],
+	'Cashier can resume the parked cart with its product and quantity intact'
+);
+$replayed_parked_sale = Gshoping_POS::resume_parked_sale( $parked_sale_id );
+gshoping_integration_assert(
+	is_wp_error( $replayed_parked_sale ) && 'gshoping_pos_parked_missing' === $replayed_parked_sale->get_error_code(),
+	'Resumed parked cart cannot be resumed or processed a second time'
+);
+$second_parked_sale_id = Gshoping_POS::park_sale(
+	array( array( 'product_id' => $product_id, 'quantity' => '1' ) ),
+	'none',
+	'',
+	'Close register fixture'
+);
+gshoping_integration_assert( is_int( $second_parked_sale_id ) && $second_parked_sale_id > 0, 'Cashier can park a second cart before register close' );
+$second_resumed_sale = Gshoping_POS::resume_parked_sale( $second_parked_sale_id );
+gshoping_integration_assert( is_array( $second_resumed_sale ), 'Second parked cart can be resumed before register close' );
+$register_close = Gshoping_POS::close_register_session( '100.00', 'Integration close fixture' );
+gshoping_integration_assert(
+	is_array( $register_close )
+		&& 100.00 === (float) $register_close['expected_cash']
+		&& 100.00 === (float) $register_close['counted_cash']
+		&& 0.00 === (float) $register_close['cash_difference'],
+	'Register close reconciles opening cash with counted cash when no cash sales or refunds exist'
+);
+$closed_register = $wpdb->get_row(
+	$wpdb->prepare(
+		'SELECT status, expected_cash, counted_cash, cash_difference FROM %i WHERE id = %d',
+		$wpdb->prefix . 'gshoping_pos_register_sessions',
+		$register_session_id
+	)
+);
+gshoping_integration_assert(
+	$closed_register && 'closed' === $closed_register->status
+		&& 100.00 === (float) $closed_register->expected_cash
+		&& 100.00 === (float) $closed_register->counted_cash
+		&& 0.00 === (float) $closed_register->cash_difference,
+	'Closed register persists its final cash reconciliation in the register ledger'
+);
+
 $sale_movement_id = Gshoping_Inventory::record_movement(
 	array(
 		'branch_id'     => $main_branch_id,
