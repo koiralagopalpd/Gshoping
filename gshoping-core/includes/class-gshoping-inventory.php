@@ -112,8 +112,8 @@ final class Gshoping_Inventory {
 		$now = current_time( 'mysql', true );
 		$created_balance = $wpdb->query(
 			$wpdb->prepare(
-				'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, inventory_value, cost_complete, updated_at)
-				VALUES (%d, %d, %d, 0, 0.00, 1, %s)',
+				'INSERT INTO %i (branch_id, product_id, variation_id, quantity, inventory_value, cost_complete, updated_at)
+				VALUES (%d, %d, %d, 0, 0.00, 1, %s) ON DUPLICATE KEY UPDATE id = id',
 				$balance_table,
 				$branch_id,
 				$product_id,
@@ -403,7 +403,7 @@ final class Gshoping_Inventory {
 		foreach ( $normalized as $line ) {
 			$created = $wpdb->query(
 				$wpdb->prepare(
-					'INSERT IGNORE INTO %i (branch_id, product_id, variation_id, quantity, inventory_value, cost_complete, updated_at) VALUES (%d, %d, %d, 0, 0.00, 1, %s)',
+					'INSERT INTO %i (branch_id, product_id, variation_id, quantity, inventory_value, cost_complete, updated_at) VALUES (%d, %d, %d, 0, 0.00, 1, %s) ON DUPLICATE KEY UPDATE id = id',
 					$balance_table,
 					$branch_id,
 					$line['product_id'],
