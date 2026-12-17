@@ -1415,10 +1415,25 @@ foreach ( Gshoping_Inventory::get_low_stock_items( 500 ) as $recovery_item ) {
 }
 gshoping_integration_assert( empty( Gshoping_Inventory::get_low_stock_items( 500 ) ), 'Low-stock recovery fixture removes every alert using the product and global thresholds' );
 gshoping_integration_assert( false === Gshoping_Inventory::send_low_stock_digest(), 'Low-stock digest clears its fingerprint when every low-stock condition has recovered' );
-// Re-arm only the primary fixture; unrelated products remain recovered until after this assertion.
+// Re-arm only the primary fixture and explicitly invalidate WooCommerce product caches.
 $product->set_low_stock_amount( '7' );
 $product->save();
-gshoping_integration_assert( true === Gshoping_Inventory::send_low_stock_digest() && 2 === count( $mail_captures ), 'Low-stock digest sends a fresh alert after all previous low-stock conditions recover' );
+wc_delete_product_transients( $product_id );
+clean_post_cache( $product_id );
+$rearmed_product = wc_get_product( $product_id );
+$rearmed_product->set_low_stock_amount( '7' );
+$rearmed_product->save();
+$rearmed_alerts = Gshoping_Inventory::get_low_stock_items( 500 );
+$rearmed_ids = array_map(
+	static function ( $item ) {
+		return (int) $item->product_id;
+	},
+	$rearmed_alerts
+);
+gshoping_integration_assert( in_array( $product_id, $rearmed_ids, true ), 'Low-stock recovery test re-arms the primary product after cache invalidation' );
+$fresh_digest_sent = Gshoping_Inventory::send_low_stock_digest();
+gshoping_integration_assert( true === $fresh_digest_sent, 'Low-stock digest sends a fresh alert after all previous low-stock conditions recover' );
+gshoping_integration_assert( 2 === count( $mail_captures ), 'Low-stock recovery sends exactly one additional email' );
 foreach ( $recovery_thresholds as $recovery_product_id => $recovery_threshold ) {
 	$recovery_product = wc_get_product( $recovery_product_id );
 	if ( $recovery_product ) {
