@@ -112,7 +112,7 @@ POS cash refunds and store-credit returns with linked, idempotent journal entrie
 - [x] Add immutable accounting-period close records, overlap protection, posted-journal balance validation, audit events, and a posting guard that prevents new or retry journals from being backdated into closed periods. Corrections must be posted in an open period; closed periods cannot be silently edited. Integration tests cover closing, overlapping ranges, page rendering and blocked backdated journals.
 - [~] Add end-to-end control-ledger reconciliation: compare AR 1100 to customer subledger, AP 2000 to supplier subledger, Inventory 1200 to known-cost stock valuation, trial-balance debit/credit totals and cash/bank 10xx balances. Differences and unvalued stock are surfaced for review; unsupported transaction types and full operational sales-to-stock-to-cash tracing remain pending.
 ### Phase 8 — Staff, security and audit
-- [ ] Role-based access control for every sensitive action.
+- [x] Reconcile the five Gshoping staff roles against an explicit capability allow-list on activation and schema upgrade; remove stale Gshoping permissions from existing roles and test the complete role matrix.
 - [~] Audit trail records WooCommerce product price-field changes (field names only, never amounts) and WordPress role changes; existing stock, sale, refund and order-status events are also recorded. A read-only, paginated admin audit-log screen is now available to shop owners and administrators; settings-change coverage remains pending.
 - [ ] Secure REST/AJAX endpoints, nonce checks and input validation.
 - [ ] Rate limiting and safe session handling where applicable.

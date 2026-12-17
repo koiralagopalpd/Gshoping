@@ -672,34 +672,29 @@ final class Gshoping_Installer {
 		}
 
 		$roles = array(
-			'gshoping_owner'       => 'Shop Owner',
-			'gshoping_manager'     => 'Shop Manager',
-			'gshoping_cashier'     => 'Cashier',
-			'gshoping_stock_staff' => 'Stock Staff',
-			'gshoping_accountant'  => 'Accountant',
+			'gshoping_owner'       => array( 'name' => 'Shop Owner', 'caps' => $caps ),
+			'gshoping_manager'     => array( 'name' => 'Shop Manager', 'caps' => array( 'gshoping_view_dashboard', 'gshoping_manage_inventory', 'gshoping_manage_purchases', 'gshoping_manage_orders', 'gshoping_use_pos', 'gshoping_view_reports' ) ),
+			'gshoping_cashier'     => array( 'name' => 'Cashier', 'caps' => array( 'gshoping_use_pos' ) ),
+			'gshoping_stock_staff' => array( 'name' => 'Stock Staff', 'caps' => array( 'gshoping_manage_inventory' ) ),
+			'gshoping_accountant'  => array( 'name' => 'Accountant', 'caps' => array( 'gshoping_manage_accounting', 'gshoping_view_reports' ) ),
 		);
 
-		foreach ( $roles as $role_key => $role_name ) {
-			if ( ! get_role( $role_key ) ) {
-				add_role( $role_key, $role_name, array( 'read' => true ) );
-			}
-		}
-
-		$role_caps = array(
-			'gshoping_owner'       => $caps,
-			'gshoping_manager'     => array( 'gshoping_view_dashboard', 'gshoping_manage_inventory', 'gshoping_manage_purchases', 'gshoping_manage_orders', 'gshoping_use_pos', 'gshoping_view_reports' ),
-			'gshoping_cashier'     => array( 'gshoping_use_pos' ),
-			'gshoping_stock_staff' => array( 'gshoping_manage_inventory' ),
-			'gshoping_accountant'  => array( 'gshoping_manage_accounting', 'gshoping_view_reports' ),
-		);
-
-		foreach ( $role_caps as $role_key => $role_caps_list ) {
+		foreach ( $roles as $role_key => $definition ) {
 			$role = get_role( $role_key );
-			if ( $role ) {
-				foreach ( $role_caps_list as $cap ) {
+			if ( ! $role ) {
+				$role = add_role( $role_key, $definition['name'], array( 'read' => true ) );
+			}
+			if ( ! $role ) {
+				continue;
+			}
+
+			// Enforce the plugin's allow-list and remove permissions left by older versions.
+			foreach ( $caps as $cap ) {
+				if ( in_array( $cap, $definition['caps'], true ) ) {
 					$role->add_cap( $cap );
+				} else {
+					$role->remove_cap( $cap );
 				}
 			}
 		}
-	}
-}
+	}}

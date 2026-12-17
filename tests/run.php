@@ -41,9 +41,14 @@ class TestDB {
 	public function insert( $table, $data, $formats = array() ) { $this->inserts[] = array( $table, $data, $formats ); return 1; }
 }
 $GLOBALS['wpdb'] = new TestDB();
+// Existing roles may contain stale capabilities from an earlier plugin version.
+$GLOBALS['roles']['administrator'] = new TestRole();
+$GLOBALS['roles']['gshoping_cashier'] = new TestRole();
+$GLOBALS['roles']['gshoping_cashier']->caps = array( 'read' => true, 'gshoping_use_pos' => true, 'gshoping_manage_accounting' => true, 'gshoping_manage_settings' => true );
 class TestRole {
 	public $caps = array();
 	public function add_cap( $cap ) { $this->caps[$cap] = true; }
+	public function remove_cap( $cap ) { unset( $this->caps[$cap] ); }
 }
 function plugin_dir_path( $file ) { return dirname( $file ) . '/'; }
 function plugin_dir_url( $file ) { return 'https://example.test/plugins/'; }
@@ -118,6 +123,15 @@ check(get_option('gshoping_db_version') === GSHOPING_DB_VERSION,'schema version 
 check(get_role('gshoping_cashier') instanceof TestRole,'cashier role created');
 check(!empty(get_role('gshoping_cashier')->caps['gshoping_use_pos']),'cashier has POS capability');
 check(empty(get_role('gshoping_cashier')->caps['gshoping_manage_accounting']),'cashier lacks accounting capability');
+check(empty(get_role('gshoping_cashier')->caps['gshoping_manage_settings']),'cashier loses stale settings capability on upgrade');
+check(!empty(get_role('gshoping_owner')->caps['gshoping_manage_settings']),'owner receives settings capability');
+check(!empty(get_role('gshoping_manager')->caps['gshoping_manage_orders']),'manager receives order capability');
+check(empty(get_role('gshoping_manager')->caps['gshoping_manage_accounting']),'manager cannot manage accounting');
+check(!empty(get_role('gshoping_stock_staff')->caps['gshoping_manage_inventory']),'stock staff receives inventory capability');
+check(empty(get_role('gshoping_stock_staff')->caps['gshoping_use_pos']),'stock staff cannot use POS by default');
+check(!empty(get_role('gshoping_accountant')->caps['gshoping_manage_accounting']),'accountant receives accounting capability');
+check(empty(get_role('gshoping_accountant')->caps['gshoping_manage_inventory']),'accountant cannot manage inventory by default');
+check(!empty(get_role('administrator')->caps['gshoping_manage_settings']),'administrator retains all Gshoping capabilities');
 $_SERVER['REMOTE_ADDR'] = '203.0.113.10';
 check(Gshoping_Audit::record('test_action','test_object',9,array('safe'=>true)) === 41,'audit insert returns ID');
 $row = end($GLOBALS['wpdb']->inserts);
