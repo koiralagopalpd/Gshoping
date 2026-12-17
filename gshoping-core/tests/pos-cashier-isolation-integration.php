@@ -7,6 +7,12 @@
  * @package Gshoping
  */
 
+/**
+ * Report a POS cashier isolation assertion.
+ *
+ * @param bool   $condition Whether the assertion passed.
+ * @param string $message   Assertion description.
+ */
 function gshoping_pos_isolation_assert( $condition, $message ) {
 	if ( ! $condition ) {
 		WP_CLI::error( 'FAIL: ' . $message );
