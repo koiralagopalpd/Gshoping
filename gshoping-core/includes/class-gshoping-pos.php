@@ -393,7 +393,7 @@ final class Gshoping_POS {
 	 * @param string $note Optional closing note.
 	 * @return array|WP_Error
 	 */
-	public static function close_register_session( $counted_cash, $note = '' ) {
+	private static function close_register_session_unlocked( $counted_cash, $note = '' ) {
 		global $wpdb;
 		$session = self::get_active_session();
 		if ( ! current_user_can( 'gshoping_use_pos' ) || ! $session ) {
@@ -505,6 +505,31 @@ final class Gshoping_POS {
 	}
 
 	/**
+	 * Close a register only after any in-flight POS checkout has finished.
+	 *
+	 * @param string $counted_cash Physical cash counted at closing.
+	 * @param string $note Optional closing note.
+	 * @return array|WP_Error
+	 */
+	public static function close_register_session( $counted_cash, $note = '' ) {
+		global $wpdb;
+		$session = self::get_active_session();
+		if ( ! $session ) {
+			return self::close_register_session_unlocked( $counted_cash, $note );
+		}
+		$lock_name = self::register_lock_name( $session->id );
+		$locked = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 10)', $lock_name ) );
+		if ( 1 !== $locked ) {
+			return new WP_Error( 'gshoping_pos_register_busy', __( 'A sale is still being processed. Wait a moment and close the register again.', 'gshoping' ) );
+		}
+		try {
+			return self::close_register_session_unlocked( $counted_cash, $note );
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		}
+	}
+
+	/**
 	 * Complete a POS sale through WooCommerce and the shared stock ledger.
 	 *
 	 * @param array  $items Cart lines.
@@ -515,6 +540,46 @@ final class Gshoping_POS {
 	 * @param array  $split_payments Optional tender rows with method and amount.
 	 * @return array|WP_Error
 	 */
+	/**
+	 * Serialize checkout with register close so cash reconciliation cannot miss a sale.
+	 *
+	 * @param array  $items Cart lines.
+	 * @param string $payment_method Payment type.
+	 * @param string $cash_received Cash physically received.
+	 * @param string $discount_type Discount type.
+	 * @param string $discount_value Discount value.
+	 * @param array  $split_payments Split tender rows.
+	 * @param string $request_key Browser-generated checkout request key.
+	 * @return array|WP_Error
+	 */
+	public static function checkout( $items, $payment_method, $cash_received = '', $discount_type = 'none', $discount_value = '', $split_payments = array(), $request_key = '' ) {
+		global $wpdb;
+		$session = self::get_active_session();
+		if ( ! $session ) {
+			return self::checkout_unlocked( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments, $request_key );
+		}
+		$lock_name = self::register_lock_name( $session->id );
+		$locked = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 10)', $lock_name ) );
+		if ( 1 !== $locked ) {
+			return new WP_Error( 'gshoping_pos_register_busy', __( 'The register is processing another operation. Wait a moment and try again.', 'gshoping' ) );
+		}
+		try {
+			return self::checkout_unlocked( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments, $request_key );
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		}
+	}
+
+	/**
+	 * Build a short, connection-scoped MySQL advisory lock name per register.
+	 *
+	 * @param int $session_id Register session ID.
+	 * @return string
+	 */
+	private static function register_lock_name( $session_id ) {
+		return 'gshoping_pos_' . substr( hash( 'sha256', (string) absint( $session_id ) ), 0, 40 );
+	}
+
 	/**
 	 * Make POS checkout requests idempotent across browser/network retries.
 	 *
@@ -527,7 +592,7 @@ final class Gshoping_POS {
 	 * @param string $request_key Browser-generated checkout request key.
 	 * @return array|WP_Error
 	 */
-	public static function checkout( $items, $payment_method, $cash_received = '', $discount_type = 'none', $discount_value = '', $split_payments = array(), $request_key = '' ) {
+	private static function checkout_unlocked( $items, $payment_method, $cash_received = '', $discount_type = 'none', $discount_value = '', $split_payments = array(), $request_key = '' ) {
 		global $wpdb;
 
 		$request_key = sanitize_text_field( $request_key );
