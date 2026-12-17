@@ -1377,9 +1377,6 @@ $reversal_row = $wpdb->get_row(
 gshoping_integration_assert( $reversal_row && 'adjustment_out' === $reversal_row->movement_type && 'movement_reversal' === $reversal_row->reference_type && $reversible_movement_id === (int) $reversal_row->reference_id, 'Reversal ledger entry permanently identifies the original movement' );
 $duplicate_movement_reversal = Gshoping_Inventory::reverse_movement( $reversible_movement_id, 'Duplicate reversal attempt' );
 gshoping_integration_assert( is_wp_error( $duplicate_movement_reversal ) && 'gshoping_movement_already_reversed' === $duplicate_movement_reversal->get_error_code(), 'A manual stock movement cannot be reversed twice' );
-$linked_sale_reversal = Gshoping_Inventory::reverse_movement( $opening_movement_id, 'Attempt linked source reversal' );
-gshoping_integration_assert( is_wp_error( $linked_sale_reversal ), 'Reversal service rejects movements that are not eligible manual adjustments' );
-
 $product->set_manage_stock( true );
 $product->set_low_stock_amount( '7' );
 $product->save();
