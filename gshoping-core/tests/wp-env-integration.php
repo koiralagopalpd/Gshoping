@@ -175,6 +175,15 @@ $movement_status = $wpdb->get_row(
 $movement_status_data = $movement_status ? get_object_vars( $movement_status ) : array();
 gshoping_integration_assert( isset( $movement_status_data['Engine'] ) && 'InnoDB' === $movement_status_data['Engine'], 'Stock movement ledger table uses InnoDB transactions' );
 
+$pos_session_status = $wpdb->get_row(
+	$wpdb->prepare(
+		'SHOW TABLE STATUS LIKE %s',
+		$wpdb->esc_like( $wpdb->prefix . 'gshoping_pos_register_sessions' )
+	)
+);
+$pos_session_status_data = $pos_session_status ? get_object_vars( $pos_session_status ) : array();
+gshoping_integration_assert( isset( $pos_session_status_data['Engine'] ) && 'InnoDB' === $pos_session_status_data['Engine'], 'POS register sessions use InnoDB row locks to serialize checkout, refunds and closure' );
+
 
 
 $main_store = $wpdb->get_row( "SELECT * FROM {$wpdb->prefix}gshoping_branches WHERE code = 'MAIN'" );

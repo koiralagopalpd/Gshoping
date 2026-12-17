@@ -152,6 +152,21 @@ final class Gshoping_POS_Returns {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_pos_return_session_required', __( 'Open your register before recording a new refund.', 'gshoping' ) );
 		}
+		// Serialize refunds with register closure so cash reconciliation cannot miss an in-flight payout.
+		$locked_session = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT id, branch_id FROM %i WHERE id = %d AND user_id = %d AND status = %s FOR UPDATE',
+				$wpdb->prefix . 'gshoping_pos_register_sessions',
+				(int) $active_session->id,
+				get_current_user_id(),
+				'open'
+			)
+		);
+		if ( ! $locked_session ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_return_session_required', __( 'Open your register before recording a new refund.', 'gshoping' ) );
+		}
+		$active_session = $locked_session;
 		$session_id = (int) $active_session->id;
 		$branch_id = (int) $active_session->branch_id;
 		if ( ! $branch_id ) {
