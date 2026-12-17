@@ -47,7 +47,12 @@ $result = Gshoping_Inventory::record_sale_batch(
 );
 
 if ( is_wp_error( $result ) ) {
-	echo wp_json_encode( array( 'success' => false, 'error' => $result->get_error_code() ) ) . "\n";
+	echo wp_json_encode(
+		array(
+			'success' => false,
+			'error'   => $result->get_error_code(),
+		)
+	) . "\n";
 	exit( 0 );
 }
 

@@ -9,11 +9,21 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Fail the integration run with a diagnostic message.
+ *
+ * @param string $message Failure detail.
+ */
 function gshoping_stock_race_fail( $message ) {
 	fwrite( STDERR, 'FAIL: ' . $message . "\n" );
 	exit( 1 );
 }
 
+/**
+ * Print a successful integration assertion.
+ *
+ * @param string $message Assertion detail.
+ */
 function gshoping_stock_race_pass( $message ) {
 	fwrite( STDOUT, 'PASS: ' . $message . "\n" );
 }
@@ -105,7 +115,11 @@ foreach ( $keys as $index => $key ) {
 		gshoping_stock_race_fail( 'Could not start both independent WordPress worker processes.' );
 	}
 	fclose( $pipes[0] );
-	$processes[] = array( 'process' => $process, 'pipes' => $pipes, 'ready_file' => $ready_file );
+	$processes[] = array(
+		'process'   => $process,
+		'pipes'     => $pipes,
+		'ready_file' => $ready_file,
+	);
 }
 
 // Do not release either sale until both independent WordPress/database sessions are ready.
@@ -189,13 +203,24 @@ $sale_movements = (int) $wpdb->get_var(
 );
 
 if ( 1 !== $successes || 1 !== $insufficient || 1.0 !== (float) $final_quantity || 1 !== $sale_movements ) {
-	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_movements', array( 'reference_type' => 'race_test', 'reference_id' => $product_id ) );
+	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_movements', array(
+			'reference_type' => 'race_test',
+			'reference_id'   => $product_id,
+		) );
 	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_batches', array( 'batch_key' => $keys[0] ) );
 	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_batches', array( 'batch_key' => $keys[1] ) );
-	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_balances', array( 'branch_id' => $branch_id, 'product_id' => $product_id, 'variation_id' => 0 ) );
+	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_balances', array(
+			'branch_id'    => $branch_id,
+			'product_id'   => $product_id,
+			'variation_id' => 0,
+		) );
 	$wpdb->delete( $wpdb->prefix . 'gshoping_stock_movements', array( 'id' => $opening_id ) );
 	wp_delete_post( $product_id, true );
-	gshoping_stock_race_fail( 'Expected one sale, one insufficient-stock rejection, one remaining unit and one movement; got ' . wp_json_encode( array( 'outcomes' => $outcomes, 'quantity' => $final_quantity, 'movements' => $sale_movements ) ) );
+	gshoping_stock_race_fail( 'Expected one sale, one insufficient-stock rejection, one remaining unit and one movement; got ' . wp_json_encode( array(
+				'outcomes'   => $outcomes,
+				'quantity'   => $final_quantity,
+				'movements'  => $sale_movements,
+			) ) );
 }
 
 gshoping_stock_race_pass( 'Two independent simultaneous sales compete for five units without overselling.' );
