@@ -24,6 +24,55 @@ function gshoping_integration_assert( $condition, $message ) {
 
 gshoping_integration_assert( class_exists( 'WooCommerce' ), 'WooCommerce is active' );
 gshoping_integration_assert( class_exists( 'Gshoping_Installer' ), 'Gshoping plugin is loaded' );
+gshoping_integration_assert( class_exists( 'Gshoping_Privacy' ), 'Gshoping privacy integration is loaded' );
+$privacy_test_email = 'gshoping-privacy-test@example.com';
+$wpdb->insert(
+	$wpdb->prefix . 'gshoping_customer_invoices',
+	array(
+		'invoice_number' => 'PRIVACY-TEST-01',
+		'request_key'    => 'privacy-test-request-01',
+		'customer_id'    => 0,
+		'customer_name'  => 'Privacy Test Customer',
+		'customer_email' => $privacy_test_email,
+		'issue_date'     => '2026-12-17',
+		'due_date'       => '2026-12-17',
+		'description'    => 'Privacy integration test',
+		'amount'         => '10.00',
+		'paid_amount'    => '0.00',
+		'credited_amount'=> '0.00',
+		'status'         => 'pending',
+		'journal_entry_id' => 0,
+		'created_by'     => 0,
+		'created_at'     => current_time( 'mysql', true ),
+		'updated_at'     => current_time( 'mysql', true ),
+	)
+);
+$privacy_export = Gshoping_Privacy::export_personal_data( $privacy_test_email, 1 );
+gshoping_integration_assert( ! empty( $privacy_export['data'] ) && false !== strpos( wp_json_encode( $privacy_export['data'] ), $privacy_test_email ), 'Customer privacy exporter includes Gshoping invoice identity and financial details' );
+$privacy_erase = Gshoping_Privacy::erase_personal_data( $privacy_test_email, 1 );
+$privacy_row = $wpdb->get_row( $wpdb->prepare( 'SELECT customer_name, customer_email FROM %i WHERE invoice_number = %s', $wpdb->prefix . 'gshoping_customer_invoices', 'PRIVACY-TEST-01' ) );
+gshoping_integration_assert( ! empty( $privacy_erase['items_removed'] ) && $privacy_row && '' === $privacy_row->customer_email && 'Anonymized customer' === $privacy_row->customer_name, 'Customer privacy eraser anonymizes identifiers while preserving accounting records' );
+
+gshoping_integration_assert( class_exists( 'Gshoping_Security' ), 'Authentication security module is loaded' );
+$original_remote_addr = isset( $_SERVER['REMOTE_ADDR'] ) ? $_SERVER['REMOTE_ADDR'] : null;
+$_SERVER['REMOTE_ADDR'] = '192.0.2.45';
+$throttle_username = 'gshoping-rate-limit-integration';
+Gshoping_Security::clear_login_attempts( $throttle_username );
+for ( $attempt = 0; $attempt < Gshoping_Security::MAX_FAILED_ATTEMPTS; $attempt++ ) {
+	Gshoping_Security::record_login_failure( $throttle_username );
+}
+$throttled_login = Gshoping_Security::check_login_attempts( new WP_Error( 'incorrect_password', 'Invalid credentials.' ), $throttle_username, 'never-store-this-password' );
+gshoping_integration_assert( is_wp_error( $throttled_login ) && 'gshoping_login_throttled' === $throttled_login->get_error_code(), 'Repeated failed logins are rate limited even when WordPress has already rejected the password' );
+Gshoping_Security::clear_login_attempts( $throttle_username );
+$released_login = Gshoping_Security::check_login_attempts( null, $throttle_username, 'not-a-real-password' );
+gshoping_integration_assert( null === $released_login, 'Successful-login reset clears the rate-limit counter' );
+if ( null === $original_remote_addr ) {
+	unset( $_SERVER['REMOTE_ADDR'] );
+} else {
+	$_SERVER['REMOTE_ADDR'] = $original_remote_addr;
+}
+
+
 gshoping_integration_assert( class_exists( 'Gshoping_Shipping' ), 'Order fulfilment service is loaded' );
 gshoping_integration_assert( class_exists( 'Gshoping_Accounting' ), 'Double-entry accounting service is loaded' );
 Gshoping_Accounting::init();
@@ -147,7 +196,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 22' );
+gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 22' );
 
 // Simulate a v9 site and verify the v10 POS tables are added without resetting existing data.
 $pos_sessions_table = $wpdb->prefix . 'gshoping_pos_register_sessions';
@@ -160,7 +209,7 @@ $restored_pos_sessions = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', 
 $restored_pos_parked   = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_parked_table ) ) );
 gshoping_integration_assert( $pos_sessions_table === $restored_pos_sessions, 'Schema-v9 upgrade creates the POS register sessions table' );
 gshoping_integration_assert( $pos_parked_table === $restored_pos_parked, 'Schema-v9 upgrade creates the POS parked sales table' );
-gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 22' );
+gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 23' );
 
 
 // Simulate a v10 site and verify POS return and credit-note tables are added safely.
@@ -174,7 +223,7 @@ $restored_pos_returns = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $
 $restored_pos_return_items = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_return_items_table ) ) );
 gshoping_integration_assert( $pos_returns_table === $restored_pos_returns, 'Schema-v10 upgrade creates POS return records' );
 gshoping_integration_assert( $pos_return_items_table === $restored_pos_return_items, 'Schema-v10 upgrade creates POS return line records' );
-gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v10 upgrade completes at version 22' );
+gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema-v10 upgrade completes at version 23' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
@@ -186,7 +235,7 @@ gshoping_integration_assert( $manager_role && $manager_role->has_cap( 'gshoping_
 // Existing schema-v11 stores receive the new fulfilment capability without destructive changes.
 update_option( 'gshoping_db_version', '11' );
 gshoping_maybe_upgrade();
-gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v11 upgrade advances safely to version 22' );
+gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema-v11 upgrade advances safely to version 23' );
 $manager_role = get_role( 'gshoping_manager' );
 gshoping_integration_assert( $manager_role && $manager_role->has_cap( 'gshoping_manage_orders' ), 'Schema-v11 upgrade grants order fulfilment permission to managers' );
 
@@ -203,7 +252,7 @@ foreach ( array( $accounts_table, $journal_entries_table, $journal_lines_table )
 	$restored_accounting_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $accounting_table ) ) );
 	gshoping_integration_assert( $accounting_table === $restored_accounting_table, 'Schema-v12 upgrade creates accounting table ' . $accounting_table );
 }
-gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v12 upgrade advances safely to version 22' );
+gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema-v12 upgrade advances safely to version 23' );
 
 $pos_returns_table = $wpdb->prefix . 'gshoping_pos_returns';
 $pos_return_items_table = $wpdb->prefix . 'gshoping_pos_return_items';
@@ -247,7 +296,7 @@ foreach ( array( 'net_amount', 'tax_amount' ) as $return_item_column ) {
 	);
 	gshoping_integration_assert( $return_item_column_exists, 'Schema-v13 upgrade adds POS return item column ' . $return_item_column );
 }
-gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v13 upgrade completes at version 22' );
+gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema-v13 upgrade completes at version 23' );
 
 $stock_balances_table = $wpdb->prefix . 'gshoping_stock_balances';
 $stock_movements_table = $wpdb->prefix . 'gshoping_stock_movements';
@@ -278,7 +327,7 @@ foreach ( $schema_v15_columns as $table_name => $column_names ) {
 		gshoping_integration_assert( $column_exists, 'Schema-v14 upgrade adds cost-tracking column ' . $column_name );
 	}
 }
-gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v14 upgrade completes at version 22' );
+gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema-v14 upgrade completes at version 23' );
 $bank_reconciliations_table = $wpdb->prefix . 'gshoping_bank_reconciliations';
 $bank_reconciliation_matches_table = $wpdb->prefix . 'gshoping_bank_reconciliation_matches';
 $wpdb->query( $wpdb->prepare( 'DROP TABLE %i', $bank_reconciliations_table ) );
@@ -293,9 +342,15 @@ $bank_statement_imports_table = $wpdb->prefix . 'gshoping_bank_statement_imports
 $bank_statement_lines_table = $wpdb->prefix . 'gshoping_bank_statement_import_lines';
 gshoping_integration_assert( $bank_statement_imports_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $bank_statement_imports_table ) ) ), 'Schema-v22 upgrade creates bank statement import records' );
 gshoping_integration_assert( $bank_statement_lines_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $bank_statement_lines_table ) ) ), 'Schema-v22 upgrade creates imported bank statement transaction rows' );
-gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v15 upgrade completes at version 22' );
+gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema-v15 upgrade completes at version 23' );
 $accountant_role = get_role( 'gshoping_accountant' );
 gshoping_integration_assert( $accountant_role && $accountant_role->has_cap( 'gshoping_manage_accounting' ), 'Accountant role can manage accounting' );
+$owner_role = get_role( 'gshoping_owner' );
+$stock_staff_role = get_role( 'gshoping_stock_staff' );
+gshoping_integration_assert( $owner_role && $owner_role->has_cap( 'gshoping_manage_settings' ), 'Owner role has full shop-management capability' );
+gshoping_integration_assert( $stock_staff_role && $stock_staff_role->has_cap( 'gshoping_manage_inventory' ) && ! $stock_staff_role->has_cap( 'gshoping_use_pos' ), 'Stock Staff can manage inventory but cannot use POS' );
+gshoping_integration_assert( $accountant_role && $accountant_role->has_cap( 'gshoping_view_reports' ) && ! $accountant_role->has_cap( 'gshoping_manage_inventory' ), 'Accountant can view reports but cannot manage inventory' );
+
 gshoping_integration_assert( taxonomy_exists( 'product_brand' ), 'Product brand taxonomy is registered' );
 
 $user_id = get_current_user_id();
@@ -3333,7 +3388,7 @@ gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v22 after additive install' );
+gshoping_integration_assert( '23' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v22 after additive install' );
 
 // Add known classification fixtures after the baseline cash summary assertions.
 $fixed_asset_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '1501' ) );

@@ -47,6 +47,16 @@ jobs:
         run: wp-env start
       - name: Run real WordPress and WooCommerce integration tests
         run: wp-env run cli php -d memory_limit=512M /usr/local/bin/wp --user=1 eval-file /var/www/html/wp-content/plugins/gshoping-core/tests/wp-env-integration.php
+      - name: Export disposable WordPress database backup
+        run: wp-env run cli wp db export /tmp/gshoping-ci-backup.sql
+      - name: Restore disposable WordPress database backup
+        run: |
+          wp-env run cli wp db reset --yes
+          wp-env run cli wp db import /tmp/gshoping-ci-backup.sql
+      - name: Verify restored database and Gshoping schema version
+        run: |
+          wp-env run cli wp db check
+          test "$(wp-env run cli wp option get gshoping_db_version | tail -n 1)" = "23"
       - name: Stop wp-env
         if: always()
         run: wp-env stop

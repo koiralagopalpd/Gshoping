@@ -23,6 +23,8 @@ define( 'GSHOPING_DB_VERSION', '23' );
 
 require_once GSHOPING_DIR . 'includes/class-gshoping-installer.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-audit.php';
+require_once GSHOPING_DIR . 'includes/class-gshoping-security.php';
+require_once GSHOPING_DIR . 'includes/class-gshoping-privacy.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-admin.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-readiness.php';
 require_once GSHOPING_DIR . 'includes/class-gshoping-shipping.php';
@@ -71,6 +73,8 @@ function gshoping_maybe_upgrade() {
 }
 add_action( 'plugins_loaded', 'gshoping_maybe_upgrade' );
 add_action( 'plugins_loaded', array( 'Gshoping_Audit', 'init' ), 1 );
+add_action( 'plugins_loaded', array( 'Gshoping_Security', 'init' ), 1 );
+add_action( 'plugins_loaded', array( 'Gshoping_Privacy', 'init' ), 1 );
 
 /**
  * Initialize admin screens.
