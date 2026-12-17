@@ -1410,8 +1410,8 @@ foreach ( Gshoping_Inventory::get_low_stock_items( 500 ) as $recovery_item ) {
 	$recovery_product->save();
 }
 gshoping_integration_assert( false === Gshoping_Inventory::send_low_stock_digest(), 'Low-stock digest clears its fingerprint when every low-stock condition has recovered' );
-// Keep recovered products above their thresholds until the fresh-alert assertion is complete.
-$product->set_low_stock_amount( '999999' );
+// Re-arm only the primary fixture; unrelated products remain recovered until after this assertion.
+$product->set_low_stock_amount( '7' );
 $product->save();
 gshoping_integration_assert( true === Gshoping_Inventory::send_low_stock_digest() && 2 === count( $mail_captures ), 'Low-stock digest sends a fresh alert after all previous low-stock conditions recover' );
 foreach ( $recovery_thresholds as $recovery_product_id => $recovery_threshold ) {
