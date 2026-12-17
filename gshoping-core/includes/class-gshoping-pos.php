@@ -238,6 +238,20 @@ final class Gshoping_POS {
 		if ( 'none' !== $discount_type && (float) $discount_value > 0 && ! current_user_can( 'gshoping_manage_purchases' ) ) {
 			return new WP_Error( 'gshoping_pos_discount_forbidden', __( 'Only a shop manager can park a sale with a manual discount.', 'gshoping' ) );
 		}
+		$wpdb->query( 'START TRANSACTION' );
+		$locked_session = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE id = %d AND user_id = %d AND status = %s FOR UPDATE',
+				$wpdb->prefix . 'gshoping_pos_register_sessions',
+			(int) $session->id,
+				get_current_user_id(),
+				'open'
+			)
+		);
+		if ( ! $locked_session ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_session_required', __( 'Open your register before parking a sale.', 'gshoping' ) );
+		}
 		$inserted = $wpdb->insert(
 			$wpdb->prefix . 'gshoping_pos_parked_sales',
 			array(
@@ -254,9 +268,11 @@ final class Gshoping_POS {
 			array( '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
 		if ( ! $inserted ) {
+			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_pos_park_failed', __( 'Could not park this sale.', 'gshoping' ) );
 		}
 		$parked_id = (int) $wpdb->insert_id;
+		$wpdb->query( 'COMMIT' );
 		Gshoping_Audit::record( 'pos_sale_parked', 'pos_parked_sale', $parked_id, array( 'session_id' => (int) $session->id ) );
 		return $parked_id;
 	}
@@ -296,6 +312,20 @@ final class Gshoping_POS {
 		if ( ! current_user_can( 'gshoping_use_pos' ) || ! $session ) {
 			return new WP_Error( 'gshoping_pos_session_required', __( 'Open your register before resuming a sale.', 'gshoping' ) );
 		}
+		$wpdb->query( 'START TRANSACTION' );
+		$locked_session = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE id = %d AND user_id = %d AND status = %s FOR UPDATE',
+				$wpdb->prefix . 'gshoping_pos_register_sessions',
+				(int) $session->id,
+				get_current_user_id(),
+				'open'
+			)
+		);
+		if ( ! $locked_session ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_session_required', __( 'Open your register before resuming a sale.', 'gshoping' ) );
+		}
 		$table = $wpdb->prefix . 'gshoping_pos_parked_sales';
 		$parked = $wpdb->get_row(
 			$wpdb->prepare(
@@ -305,13 +335,15 @@ final class Gshoping_POS {
 				(int) $session->id,
 				get_current_user_id(),
 				'parked'
-			)
+			) . ' FOR UPDATE'
 		);
 		if ( ! $parked ) {
+			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_pos_parked_missing', __( 'This parked sale is no longer available.', 'gshoping' ) );
 		}
 		$items = json_decode( $parked->cart_data, true );
 		if ( ! is_array( $items ) || empty( $items ) ) {
+			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_pos_parked_corrupt', __( 'This parked sale could not be restored.', 'gshoping' ) );
 		}
 		foreach ( $items as $line ) {
@@ -319,6 +351,7 @@ final class Gshoping_POS {
 			$variation_id = isset( $line['variation_id'] ) ? absint( $line['variation_id'] ) : 0;
 			$product      = wc_get_product( $variation_id ? $variation_id : $product_id );
 			if ( ! $product || ! $product->exists() || ! $product->is_purchasable() ) {
+				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_pos_parked_product_missing', __( 'A product in this parked sale is no longer available.', 'gshoping' ) );
 			}
 		}
@@ -339,8 +372,10 @@ final class Gshoping_POS {
 			array( '%d', '%s', '%d', '%d' )
 		);
 		if ( 1 !== $updated ) {
+			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_pos_parked_replay', __( 'This parked sale has already been resumed.', 'gshoping' ) );
 		}
+		$wpdb->query( 'COMMIT' );
 		Gshoping_Audit::record( 'pos_sale_resumed', 'pos_parked_sale', (int) $parked->id, array( 'session_id' => (int) $session->id ) );
 		return array(
 			'id'             => (int) $parked->id,
@@ -368,6 +403,21 @@ final class Gshoping_POS {
 		if ( ! is_numeric( $counted_cash ) || (float) $counted_cash < 0 ) {
 			return new WP_Error( 'gshoping_pos_invalid_counted_cash', __( 'Enter a valid counted cash amount.', 'gshoping' ) );
 		}
+		$wpdb->query( 'START TRANSACTION' );
+		$locked_session = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE id = %d AND user_id = %d AND status = %s FOR UPDATE',
+				$wpdb->prefix . 'gshoping_pos_register_sessions',
+				(int) $session->id,
+				get_current_user_id(),
+				'open'
+			)
+		);
+		if ( ! $locked_session ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_session_required', __( 'There is no open register session to close.', 'gshoping' ) );
+		}
+		$session = $locked_session;
 		$pending_parked = (int) $wpdb->get_var(
 			$wpdb->prepare(
 				'SELECT COUNT(*) FROM %i WHERE session_id = %d AND status = %s',
@@ -377,6 +427,7 @@ final class Gshoping_POS {
 			)
 		);
 		if ( $pending_parked > 0 ) {
+			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_pos_parked_sales_pending', __( 'Resume all parked sales before closing this register.', 'gshoping' ) );
 		}
 		$order_ids = wc_get_orders(
@@ -429,8 +480,10 @@ final class Gshoping_POS {
 			array( '%d', '%d', '%s' )
 		);
 		if ( 1 !== $updated ) {
+			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_pos_session_close_failed', __( 'Could not close the register session.', 'gshoping' ) );
 		}
+		$wpdb->query( 'COMMIT' );
 		Gshoping_Audit::record(
 			'pos_register_closed',
 			'pos_register_session',
