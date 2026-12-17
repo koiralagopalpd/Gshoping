@@ -73,6 +73,7 @@ function gshoping_maybe_upgrade() {
 }
 add_action( 'plugins_loaded', 'gshoping_maybe_upgrade' );
 add_action( 'plugins_loaded', array( 'Gshoping_Audit', 'init' ), 1 );
+add_action( 'plugins_loaded', array( 'Gshoping_Inventory', 'init' ), 1 );
 add_action( 'plugins_loaded', array( 'Gshoping_Security', 'init' ), 1 );
 add_action( 'plugins_loaded', array( 'Gshoping_Privacy', 'init' ), 1 );
 

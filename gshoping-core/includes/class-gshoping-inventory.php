@@ -12,6 +12,70 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Gshoping_Inventory {
 	/**
+	 * Register a daily low-stock email digest.
+	 */
+	public static function init() {
+		add_action( 'gshoping_daily_low_stock_digest', array( __CLASS__, 'send_low_stock_digest' ) );
+		if ( ! wp_next_scheduled( 'gshoping_daily_low_stock_digest' ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'gshoping_daily_low_stock_digest' );
+		}
+	}
+
+	/**
+	 * Email newly detected low-stock items once per unchanged alert set.
+	 *
+	 * A recovered stock position clears the alert fingerprint so a later
+	 * shortage can generate a fresh notification.
+	 */
+	public static function send_low_stock_digest() {
+		$items = self::get_low_stock_items( 500, 0 );
+		$fingerprint_option = 'gshoping_low_stock_alert_fingerprint';
+		if ( empty( $items ) ) {
+			delete_option( $fingerprint_option );
+			return false;
+		}
+
+		$alert_rows = array();
+		$lines = array();
+		foreach ( $items as $item ) {
+			$key = (int) $item->branch_id . ':' . (int) $item->product_id . ':' . (int) $item->variation_id;
+			$alert_rows[] = $key;
+			$lines[] = sprintf(
+				'%s — %s: %s (threshold %s)',
+				(string) $item->product_name,
+				(string) $item->branch_id,
+				(string) $item->quantity,
+				(string) $item->threshold
+			);
+		}
+		sort( $alert_rows, SORT_STRING );
+		$fingerprint = hash( 'sha256', implode( '|', $alert_rows ) );
+		if ( get_option( $fingerprint_option, '' ) === $fingerprint ) {
+			return false;
+		}
+
+		$recipient = sanitize_email( get_option( 'woocommerce_notify_low_stock_recipient', get_option( 'admin_email' ) ) );
+		if ( ! $recipient || ! is_email( $recipient ) ) {
+			return false;
+		}
+		$subject = sprintf( __( '[%s] Low-stock inventory alert', 'gshoping' ), wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES ) );
+		$message = __( "The following products are at or below their low-stock threshold:\n\n", 'gshoping' )
+			. implode( "\n", $lines )
+			. "\n\n"
+			. __( 'Review the Gshoping Inventory page and arrange replenishment where needed.', 'gshoping' );
+		if ( ! wp_mail( $recipient, $subject, $message ) ) {
+			return false;
+		}
+		update_option( $fingerprint_option, $fingerprint, false );
+		Gshoping_Audit::record(
+			'low_stock_digest_sent',
+			'inventory_alert',
+			0,
+			array( 'item_count' => count( $items ), 'recipient_configured' => true )
+		);
+		return true;
+	}
+	/**
 	 * Movement types that increase stock.
 	 *
 	 * @var array
