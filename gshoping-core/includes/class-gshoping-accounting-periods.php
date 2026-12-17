@@ -114,7 +114,15 @@ final class Gshoping_Accounting_Periods {
 		if ( ! $period_id ) {
 			return new WP_Error( 'gshoping_period_save_failed', __( 'The accounting period could not be closed.', 'gshoping' ) );
 		}
-		Gshoping_Audit::record( 'accounting_period_closed', 'accounting_period', $period_id, array( 'start_date' => $start_date, 'end_date' => $end_date ) );
+		Gshoping_Audit::record(
+			'accounting_period_closed',
+			'accounting_period',
+			$period_id,
+			array(
+				'start_date' => $start_date,
+				'end_date' => $end_date,
+			)
+		);
 		return $period_id;
 	}
 
