@@ -2959,7 +2959,7 @@ $cash_return_codes = array_map(
 );
 gshoping_integration_assert( in_array( '1000', $cash_return_codes, true ) && in_array( '4100', $cash_return_codes, true ), 'Cash return credits cash on hand and debits sales returns' );
 
-$pos_return_movement_before_replay = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s', $wpdb->prefix . 'gshoping_stock_movements', 'pos_return', $pos_order->get_id() ) );
+$pos_return_movement_before_replay = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s', $wpdb->prefix . 'gshoping_stock_movements', 'pos_return', $pos_order->get_id(), 'sale_return' ) );
 $pos_return_duplicate = Gshoping_POS_Returns::record_return(
 	(int) $pos_order->get_id(),
 	array(
