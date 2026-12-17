@@ -3497,7 +3497,6 @@ gshoping_integration_assert(
 	'Control-ledger reconciliation returns balanced trial balance, AR/AP/inventory differences and cash-bank control total'
 );
 
-$control_codes = array( '1100', '2000', '1200' );
 foreach ( $control_reconciliation['checks'] as $control_check ) {
 	gshoping_integration_assert(
 		is_numeric( $control_check['ledger_balance'] )
@@ -3514,8 +3513,10 @@ if ( $control_reconciliation['inventory_unvalued_count'] > 0 ) {
 		'Inventory control cannot report reconciled while stock has incomplete cost history'
 	);
 }
+// Fetch the trial balance again after all late integration fixtures have posted.
+$control_trial_balance = Gshoping_Accounting::get_trial_balance();
 $expected_cash_bank_balance = 0.0;
-foreach ( $trial_balance as $trial_row ) {
+foreach ( $control_trial_balance as $trial_row ) {
 	if ( 'asset' === $trial_row->account_type && preg_match( '/^10[0-9]{2}$/', $trial_row->account_code ) ) {
 		$expected_cash_bank_balance += (float) $trial_row->debit_total - (float) $trial_row->credit_total;
 	}
@@ -3525,7 +3526,10 @@ gshoping_integration_assert(
 	'Cash and bank control total equals the aggregate posted 10xx asset balances in the trial balance'
 );
 gshoping_integration_assert(
-	! empty( $control_reconciliation['inventory_truncated'] ) || $control_reconciliation['inventory_unvalued_count'] >= 0,
+	array_key_exists( 'inventory_truncated', $control_reconciliation )
+		&& is_bool( $control_reconciliation['inventory_truncated'] )
+		&& isset( $control_reconciliation['inventory_unvalued_count'] )
+		&& is_numeric( $control_reconciliation['inventory_unvalued_count'] ),
 	'Inventory reconciliation explicitly exposes valuation truncation and incomplete-cost row metadata'
 );
 
