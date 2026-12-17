@@ -2597,7 +2597,7 @@ final class Gshoping_Accounting {
 		$entries = $wpdb->prefix . 'gshoping_journal_entries';
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				' SELECT a.id, a.account_code, a.name,
+				'SELECT a.id, a.account_code, a.name,
 					COALESCE(SUM(CASE WHEN e.entry_date < %s THEN l.debit ELSE 0 END), 0.00) AS opening_debit,
 					COALESCE(SUM(CASE WHEN e.entry_date < %s THEN l.credit ELSE 0 END), 0.00) AS opening_credit,
 					COALESCE(SUM(CASE WHEN e.entry_date >= %s AND e.entry_date <= %s THEN l.debit ELSE 0 END), 0.00) AS period_in,
@@ -2638,6 +2638,62 @@ final class Gshoping_Accounting {
 			$inflows += $in['cents'];
 			$outflows += $out['cents'];
 		}
+		// Counterpart-account classification is a management estimate based on chart codes.
+		$classified_rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT CASE
+					WHEN a.account_code REGEXP %s THEN %s
+					WHEN a.account_type = %s OR a.account_code REGEXP %s OR a.account_code REGEXP %s THEN %s
+					ELSE %s END AS cash_flow_type,
+					COALESCE(SUM(l.credit - l.debit), 0.00) AS net_amount
+				FROM %i l
+				INNER JOIN %i e ON e.id = l.entry_id
+				INNER JOIN %i a ON a.id = l.account_id
+				WHERE e.status = %s AND e.entry_date >= %s AND e.entry_date <= %s
+				AND a.account_code NOT REGEXP %s
+				AND EXISTS (
+					SELECT 1 FROM %i cash_line
+					INNER JOIN %i cash_account ON cash_account.id = cash_line.account_id
+					WHERE cash_line.entry_id = e.id AND cash_account.account_type = %s
+					AND cash_account.account_code REGEXP %s
+				)
+				GROUP BY cash_flow_type',
+				'^1[5-9][0-9]{2}$',
+				'investing',
+				'equity',
+				'^3[0-9]{3}$',
+				'^2[5-9][0-9]{2}$',
+				'financing',
+				'operating',
+				$lines,
+				$entries,
+				$accounts,
+				'posted',
+				$from_date,
+				$to_date,
+				'^10[0-9]{2}$',
+				$lines,
+				$accounts,
+				'asset',
+				'^10[0-9]{2}$'
+			)
+		);
+		$classified = array(
+			'operating' => 0,
+			'investing' => 0,
+			'financing' => 0,
+		);
+		foreach ( $classified_rows as $classified_row ) {
+			if ( isset( $classified[ $classified_row->cash_flow_type ] ) ) {
+				$net_amount = (float) $classified_row->net_amount;
+				$amount = self::parse_amount( number_format( abs( $net_amount ), 2, '.', '' ) );
+				if ( ! is_wp_error( $amount ) ) {
+					$sign = 0 > $net_amount ? -1 : 1;
+					$classified[ $classified_row->cash_flow_type ] += $sign * $amount['cents'];
+				}
+			}
+		}
+		$net_change = $inflows - $outflows;
 		return array(
 			'from_date' => $from_date,
 			'to_date' => $to_date,
@@ -2645,10 +2701,170 @@ final class Gshoping_Accounting {
 			'opening_balance' => self::cents_to_decimal( $opening ),
 			'inflows' => self::cents_to_decimal( $inflows ),
 			'outflows' => self::cents_to_decimal( $outflows ),
-			'net_change' => self::cents_to_decimal( $inflows - $outflows ),
-			'closing_balance' => self::cents_to_decimal( $opening + $inflows - $outflows ),
+			'net_change' => self::cents_to_decimal( $net_change ),
+			'closing_balance' => self::cents_to_decimal( $opening + $net_change ),
+			'operating_net' => self::cents_to_decimal( $classified['operating'] ),
+			'investing_net' => self::cents_to_decimal( $classified['investing'] ),
+			'financing_net' => self::cents_to_decimal( $classified['financing'] ),
+			'unclassified_net' => self::cents_to_decimal( $net_change - array_sum( $classified ) ),
 		);
 	}
+
+	/**
+	 * Summarize movements on the configured tax-control account (2100).
+	 * This is a ledger control report, not a VAT return or tax filing.
+	 *
+	 * @param string $from_date Inclusive start date.
+	 * @param string $to_date Inclusive end date.
+	 * @return array|WP_Error
+	 */
+	public static function get_tax_control_summary( $from_date, $to_date ) {
+		global $wpdb;
+		$from_date = self::text_value( $from_date );
+		$to_date = self::text_value( $to_date );
+		$from = DateTime::createFromFormat( '!Y-m-d', $from_date );
+		$to = DateTime::createFromFormat( '!Y-m-d', $to_date );
+		if ( ! $from || $from->format( 'Y-m-d' ) !== $from_date || ! $to || $to->format( 'Y-m-d' ) !== $to_date || $from_date > $to_date ) {
+			return new WP_Error( 'gshoping_tax_control_date_invalid', __( 'Choose a valid tax-control date range.', 'gshoping' ) );
+		}
+		$account = $wpdb->prefix . 'gshoping_accounts';
+		$lines = $wpdb->prefix . 'gshoping_journal_lines';
+		$entries = $wpdb->prefix . 'gshoping_journal_entries';
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT a.account_code, a.name,
+				COALESCE(SUM(CASE WHEN e.entry_date < %s THEN l.debit ELSE 0 END), 0.00) AS opening_debit,
+				COALESCE(SUM(CASE WHEN e.entry_date < %s THEN l.credit ELSE 0 END), 0.00) AS opening_credit,
+				COALESCE(SUM(CASE WHEN e.entry_date >= %s AND e.entry_date <= %s THEN l.debit ELSE 0 END), 0.00) AS period_debit,
+				COALESCE(SUM(CASE WHEN e.entry_date >= %s AND e.entry_date <= %s THEN l.credit ELSE 0 END), 0.00) AS period_credit
+				FROM %i a LEFT JOIN %i l ON l.account_id = a.id LEFT JOIN %i e ON e.id = l.entry_id AND e.status = %s AND e.entry_date <= %s
+				WHERE a.account_code = %s GROUP BY a.id LIMIT 1',
+				$from_date,
+				$from_date,
+				$from_date,
+				$to_date,
+				$from_date,
+				$to_date,
+				$account,
+				$lines,
+				$entries,
+				'posted',
+				$to_date,
+				'2100'
+			)
+		);
+		$opening_debit = self::parse_amount( $row ? $row->opening_debit : '0.00' );
+		$opening_credit = self::parse_amount( $row ? $row->opening_credit : '0.00' );
+		$period_debit = self::parse_amount( $row ? $row->period_debit : '0.00' );
+		$period_credit = self::parse_amount( $row ? $row->period_credit : '0.00' );
+		$opening = $opening_credit['cents'] - $opening_debit['cents'];
+		$movement = $period_credit['cents'] - $period_debit['cents'];
+		return array(
+			'from_date' => $from_date,
+			'to_date' => $to_date,
+			'account_code' => $row ? $row->account_code : '2100',
+			'account_name' => $row ? $row->name : __( 'Tax Payable account not configured', 'gshoping' ),
+			'opening_balance' => self::cents_to_decimal( $opening ),
+			'period_credit' => self::cents_to_decimal( $period_credit['cents'] ),
+			'period_debit' => self::cents_to_decimal( $period_debit['cents'] ),
+			'net_movement' => self::cents_to_decimal( $movement ),
+			'closing_balance' => self::cents_to_decimal( $opening + $movement ),
+		);
+	}
+
+	/**
+	 * Compare key accounting control accounts with their operational subledgers.
+	 *
+	 * @return array Reconciliation totals and visible differences.
+	 */
+	public static function get_control_ledger_reconciliation() {
+		$trial_balance = self::get_trial_balance();
+		$account_balances = array();
+		$debit_total = 0.0;
+		$credit_total = 0.0;
+		$cash_bank_balance = 0.0;
+		foreach ( $trial_balance as $row ) {
+			$debit = (float) $row->debit_total;
+			$credit = (float) $row->credit_total;
+			$debit_total += $debit;
+			$credit_total += $credit;
+			if ( in_array( $row->account_code, array( '1100', '1200', '2000' ), true ) ) {
+				$account_balances[ $row->account_code ] = array(
+					'debit' => $debit,
+					'credit' => $credit,
+				);
+			}
+			if ( 'asset' === $row->account_type && preg_match( '/^10[0-9]{2}$/', $row->account_code ) ) {
+				$cash_bank_balance += $debit - $credit;
+			}
+		}
+		$ar = self::get_customer_receivables_reconciliation();
+		$supplier_rows = self::get_supplier_reconciliation();
+		$supplier_subledger = 0.0;
+		foreach ( $supplier_rows as $supplier_row ) {
+			$supplier_subledger += (float) $supplier_row['net_subledger_due'];
+		}
+		$inventory = Gshoping_Inventory::get_stock_valuation( 1000 );
+		$ar_subledger = isset( $ar['mapped_balance'] ) ? (float) $ar['mapped_balance'] : 0.0;
+		$ap_totals = isset( $account_balances['2000'] ) ? $account_balances['2000'] : array(
+			'debit' => 0.0,
+			'credit' => 0.0,
+		);
+		$inventory_totals = isset( $account_balances['1200'] ) ? $account_balances['1200'] : array(
+			'debit' => 0.0,
+			'credit' => 0.0,
+		);
+		$ar_totals = isset( $account_balances['1100'] ) ? $account_balances['1100'] : array(
+			'debit' => 0.0,
+			'credit' => 0.0,
+		);
+		$ap_ledger = $ap_totals['credit'] - $ap_totals['debit'];
+		$inventory_ledger = $inventory_totals['debit'] - $inventory_totals['credit'];
+		$control_rows = array(
+			array(
+				'control' => __( 'Accounts receivable (1100)', 'gshoping' ),
+				'ledger_balance' => number_format( $ar_totals['debit'] - $ar_totals['credit'], 2, '.', '' ),
+				'subledger_balance' => number_format( $ar_subledger, 2, '.', '' ),
+				'difference' => number_format( ( $ar_totals['debit'] - $ar_totals['credit'] ) - $ar_subledger, 2, '.', '' ),
+				'note' => __( 'Unsupported or unallocated AR journal movements remain in the difference.', 'gshoping' ),
+			),
+			array(
+				'control' => __( 'Accounts payable (2000)', 'gshoping' ),
+				'ledger_balance' => number_format( $ap_ledger, 2, '.', '' ),
+				'subledger_balance' => number_format( $supplier_subledger, 2, '.', '' ),
+				'difference' => number_format( $ap_ledger - $supplier_subledger, 2, '.', '' ),
+				'note' => __( 'Non-supplier or unsupported AP journal movements remain in the difference.', 'gshoping' ),
+			),
+			array(
+				'control' => __( 'Inventory (1200)', 'gshoping' ),
+				'ledger_balance' => number_format( $inventory_ledger, 2, '.', '' ),
+				'subledger_balance' => number_format( (float) $inventory['total'], 2, '.', '' ),
+				'difference' => number_format( $inventory_ledger - (float) $inventory['total'], 2, '.', '' ),
+				'note' => sprintf(
+					/* translators: %d: number of stock balance rows with incomplete cost. */
+					__( '%d stock balance rows have incomplete cost and are excluded from known-cost valuation.', 'gshoping' ),
+					(int) $inventory['unvalued_count']
+				),
+			),
+		);
+		foreach ( $control_rows as $control_index => &$control_row ) {
+			$control_row['status'] = abs( (float) $control_row['difference'] ) < 0.01 ? 'reconciled' : 'review';
+			if ( 2 === $control_index && (int) $inventory['unvalued_count'] > 0 ) {
+				$control_row['status'] = 'review';
+			}
+		}
+		unset( $control_row );
+		return array(
+			'checks' => $control_rows,
+			'trial_balance_debits' => number_format( $debit_total, 2, '.', '' ),
+			'trial_balance_credits' => number_format( $credit_total, 2, '.', '' ),
+			'trial_balance_difference' => number_format( $debit_total - $credit_total, 2, '.', '' ),
+			'cash_bank_balance' => number_format( $cash_bank_balance, 2, '.', '' ),
+			'inventory_unvalued_count' => (int) $inventory['unvalued_count'],
+			'inventory_truncated' => ! empty( $inventory['truncated'] ),
+		);
+	}
+
 
 	/**
 	 * Build an income statement for a date range.
@@ -2787,6 +3003,8 @@ final class Gshoping_Accounting {
 		add_action( 'admin_post_gshoping_export_journal_csv', array( __CLASS__, 'handle_export_journal_csv' ) );
 		add_action( 'admin_post_gshoping_export_income_statement_csv', array( __CLASS__, 'handle_export_income_statement_csv' ) );
 		add_action( 'admin_post_gshoping_export_customer_receivables_csv', array( __CLASS__, 'handle_export_customer_receivables_csv' ) );
+		add_action( 'admin_post_gshoping_export_trial_balance_csv', array( __CLASS__, 'handle_export_trial_balance_csv' ) );
+		add_action( 'admin_post_gshoping_export_general_ledger_csv', array( __CLASS__, 'handle_export_general_ledger_csv' ) );
 	}
 
 	/**
@@ -2940,6 +3158,69 @@ final class Gshoping_Accounting {
 		fputcsv( $output, array( 'Accounts Receivable ledger balance', '', '', '', '', '', $report['ledger_balance'] ), ',', '"', '\\' );
 		fputcsv( $output, array( 'Mapped WooCommerce order balance', '', '', '', '', '', $report['mapped_balance'] ), ',', '"', '\\' );
 		fputcsv( $output, array( 'Unallocated / unsupported difference', '', '', '', '', '', $report['unallocated_difference'] ), ',', '"', '\\' );
+		fclose( $output );
+		exit;
+	}
+
+	/**
+	 * Export the current posted trial balance as CSV.
+	 */
+	public static function handle_export_trial_balance_csv() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You cannot export accounting reports.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gshoping_export_trial_balance_csv' );
+		$rows = self::get_trial_balance();
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="gshoping-trial-balance-' . current_time( 'Y-m-d' ) . '.csv"' );
+		$output = fopen( 'php://output', 'w' );
+		if ( false === $output ) {
+			wp_die( esc_html__( 'The CSV export could not be opened.', 'gshoping' ) );
+		}
+		fwrite( $output, pack( 'C*', 239, 187, 191 ) );
+		fputcsv( $output, array( 'Account code', 'Account name', 'Account type', 'Debit total', 'Credit total' ), ',', '"', '\\' );
+		$debit_total = 0.0;
+		$credit_total = 0.0;
+		foreach ( $rows as $row ) {
+			$debit_total += (float) $row->debit_total;
+			$credit_total += (float) $row->credit_total;
+			fputcsv( $output, array( self::csv_safe_value( $row->account_code ), self::csv_safe_value( $row->name ), self::csv_safe_value( $row->account_type ), $row->debit_total, $row->credit_total ), ',', '"', '\\' );
+		}
+		fputcsv( $output, array( '', 'Totals', '', number_format( $debit_total, 2, '.', '' ), number_format( $credit_total, 2, '.', '' ) ), ',', '"', '\\' );
+		fclose( $output );
+		exit;
+	}
+
+	/**
+	 * Export one account's general ledger for a validated inclusive date range.
+	 */
+	public static function handle_export_general_ledger_csv() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You cannot export accounting reports.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gshoping_export_general_ledger_csv' );
+		$account_id = isset( $_POST['ledger_account'] ) ? absint( wp_unslash( $_POST['ledger_account'] ) ) : 0;
+		$from_date = isset( $_POST['report_from'] ) ? sanitize_text_field( wp_unslash( $_POST['report_from'] ) ) : '';
+		$to_date = isset( $_POST['report_to'] ) ? sanitize_text_field( wp_unslash( $_POST['report_to'] ) ) : '';
+		$report = self::get_general_ledger( $account_id, $from_date, $to_date );
+		if ( is_wp_error( $report ) ) {
+			wp_die( esc_html( $report->get_error_message() ) );
+		}
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="gshoping-general-ledger-' . absint( $account_id ) . '-' . $from_date . '-to-' . $to_date . '.csv"' );
+		$output = fopen( 'php://output', 'w' );
+		if ( false === $output ) {
+			wp_die( esc_html__( 'The CSV export could not be opened.', 'gshoping' ) );
+		}
+		fwrite( $output, pack( 'C*', 239, 187, 191 ) );
+		fputcsv( $output, array( 'Entry number', 'Date', 'Description', 'Memo', 'Debit', 'Credit', 'Running balance' ), ',', '"', '\\' );
+		fputcsv( $output, array( '', 'Opening balance', '', '', '', '', $report['opening_balance'] ), ',', '"', '\\' );
+		foreach ( $report['lines'] as $line ) {
+			fputcsv( $output, array( self::csv_safe_value( $line->entry_number ), $line->entry_date, self::csv_safe_value( $line->description ), self::csv_safe_value( $line->memo ), $line->debit, $line->credit, $line->running_balance ), ',', '"', '\\' );
+		}
+		fputcsv( $output, array( '', 'Closing balance', '', '', '', '', $report['closing_balance'] ), ',', '"', '\\' );
 		fclose( $output );
 		exit;
 	}
@@ -3138,6 +3419,8 @@ final class Gshoping_Accounting {
 		$income_statement = 'income_statement' === $report_type ? self::get_income_statement( $report_from, $report_to ) : null;
 		$balance_sheet = 'balance_sheet' === $report_type ? self::get_balance_sheet( $balance_as_of ) : null;
 		$cash_flow = 'cash_flow' === $report_type ? self::get_cash_flow_summary( $report_from, $report_to ) : null;
+		$tax_control = 'tax_control' === $report_type ? self::get_tax_control_summary( $report_from, $report_to ) : null;
+		$control_reconciliation = 'control_reconciliation' === $report_type ? self::get_control_ledger_reconciliation() : null;
 		$sales_report = 'sales_report' === $report_type ? self::get_sales_report( $report_from, $report_to, isset( $_GET['report_group'] ) ? sanitize_key( wp_unslash( $_GET['report_group'] ) ) : 'day' ) : null;
 		$performance_report = 'performance_report' === $report_type ? self::get_product_performance_report( $report_from, $report_to ) : null;
 		$supplier_reconciliation = self::get_supplier_reconciliation();
@@ -3608,6 +3891,16 @@ final class Gshoping_Accounting {
 					<input type="date" id="gshoping-ledger-to" name="report_to" value="<?php echo esc_attr( $report_to ); ?>">
 					<?php submit_button( __( 'View general ledger', 'gshoping' ), 'secondary', 'submit', false ); ?>
 				</form>
+				<?php if ( 'general_ledger' === $report_type && ! is_wp_error( $general_ledger ) && $general_ledger ) : ?>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+						<input type="hidden" name="action" value="gshoping_export_general_ledger_csv">
+						<input type="hidden" name="ledger_account" value="<?php echo esc_attr( $ledger_account_id ); ?>">
+						<input type="hidden" name="report_from" value="<?php echo esc_attr( $report_from ); ?>">
+						<input type="hidden" name="report_to" value="<?php echo esc_attr( $report_to ); ?>">
+						<?php wp_nonce_field( 'gshoping_export_general_ledger_csv' ); ?>
+						<?php submit_button( __( 'Download general ledger CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
+					</form>
+				<?php endif; ?>
 				<?php if ( 'general_ledger' === $report_type ) : ?>
 					<?php if ( is_wp_error( $general_ledger ) ) : ?>
 						<p class="notice notice-error inline"><?php echo esc_html( $general_ledger->get_error_message() ); ?></p>
@@ -3859,6 +4152,52 @@ final class Gshoping_Accounting {
 				<input type="date" id="gshoping-cash-flow-to" name="report_to" value="<?php echo esc_attr( $report_to ); ?>">
 				<?php submit_button( __( 'View cash-flow summary', 'gshoping' ), 'secondary', 'submit', false ); ?>
 			</form>
+			<h3><?php echo esc_html__( 'Control-ledger reconciliation', 'gshoping' ); ?></h3>
+			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+				<input type="hidden" name="page" value="gshoping-accounting">
+				<input type="hidden" name="report" value="control_reconciliation">
+				<?php submit_button( __( 'Run control reconciliation', 'gshoping' ), 'secondary', 'submit', false ); ?>
+			</form>
+			<?php if ( 'control_reconciliation' === $report_type ) : ?>
+				<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Control account', 'gshoping' ); ?></th><th><?php echo esc_html__( 'General ledger', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Subledger / valuation', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Difference', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Status', 'gshoping' ); ?></th></tr></thead><tbody>
+					<?php foreach ( $control_reconciliation['checks'] as $control_check ) : ?>
+						<tr><td><?php echo esc_html( $control_check['control'] ); ?><br><small><?php echo esc_html( $control_check['note'] ); ?></small></td><td><?php echo esc_html( $control_check['ledger_balance'] ); ?></td><td><?php echo esc_html( $control_check['subledger_balance'] ); ?></td><td><?php echo esc_html( $control_check['difference'] ); ?></td><td><?php echo esc_html( ucfirst( $control_check['status'] ) ); ?></td></tr>
+					<?php endforeach; ?>
+				</tbody></table>
+				<p><?php echo esc_html__( 'Trial balance debit total:', 'gshoping' ); ?> <?php echo esc_html( $control_reconciliation['trial_balance_debits'] ); ?> |
+				<?php echo esc_html__( 'Credit total:', 'gshoping' ); ?> <?php echo esc_html( $control_reconciliation['trial_balance_credits'] ); ?> |
+				<?php echo esc_html__( 'Difference:', 'gshoping' ); ?> <?php echo esc_html( $control_reconciliation['trial_balance_difference'] ); ?></p>
+				<p><?php echo esc_html__( 'Cash and bank 10xx ledger balance:', 'gshoping' ); ?> <?php echo esc_html( $control_reconciliation['cash_bank_balance'] ); ?></p>
+				<?php if ( $control_reconciliation['inventory_truncated'] ) : ?>
+					<p class="notice notice-warning inline"><?php echo esc_html__( 'Inventory valuation detail is capped at 1,000 rows; the total comes from the complete stock-balance table.', 'gshoping' ); ?></p>
+				<?php endif; ?>
+			<?php endif; ?>
+
+			<h3><?php echo esc_html__( 'Tax control account movement (2100)', 'gshoping' ); ?></h3>
+			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
+				<input type="hidden" name="page" value="gshoping-accounting">
+				<input type="hidden" name="report" value="tax_control">
+				<label for="gshoping-tax-from"><?php echo esc_html__( 'From', 'gshoping' ); ?></label>
+				<input id="gshoping-tax-from" type="date" name="report_from" value="<?php echo esc_attr( $report_from ); ?>">
+				<label for="gshoping-tax-to"><?php echo esc_html__( 'To', 'gshoping' ); ?></label>
+				<input id="gshoping-tax-to" type="date" name="report_to" value="<?php echo esc_attr( $report_to ); ?>">
+				<?php submit_button( __( 'View tax control movement', 'gshoping' ), 'secondary', 'submit', false ); ?>
+			</form>
+			<?php if ( 'tax_control' === $report_type ) : ?>
+				<?php if ( is_wp_error( $tax_control ) ) : ?>
+					<p class="notice notice-error inline"><?php echo esc_html( $tax_control->get_error_message() ); ?></p>
+				<?php else : ?>
+					<table class="widefat striped"><tbody>
+						<tr><th><?php echo esc_html( $tax_control['account_code'] . ' — ' . $tax_control['account_name'] ); ?></th><td><?php echo esc_html( number_format_i18n( (float) $tax_control['closing_balance'], 2 ) ); ?></td></tr>
+						<tr><th><?php echo esc_html__( 'Opening credit balance', 'gshoping' ); ?></th><td><?php echo esc_html( number_format_i18n( (float) $tax_control['opening_balance'], 2 ) ); ?></td></tr>
+						<tr><th><?php echo esc_html__( 'Period credits / debits', 'gshoping' ); ?></th><td><?php echo esc_html( number_format_i18n( (float) $tax_control['period_credit'], 2 ) . ' / ' . number_format_i18n( (float) $tax_control['period_debit'], 2 ) ); ?></td></tr>
+						<tr><th><?php echo esc_html__( 'Net period movement', 'gshoping' ); ?></th><td><?php echo esc_html( number_format_i18n( (float) $tax_control['net_movement'], 2 ) ); ?></td></tr>
+						<tr><th><?php echo esc_html__( 'Closing credit balance', 'gshoping' ); ?></th><td><?php echo esc_html( number_format_i18n( (float) $tax_control['closing_balance'], 2 ) ); ?></td></tr>
+					</tbody></table>
+				<?php endif; ?>
+				<div class="notice notice-warning inline"><p><?php echo esc_html__( 'This is only the posted movement on ledger account 2100. It is not a VAT calculation, tax return, IRD filing or CBMS invoice report. Confirm tax account mapping and treatment with a Nepal tax professional.', 'gshoping' ); ?></p></div>
+			<?php endif; ?>
+
 			<?php if ( 'cash_flow' === $report_type ) : ?>
 				<?php if ( is_wp_error( $cash_flow ) ) : ?>
 					<p class="notice notice-error inline"><?php echo esc_html( $cash_flow->get_error_message() ); ?></p>
@@ -3875,11 +4214,23 @@ final class Gshoping_Accounting {
 					</table>
 					<?php /* translators: %s: Net cash movement amount. */ ?>
 					<p><strong><?php echo esc_html( sprintf( __( 'Net cash movement: %s', 'gshoping' ), number_format_i18n( (float) $cash_flow['net_change'], 2 ) ) ); ?></strong></p>
-					<p><?php echo esc_html__( 'Includes posted ledger movements in active 10xx cash, bank and clearing accounts only. It does not reconcile bank statements or classify operating, investing and financing activities.', 'gshoping' ); ?></p>
+					<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Classification (net)', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th></tr></thead><tbody>
+						<tr><td><?php echo esc_html__( 'Operating activities', 'gshoping' ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $cash_flow['operating_net'], 2 ) ); ?></td></tr>
+						<tr><td><?php echo esc_html__( 'Investing activities', 'gshoping' ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $cash_flow['investing_net'], 2 ) ); ?></td></tr>
+						<tr><td><?php echo esc_html__( 'Financing activities', 'gshoping' ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $cash_flow['financing_net'], 2 ) ); ?></td></tr>
+						<tr><td><?php echo esc_html__( 'Unclassified / mapping review', 'gshoping' ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $cash_flow['unclassified_net'], 2 ) ); ?></td></tr>
+					</tbody></table>
+					<p><?php echo esc_html__( 'Management estimate only: 15xx–19xx fixed-asset codes are investing; 25xx–29xx long-term liability codes and 3xxx equity are financing; other counterpart accounts are operating. Review account mappings with an accountant. This is not a statutory cash-flow statement. Bank statement CSV import and live bank feeds are not included.', 'gshoping' ); ?></p>
 				<?php endif; ?>
 			<?php endif; ?>
 
 			<h2><?php echo esc_html__( 'Export accounting records', 'gshoping' ); ?></h2>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block;margin:0 12px 12px 0;">
+				<input type="hidden" name="action" value="gshoping_export_trial_balance_csv">
+				<?php wp_nonce_field( 'gshoping_export_trial_balance_csv' ); ?>
+				<?php submit_button( __( 'Download trial balance CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
+			</form>
+
 			<p><?php echo esc_html__( 'Download posted double-entry journal lines for an inclusive date range. Reversal entries are included as posted records; draft or void entries are excluded.', 'gshoping' ); ?></p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="gshoping_export_journal_csv">

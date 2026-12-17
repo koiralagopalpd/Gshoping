@@ -19,6 +19,7 @@ final class Gshoping_Bank_Reconciliation {
 		add_action( 'admin_post_gshoping_create_bank_reconciliation', array( __CLASS__, 'handle_create' ) );
 		add_action( 'admin_post_gshoping_toggle_bank_match', array( __CLASS__, 'handle_match' ) );
 		add_action( 'admin_post_gshoping_finalize_bank_reconciliation', array( __CLASS__, 'handle_finalize' ) );
+		add_action( 'admin_post_gshoping_import_bank_statement_csv', array( __CLASS__, 'handle_import_csv' ) );
 	}
 
 	/**
@@ -206,6 +207,260 @@ final class Gshoping_Bank_Reconciliation {
 				$statement->end_date
 			)
 		);
+	}
+
+	/**
+	 * Import a bank statement CSV without creating or changing ledger journals.
+	 *
+	 * Required columns: date (YYYY-MM-DD), description, amount (positive deposit,
+	 * negative withdrawal). The optional reference column helps distinguish repeats.
+	 *
+	 * @param int    $reconciliation_id Open statement period.
+	 * @param string $file_path Uploaded or temporary CSV path.
+	 * @param string $original_name Original upload filename.
+	 * @return array|WP_Error Import counts or validation error.
+	 */
+	public static function import_statement_csv( $reconciliation_id, $file_path, $original_name = '' ) {
+		global $wpdb;
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			return new WP_Error( 'gshoping_bank_import_forbidden', __( 'You cannot import bank statements.', 'gshoping' ) );
+		}
+		$statement = self::get_reconciliation( $reconciliation_id );
+		if ( ! $statement || 'open' !== $statement->status ) {
+			return new WP_Error( 'gshoping_bank_import_locked', __( 'Import is allowed only for an open statement period.', 'gshoping' ) );
+		}
+		if ( ! is_string( $file_path ) || ! is_readable( $file_path ) ) {
+			return new WP_Error( 'gshoping_bank_import_file_missing', __( 'Choose a readable CSV statement file.', 'gshoping' ) );
+		}
+		$file_size = filesize( $file_path );
+		if ( false === $file_size || 0 >= $file_size || 5242880 < $file_size ) {
+			return new WP_Error( 'gshoping_bank_import_file_size', __( 'The CSV file must be between 1 byte and 5 MB.', 'gshoping' ) );
+		}
+		$file_hash = hash_file( 'sha256', $file_path );
+		$imports_table = $wpdb->prefix . 'gshoping_bank_statement_imports';
+		$lines_table = $wpdb->prefix . 'gshoping_bank_statement_import_lines';
+		$existing_import = $wpdb->get_var(
+			$wpdb->prepare( 'SELECT id FROM %i WHERE reconciliation_id = %d AND file_hash = %s', $imports_table, absint( $reconciliation_id ), $file_hash )
+		);
+		if ( $existing_import ) {
+			return new WP_Error( 'gshoping_bank_import_duplicate_file', __( 'This exact CSV file has already been imported into this statement period.', 'gshoping' ) );
+		}
+		$handle = fopen( $file_path, 'r' );
+		if ( false === $handle ) {
+			return new WP_Error( 'gshoping_bank_import_open_failed', __( 'The CSV file could not be opened.', 'gshoping' ) );
+		}
+		$header = fgetcsv( $handle, 0, ',', '"', '\\' );
+		if ( ! is_array( $header ) ) {
+			fclose( $handle );
+			return new WP_Error( 'gshoping_bank_import_header_invalid', __( 'The CSV header is missing.', 'gshoping' ) );
+		}
+		$columns = array();
+		foreach ( $header as $index => $column ) {
+			$column = strtolower( trim( preg_replace( '/^\xEF\xBB\xBF/', '', (string) $column ) ) );
+			$columns[ $column ] = $index;
+		}
+		if ( ! isset( $columns['date'], $columns['description'], $columns['amount'] ) ) {
+			fclose( $handle );
+			return new WP_Error( 'gshoping_bank_import_columns_missing', __( 'CSV must contain date, description and amount columns. Reference is optional.', 'gshoping' ) );
+		}
+		$parsed_rows = array();
+		$seen_hashes = array();
+		$duplicate_input_count = 0;
+		$total_row_count = 0;
+		$row_number = 1;
+		while ( false !== ( $data = fgetcsv( $handle, 0, ',', '"', '\\' ) ) ) {
+			++$row_number;
+			if ( array( null ) === $data || ( 1 === count( $data ) && '' === trim( (string) $data[0] ) ) ) {
+				continue;
+			}
+			++$total_row_count;
+			if ( 5000 < $total_row_count ) {
+				fclose( $handle );
+				return new WP_Error( 'gshoping_bank_import_too_many_rows', __( 'A CSV import is limited to 5,000 transaction rows.', 'gshoping' ) );
+			}
+			$date_value = isset( $data[ $columns['date'] ] ) ? trim( (string) $data[ $columns['date'] ] ) : '';
+			$description = isset( $data[ $columns['description'] ] ) ? sanitize_textarea_field( $data[ $columns['description'] ] ) : '';
+			$amount_value = isset( $data[ $columns['amount'] ] ) ? trim( (string) $data[ $columns['amount'] ] ) : '';
+			$reference = isset( $columns['reference'], $data[ $columns['reference'] ] ) ? sanitize_text_field( $data[ $columns['reference'] ] ) : '';
+			$date = DateTime::createFromFormat( '!Y-m-d', $date_value );
+			$amount = self::normalize_balance( $amount_value );
+			if ( ! $date || $date->format( 'Y-m-d' ) !== $date_value || $date_value < $statement->start_date || $date_value > $statement->end_date || '' === $description || is_wp_error( $amount ) || '0.00' === $amount ) {
+				fclose( $handle );
+				/* translators: %d: CSV row number. */
+				return new WP_Error( 'gshoping_bank_import_row_invalid', sprintf( __( 'CSV row %d has an invalid date, description or signed amount, or falls outside the statement period.', 'gshoping' ), $row_number ) );
+			}
+			$row_hash = hash( 'sha256', implode( '|', array( $date_value, $description, $reference, $amount ) ) );
+			if ( isset( $seen_hashes[ $row_hash ] ) ) {
+				++$duplicate_input_count;
+				continue;
+			}
+			$seen_hashes[ $row_hash ] = true;
+			$parsed_rows[] = array(
+				'transaction_date' => $date_value,
+				'description' => $description,
+				'reference' => $reference,
+				'amount' => $amount,
+				'row_hash' => $row_hash,
+			);
+		}
+		fclose( $handle );
+		if ( empty( $parsed_rows ) ) {
+			return new WP_Error( 'gshoping_bank_import_empty', __( 'The CSV contains no valid transaction rows.', 'gshoping' ) );
+		}
+		$wpdb->query( 'START TRANSACTION' );
+		$inserted = $wpdb->insert(
+			$imports_table,
+			array(
+				'reconciliation_id' => absint( $reconciliation_id ),
+				'file_hash' => $file_hash,
+				'original_name' => sanitize_file_name( $original_name ),
+				'total_rows' => $total_row_count,
+				'imported_rows' => 0,
+				'duplicate_rows' => 0,
+				'imported_by' => get_current_user_id(),
+				'created_at' => current_time( 'mysql', true ),
+			),
+			array( '%d', '%s', '%s', '%d', '%d', '%d', '%d', '%s' )
+		);
+		if ( false === $inserted ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_bank_import_save_failed', __( 'The CSV import record could not be saved.', 'gshoping' ) );
+		}
+		$import_id = (int) $wpdb->insert_id;
+		$imported_count = 0;
+		$duplicate_count = $duplicate_input_count;
+		foreach ( $parsed_rows as $row ) {
+			$existing_row = $wpdb->get_var(
+				$wpdb->prepare( 'SELECT id FROM %i WHERE reconciliation_id = %d AND row_hash = %s', $lines_table, absint( $reconciliation_id ), $row['row_hash'] )
+			);
+			if ( $existing_row ) {
+				++$duplicate_count;
+				continue;
+			}
+			$result = $wpdb->insert(
+				$lines_table,
+				array(
+					'reconciliation_id' => absint( $reconciliation_id ),
+					'import_id' => $import_id,
+					'transaction_date' => $row['transaction_date'],
+					'description' => $row['description'],
+					'reference' => $row['reference'],
+					'amount' => $row['amount'],
+					'row_hash' => $row['row_hash'],
+					'imported_at' => current_time( 'mysql', true ),
+				),
+				array( '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
+			);
+			if ( false === $result ) {
+				$wpdb->query( 'ROLLBACK' );
+				return new WP_Error( 'gshoping_bank_import_line_failed', __( 'A CSV transaction row could not be saved; the whole import was rolled back.', 'gshoping' ) );
+			}
+			++$imported_count;
+		}
+		$wpdb->update(
+			$imports_table,
+			array(
+				'imported_rows' => $imported_count,
+				'duplicate_rows' => $duplicate_count,
+			),
+			array( 'id' => $import_id ),
+			array( '%d', '%d' ),
+			array( '%d' )
+		);
+		$wpdb->query( 'COMMIT' );
+
+		// Auto-match only when date and signed amount identify exactly one ledger line.
+		$transactions = self::get_transactions( $reconciliation_id );
+		$candidates = array();
+		foreach ( $transactions as $transaction ) {
+			if ( $transaction->matched_reconciliation_id && (int) $transaction->matched_reconciliation_id !== (int) $reconciliation_id ) {
+				continue;
+			}
+			$signed_amount = number_format( (float) $transaction->debit - (float) $transaction->credit, 2, '.', '' );
+			$key = $transaction->entry_date . '|' . self::to_cents( $signed_amount );
+			$candidates[ $key ][] = (int) $transaction->journal_line_id;
+		}
+		$imported_lines = $wpdb->get_results(
+			$wpdb->prepare( 'SELECT id, transaction_date, amount FROM %i WHERE import_id = %d', $lines_table, $import_id )
+		);
+		foreach ( $imported_lines as $imported_line ) {
+			$key = $imported_line->transaction_date . '|' . self::to_cents( wc_format_decimal( $imported_line->amount, 2 ) );
+			if ( isset( $candidates[ $key ] ) && 1 === count( $candidates[ $key ] ) ) {
+				$journal_line_id = (int) $candidates[ $key ][0];
+				if ( true === self::set_match( $reconciliation_id, $journal_line_id, true ) ) {
+					$wpdb->update(
+						$lines_table,
+						array( 'matched_journal_line_id' => $journal_line_id ),
+						array( 'id' => (int) $imported_line->id ),
+						array( '%d' ),
+						array( '%d' )
+					);
+					unset( $candidates[ $key ] );
+				}
+			}
+		}
+		Gshoping_Audit::record(
+			'bank_statement_csv_imported',
+			'bank_reconciliation',
+			absint( $reconciliation_id ),
+			array(
+				'import_id' => $import_id,
+				'imported_rows' => $imported_count,
+				'duplicate_rows' => $duplicate_count,
+			)
+		);
+		return array(
+			'import_id' => $import_id,
+			'imported_rows' => $imported_count,
+			'duplicate_rows' => $duplicate_count,
+			'total_rows' => $total_row_count,
+		);
+	}
+
+	/**
+	 * Fetch imported statement rows for display.
+	 *
+	 * @param int $reconciliation_id Statement period ID.
+	 * @return array
+	 */
+	public static function get_imported_statement_lines( $reconciliation_id ) {
+		global $wpdb;
+		return $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT l.*, i.original_name FROM %i l INNER JOIN %i i ON i.id = l.import_id
+				WHERE l.reconciliation_id = %d ORDER BY l.transaction_date ASC, l.id ASC LIMIT 5000',
+				$wpdb->prefix . 'gshoping_bank_statement_import_lines',
+				$wpdb->prefix . 'gshoping_bank_statement_imports',
+				absint( $reconciliation_id )
+			)
+		);
+	}
+
+	/**
+	 * Handle a CSV statement upload from the bank reconciliation screen.
+	 */
+	public static function handle_import_csv() {
+		$reconciliation_id = isset( $_POST['reconciliation_id'] ) ? absint( wp_unslash( $_POST['reconciliation_id'] ) ) : 0;
+		check_admin_referer( 'gshoping_import_bank_statement_csv_' . $reconciliation_id );
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You cannot import bank statements.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- PHP upload metadata is validated with the upload error code and is_uploaded_file() below.
+		$file = isset( $_FILES['statement_csv'] ) ? $_FILES['statement_csv'] : null;
+		$result = is_array( $file ) && isset( $file['tmp_name'], $file['name'], $file['error'] ) && UPLOAD_ERR_OK === (int) $file['error'] && is_uploaded_file( $file['tmp_name'] )
+			? self::import_statement_csv( $reconciliation_id, $file['tmp_name'], $file['name'] )
+			: new WP_Error( 'gshoping_bank_import_upload_invalid', __( 'Upload a valid CSV file.', 'gshoping' ) );
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'page' => 'gshoping-bank-reconciliation',
+					'reconciliation_id' => $reconciliation_id,
+					'bank_import' => is_wp_error( $result ) ? 'error' : 'success',
+				),
+				admin_url( 'admin.php' )
+			)
+		);
+		exit;
 	}
 
 	/**
@@ -437,10 +692,16 @@ final class Gshoping_Bank_Reconciliation {
 		$selected_id = isset( $_GET['reconciliation_id'] ) ? absint( wp_unslash( $_GET['reconciliation_id'] ) ) : 0;
 		$statement = $selected_id ? self::get_reconciliation( $selected_id ) : null;
 		$summary = $statement ? self::get_summary( $selected_id ) : null;
+		$imported_statement_lines = $statement ? self::get_imported_statement_lines( $selected_id ) : array();
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Bank statement reconciliation', 'gshoping' ); ?></h1>
 			<div class="notice notice-info inline"><p><?php echo esc_html__( 'Enter the opening and closing balances from a bank statement, then mark the posted bank-ledger transactions that appear on that statement. Unmatched ledger entries remain outstanding. Bank fees, interest and other statement-only transactions must first be recorded in Accounting before they can be matched. This screen does not import bank CSV files or connect to a bank feed.', 'gshoping' ); ?></p></div>
+			<?php if ( isset( $_GET['bank_import'] ) && 'success' === sanitize_key( wp_unslash( $_GET['bank_import'] ) ) ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Bank statement CSV imported. Unique date-and-amount matches were linked; unmatched statement rows were not posted to the ledger.', 'gshoping' ); ?></p></div>
+			<?php elseif ( isset( $_GET['bank_import'] ) && 'error' === sanitize_key( wp_unslash( $_GET['bank_import'] ) ) ) : ?>
+				<div class="notice notice-error"><p><?php echo esc_html__( 'Bank statement CSV import failed. Check the file format, dates, duplicate status and row values.', 'gshoping' ); ?></p></div>
+			<?php endif; ?>
 			<?php if ( isset( $_GET['reconciliation'] ) && 'created' === sanitize_key( wp_unslash( $_GET['reconciliation'] ) ) ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php echo esc_html__( 'Statement period created.', 'gshoping' ); ?></p></div>
 			<?php elseif ( isset( $_GET['reconciliation'] ) && 'finalized' === sanitize_key( wp_unslash( $_GET['reconciliation'] ) ) ) : ?>
@@ -500,6 +761,25 @@ final class Gshoping_Bank_Reconciliation {
 
 			<?php if ( $statement && $summary && ! is_wp_error( $summary ) ) : ?>
 				<h2><?php echo esc_html__( 'Match bank transactions', 'gshoping' ); ?> — <?php echo esc_html( $statement->account_name . ' (' . $statement->account_code . ')' ); ?></h2>
+				<?php if ( 'open' === $statement->status ) : ?>
+					<form method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+						<input type="hidden" name="action" value="gshoping_import_bank_statement_csv">
+						<input type="hidden" name="reconciliation_id" value="<?php echo esc_attr( $selected_id ); ?>">
+						<?php wp_nonce_field( 'gshoping_import_bank_statement_csv_' . $selected_id ); ?>
+						<label for="gshoping-bank-csv"><?php echo esc_html__( 'Import statement CSV (max 5 MB, 5,000 rows)', 'gshoping' ); ?></label>
+						<input id="gshoping-bank-csv" type="file" name="statement_csv" accept=".csv,text/csv" required>
+						<?php submit_button( __( 'Import bank CSV', 'gshoping' ), 'secondary', 'submit', false ); ?>
+					</form>
+					<p><?php echo esc_html__( 'CSV columns: date (YYYY-MM-DD), description, amount (positive deposit / negative withdrawal), and optional reference. Exact duplicate files and duplicate rows are rejected. Only unique date-and-amount matches are linked; unmatched statement rows never create ledger journals automatically.', 'gshoping' ); ?></p>
+				<?php endif; ?>
+				<?php if ( ! empty( $imported_statement_lines ) ) : ?>
+					<h3><?php echo esc_html__( 'Imported statement transactions', 'gshoping' ); ?></h3>
+					<table class="widefat striped"><thead><tr><th><?php echo esc_html__( 'Date', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Description', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Reference', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Amount', 'gshoping' ); ?></th><th><?php echo esc_html__( 'Match status', 'gshoping' ); ?></th></tr></thead><tbody>
+						<?php foreach ( $imported_statement_lines as $imported_line ) : ?>
+							<tr><td><?php echo esc_html( $imported_line->transaction_date ); ?></td><td><?php echo esc_html( $imported_line->description ); ?></td><td><?php echo esc_html( $imported_line->reference ); ?></td><td><?php echo esc_html( number_format_i18n( (float) $imported_line->amount, 2 ) ); ?></td><td><?php echo $imported_line->matched_journal_line_id ? esc_html__( 'Matched', 'gshoping' ) : esc_html__( 'Unmatched — review ledger rows', 'gshoping' ); ?></td></tr>
+						<?php endforeach; ?>
+					</tbody></table>
+				<?php endif; ?>
 				<p><?php echo esc_html__( 'Opening balance:', 'gshoping' ); ?> <?php echo esc_html( $statement->opening_balance ); ?> |
 				<?php echo esc_html__( 'Statement closing:', 'gshoping' ); ?> <?php echo esc_html( $summary['statement_closing_balance'] ); ?> |
 				<?php echo esc_html__( 'Matched book closing:', 'gshoping' ); ?> <?php echo esc_html( $summary['book_closing_balance'] ); ?> |

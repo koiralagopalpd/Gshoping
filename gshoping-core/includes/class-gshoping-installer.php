@@ -520,6 +520,38 @@ final class Gshoping_Installer {
 			KEY reconciliation_lookup (reconciliation_id)
 		) ENGINE=InnoDB {$charset};";
 
+		$tables[] = "CREATE TABLE {$prefix}bank_statement_imports (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			reconciliation_id bigint(20) unsigned NOT NULL,
+			file_hash char(64) NOT NULL,
+			original_name varchar(255) NOT NULL DEFAULT '',
+			total_rows int(10) unsigned NOT NULL DEFAULT 0,
+			imported_rows int(10) unsigned NOT NULL DEFAULT 0,
+			duplicate_rows int(10) unsigned NOT NULL DEFAULT 0,
+			imported_by bigint(20) unsigned NOT NULL DEFAULT 0,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY reconciliation_file (reconciliation_id, file_hash),
+			KEY reconciliation_lookup (reconciliation_id)
+		) ENGINE=InnoDB {$charset};";
+
+		$tables[] = "CREATE TABLE {$prefix}bank_statement_import_lines (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			reconciliation_id bigint(20) unsigned NOT NULL,
+			import_id bigint(20) unsigned NOT NULL,
+			transaction_date date NOT NULL,
+			description text NOT NULL,
+			reference varchar(190) NOT NULL DEFAULT '',
+			amount decimal(20,2) NOT NULL,
+			row_hash char(64) NOT NULL,
+			matched_journal_line_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			imported_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY statement_row (reconciliation_id, row_hash),
+			KEY import_lookup (import_id),
+			KEY date_amount (transaction_date, amount)
+		) ENGINE=InnoDB {$charset};";
+
 		$tables[] = "CREATE TABLE {$prefix}audit_logs (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
@@ -540,7 +572,7 @@ final class Gshoping_Installer {
 		}
 
 		// The table names are built only from the trusted WordPress prefix.
-		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'supplier_invoices', $prefix . 'supplier_payments', $prefix . 'purchase_returns', $prefix . 'purchase_return_items', $prefix . 'supplier_credits', $prefix . 'supplier_credit_applications', $prefix . 'pos_register_sessions', $prefix . 'pos_parked_sales', $prefix . 'pos_sale_requests', $prefix . 'pos_returns', $prefix . 'pos_return_items', $prefix . 'accounts', $prefix . 'journal_entries', $prefix . 'journal_lines', $prefix . 'accounting_periods', $prefix . 'customer_invoices', $prefix . 'customer_receipts', $prefix . 'customer_credits', $prefix . 'customer_credit_applications', $prefix . 'bank_reconciliations', $prefix . 'bank_reconciliation_matches', $prefix . 'audit_logs' );
+		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'supplier_invoices', $prefix . 'supplier_payments', $prefix . 'purchase_returns', $prefix . 'purchase_return_items', $prefix . 'supplier_credits', $prefix . 'supplier_credit_applications', $prefix . 'pos_register_sessions', $prefix . 'pos_parked_sales', $prefix . 'pos_sale_requests', $prefix . 'pos_returns', $prefix . 'pos_return_items', $prefix . 'accounts', $prefix . 'journal_entries', $prefix . 'journal_lines', $prefix . 'accounting_periods', $prefix . 'customer_invoices', $prefix . 'customer_receipts', $prefix . 'customer_credits', $prefix . 'customer_credit_applications', $prefix . 'bank_reconciliations', $prefix . 'bank_reconciliation_matches', $prefix . 'bank_statement_imports', $prefix . 'bank_statement_import_lines', $prefix . 'audit_logs' );
 		foreach ( $required_tables as $table_name ) {
 			$found_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
 			if ( $table_name !== $found_table ) {

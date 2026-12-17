@@ -147,7 +147,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '21' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 21' );
+gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 22' );
 
 // Simulate a v9 site and verify the v10 POS tables are added without resetting existing data.
 $pos_sessions_table = $wpdb->prefix . 'gshoping_pos_register_sessions';
@@ -160,7 +160,7 @@ $restored_pos_sessions = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', 
 $restored_pos_parked   = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_parked_table ) ) );
 gshoping_integration_assert( $pos_sessions_table === $restored_pos_sessions, 'Schema-v9 upgrade creates the POS register sessions table' );
 gshoping_integration_assert( $pos_parked_table === $restored_pos_parked, 'Schema-v9 upgrade creates the POS parked sales table' );
-gshoping_integration_assert( '21' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 21' );
+gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v9 upgrade completes at version 22' );
 
 
 // Simulate a v10 site and verify POS return and credit-note tables are added safely.
@@ -174,7 +174,7 @@ $restored_pos_returns = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $
 $restored_pos_return_items = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $pos_return_items_table ) ) );
 gshoping_integration_assert( $pos_returns_table === $restored_pos_returns, 'Schema-v10 upgrade creates POS return records' );
 gshoping_integration_assert( $pos_return_items_table === $restored_pos_return_items, 'Schema-v10 upgrade creates POS return line records' );
-gshoping_integration_assert( '21' === (string) get_option( 'gshoping_db_version' ), 'Schema-v10 upgrade completes at version 21' );
+gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v10 upgrade completes at version 22' );
 
 $cashier = get_role( 'gshoping_cashier' );
 gshoping_integration_assert( $cashier && $cashier->has_cap( 'gshoping_use_pos' ), 'Cashier role has POS capability' );
@@ -186,7 +186,7 @@ gshoping_integration_assert( $manager_role && $manager_role->has_cap( 'gshoping_
 // Existing schema-v11 stores receive the new fulfilment capability without destructive changes.
 update_option( 'gshoping_db_version', '11' );
 gshoping_maybe_upgrade();
-gshoping_integration_assert( '21' === (string) get_option( 'gshoping_db_version' ), 'Schema-v11 upgrade advances safely to version 21' );
+gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v11 upgrade advances safely to version 22' );
 $manager_role = get_role( 'gshoping_manager' );
 gshoping_integration_assert( $manager_role && $manager_role->has_cap( 'gshoping_manage_orders' ), 'Schema-v11 upgrade grants order fulfilment permission to managers' );
 
@@ -203,7 +203,7 @@ foreach ( array( $accounts_table, $journal_entries_table, $journal_lines_table )
 	$restored_accounting_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $accounting_table ) ) );
 	gshoping_integration_assert( $accounting_table === $restored_accounting_table, 'Schema-v12 upgrade creates accounting table ' . $accounting_table );
 }
-gshoping_integration_assert( '21' === (string) get_option( 'gshoping_db_version' ), 'Schema-v12 upgrade advances safely to version 21' );
+gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v12 upgrade advances safely to version 22' );
 
 $pos_returns_table = $wpdb->prefix . 'gshoping_pos_returns';
 $pos_return_items_table = $wpdb->prefix . 'gshoping_pos_return_items';
@@ -247,7 +247,7 @@ foreach ( array( 'net_amount', 'tax_amount' ) as $return_item_column ) {
 	);
 	gshoping_integration_assert( $return_item_column_exists, 'Schema-v13 upgrade adds POS return item column ' . $return_item_column );
 }
-gshoping_integration_assert( '21' === (string) get_option( 'gshoping_db_version' ), 'Schema-v13 upgrade completes at version 21' );
+gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v13 upgrade completes at version 22' );
 
 $stock_balances_table = $wpdb->prefix . 'gshoping_stock_balances';
 $stock_movements_table = $wpdb->prefix . 'gshoping_stock_movements';
@@ -278,7 +278,7 @@ foreach ( $schema_v15_columns as $table_name => $column_names ) {
 		gshoping_integration_assert( $column_exists, 'Schema-v14 upgrade adds cost-tracking column ' . $column_name );
 	}
 }
-gshoping_integration_assert( '21' === (string) get_option( 'gshoping_db_version' ), 'Schema-v14 upgrade completes at version 21' );
+gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v14 upgrade completes at version 22' );
 $bank_reconciliations_table = $wpdb->prefix . 'gshoping_bank_reconciliations';
 $bank_reconciliation_matches_table = $wpdb->prefix . 'gshoping_bank_reconciliation_matches';
 $wpdb->query( $wpdb->prepare( 'DROP TABLE %i', $bank_reconciliations_table ) );
@@ -289,7 +289,11 @@ $restored_bank_reconciliations = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LI
 $restored_bank_matches = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $bank_reconciliation_matches_table ) ) );
 gshoping_integration_assert( $bank_reconciliations_table === $restored_bank_reconciliations, 'Schema-v15 upgrade creates the bank reconciliation table' );
 gshoping_integration_assert( $bank_reconciliation_matches_table === $restored_bank_matches, 'Schema-v15 upgrade creates the bank reconciliation matches table' );
-gshoping_integration_assert( '21' === (string) get_option( 'gshoping_db_version' ), 'Schema-v15 upgrade completes at version 21' );
+$bank_statement_imports_table = $wpdb->prefix . 'gshoping_bank_statement_imports';
+$bank_statement_lines_table = $wpdb->prefix . 'gshoping_bank_statement_import_lines';
+gshoping_integration_assert( $bank_statement_imports_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $bank_statement_imports_table ) ) ), 'Schema-v22 upgrade creates bank statement import records' );
+gshoping_integration_assert( $bank_statement_lines_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $bank_statement_lines_table ) ) ), 'Schema-v22 upgrade creates imported bank statement transaction rows' );
+gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema-v15 upgrade completes at version 22' );
 $accountant_role = get_role( 'gshoping_accountant' );
 gshoping_integration_assert( $accountant_role && $accountant_role->has_cap( 'gshoping_manage_accounting' ), 'Accountant role can manage accounting' );
 gshoping_integration_assert( taxonomy_exists( 'product_brand' ), 'Product brand taxonomy is registered' );
@@ -532,13 +536,38 @@ foreach ( $trial_balance as $trial_row ) {
 	$trial_credit_total += (float) $trial_row->credit_total;
 }
 gshoping_integration_assert( abs( $trial_debit_total - $trial_credit_total ) < 0.001, 'Trial balance totals remain equal after posting and reversal' );
+gshoping_integration_assert( false !== has_action( 'admin_post_gshoping_export_trial_balance_csv', array( 'Gshoping_Accounting', 'handle_export_trial_balance_csv' ) ) && false !== has_action( 'admin_post_gshoping_export_general_ledger_csv', array( 'Gshoping_Accounting', 'handle_export_general_ledger_csv' ) ), 'Trial balance and general ledger CSV export handlers are registered' );
 ob_start();
 Gshoping_Accounting::render_page();
 $accounting_page_html = ob_get_clean();
 gshoping_integration_assert(
-	false !== strpos( $accounting_page_html, 'Chart of accounts' ) && false !== strpos( $accounting_page_html, 'Record income or expense' ) && false !== strpos( $accounting_page_html, 'Post a manual journal entry' ) && false !== strpos( $accounting_page_html, 'Trial balance' ) && false !== strpos( $accounting_page_html, 'Cash-flow summary' ),
+	false !== strpos( $accounting_page_html, 'Chart of accounts' ) && false !== strpos( $accounting_page_html, 'Record income or expense' ) && false !== strpos( $accounting_page_html, 'Post a manual journal entry' ) && false !== strpos( $accounting_page_html, 'Trial balance' ) && false !== strpos( $accounting_page_html, 'Cash-flow summary' ) && false !== strpos( $accounting_page_html, 'Download trial balance CSV' ),
 	'Accounting admin page renders the chart, journal form and trial balance'
 );
+
+$report_render_original_get = $_GET;
+$_GET['report'] = 'cash_flow';
+ob_start();
+Gshoping_Accounting::render_page();
+$cash_report_html = ob_get_clean();
+gshoping_integration_assert(
+	false !== strpos( $cash_report_html, 'Operating activities' )
+		&& false !== strpos( $cash_report_html, 'Investing activities' )
+		&& false !== strpos( $cash_report_html, 'Financing activities' )
+		&& false !== strpos( $cash_report_html, 'Unclassified / mapping review' ),
+	'Cash-flow report renders all classifications and reconciliation remainder'
+);
+$_GET['report'] = 'tax_control';
+ob_start();
+Gshoping_Accounting::render_page();
+$tax_report_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $tax_report_html, 'Tax control account movement (2100)' ) && false !== strpos( $tax_report_html, 'not a VAT calculation' ), 'Tax control report clearly identifies its non-statutory scope' );
+$_GET['report'] = 'control_reconciliation';
+ob_start();
+Gshoping_Accounting::render_page();
+$control_reconciliation_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $control_reconciliation_html, 'Control-ledger reconciliation' ) && false !== strpos( $control_reconciliation_html, 'Accounts receivable (1100)' ), 'Control-ledger reconciliation report renders AR, AP and inventory checks' );
+$_GET = $report_render_original_get;
 
 $previous_report_get = isset( $_GET['report'] ) ? sanitize_text_field( wp_unslash( $_GET['report'] ) ) : null;
 $previous_ledger_get = isset( $_GET['ledger_account'] ) ? sanitize_text_field( wp_unslash( $_GET['ledger_account'] ) ) : null;
@@ -2240,6 +2269,25 @@ $bank_reconciliation_id = Gshoping_Bank_Reconciliation::create_reconciliation(
 	)
 );
 gshoping_integration_assert( is_int( $bank_reconciliation_id ) && $bank_reconciliation_id > 0, 'Bank statement period is created for an active bank account' );
+$bank_csv_path = wp_tempnam( 'gshoping-bank-statement.csv' );
+file_put_contents( $bank_csv_path, "date,description,amount,reference\n2026-12-15,Integration bank deposit,25.00,TXN-25\n" );
+$bank_csv_import = Gshoping_Bank_Reconciliation::import_statement_csv( $bank_reconciliation_id, $bank_csv_path, 'bank-statement.csv' );
+gshoping_integration_assert( is_array( $bank_csv_import ) && 1 === $bank_csv_import['imported_rows'] && 0 === $bank_csv_import['duplicate_rows'], 'Bank CSV importer stores a valid statement transaction row' );
+$bank_csv_duplicate = Gshoping_Bank_Reconciliation::import_statement_csv( $bank_reconciliation_id, $bank_csv_path, 'bank-statement.csv' );
+gshoping_integration_assert( is_wp_error( $bank_csv_duplicate ) && 'gshoping_bank_import_duplicate_file' === $bank_csv_duplicate->get_error_code(), 'Exact bank CSV file cannot be imported twice into the same statement' );
+unlink( $bank_csv_path );
+$bank_duplicate_rows_path = wp_tempnam( 'gshoping-bank-statement-duplicate-rows.csv' );
+file_put_contents( $bank_duplicate_rows_path, "date,description,amount,reference\n2026-12-15,Integration bank deposit,25.00,TXN-25\n2026-12-15,Integration bank deposit,25.00,TXN-25\n" );
+$bank_duplicate_rows = Gshoping_Bank_Reconciliation::import_statement_csv( $bank_reconciliation_id, $bank_duplicate_rows_path, 'duplicate-rows.csv' );
+gshoping_integration_assert( is_array( $bank_duplicate_rows ) && 0 === $bank_duplicate_rows['imported_rows'] && 2 === $bank_duplicate_rows['duplicate_rows'], 'Bank CSV importer counts and skips repeated rows both within a file and across imports' );
+unlink( $bank_duplicate_rows_path );
+$bank_csv_lines = Gshoping_Bank_Reconciliation::get_imported_statement_lines( $bank_reconciliation_id );
+gshoping_integration_assert( 1 === count( $bank_csv_lines ) && (int) $bank_csv_lines[0]->matched_journal_line_id > 0, 'Unique date-and-amount bank statement row auto-matches the posted ledger deposit' );
+$bank_invalid_csv_path = wp_tempnam( 'gshoping-bank-statement-invalid.csv' );
+file_put_contents( $bank_invalid_csv_path, "date,description,amount\n2026-02-30,Invalid date,20.00\n" );
+$bank_invalid_csv = Gshoping_Bank_Reconciliation::import_statement_csv( $bank_reconciliation_id, $bank_invalid_csv_path, 'invalid.csv' );
+gshoping_integration_assert( is_wp_error( $bank_invalid_csv ) && 'gshoping_bank_import_row_invalid' === $bank_invalid_csv->get_error_code(), 'Bank CSV importer rejects impossible dates and rolls back invalid files' );
+unlink( $bank_invalid_csv_path );
 $bank_match = Gshoping_Bank_Reconciliation::set_match( $bank_reconciliation_id, $bank_test_line, true );
 gshoping_integration_assert( true === $bank_match, 'Bank ledger deposit can be matched to the statement' );
 $bank_summary = Gshoping_Bank_Reconciliation::get_summary( $bank_reconciliation_id );
@@ -2261,10 +2309,14 @@ $bank_finalized = Gshoping_Bank_Reconciliation::finalize( $bank_reconciliation_i
 gshoping_integration_assert( true === $bank_finalized, 'Bank statement reconciliation can be finalized when balances agree' );
 $bank_locked_match = Gshoping_Bank_Reconciliation::set_match( $bank_reconciliation_id, $bank_test_line, false );
 gshoping_integration_assert( is_wp_error( $bank_locked_match ) && 'gshoping_bank_reconciliation_locked' === $bank_locked_match->get_error_code(), 'Finalized bank statement periods cannot be changed' );
+$bank_render_original_get = $_GET;
+$_GET['reconciliation_id'] = $bank_reconciliation_id;
 ob_start();
 Gshoping_Bank_Reconciliation::render_page();
 $bank_reconciliation_html = ob_get_clean();
+$_GET = $bank_render_original_get;
 gshoping_integration_assert( false !== strpos( $bank_reconciliation_html, 'Bank statement reconciliation' ) && false !== strpos( $bank_reconciliation_html, 'Create statement period' ), 'Bank reconciliation admin page renders the statement form' );
+gshoping_integration_assert( false !== strpos( $bank_reconciliation_html, 'Imported statement transactions' ) && false !== strpos( $bank_reconciliation_html, 'Integration bank deposit' ), 'Bank reconciliation page displays imported statement lines and their match state' );
 
 // Render the inventory admin page with live WooCommerce products and ledger entries.
 include_once ABSPATH . 'wp-admin/includes/template.php';
@@ -3274,13 +3326,123 @@ gshoping_integration_assert( false !== strpos( $accounting_periods_html, 'Closed
 $accounting_periods_table = $wpdb->prefix . 'gshoping_accounting_periods';
 gshoping_integration_assert(
 	$accounting_periods_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $accounting_periods_table ) ) ),
-	'Accounting period close table is installed by schema v21'
+	'Accounting period close table is installed by schema v22'
 );
 $stock_batches_table = $wpdb->prefix . 'gshoping_stock_batches';
 gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '21' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v21 after additive install' );
+gshoping_integration_assert( '22' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v22 after additive install' );
+
+// Add known classification fixtures after the baseline cash summary assertions.
+$fixed_asset_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '1501' ) );
+if ( ! $fixed_asset_account_id ) {
+	$fixed_asset_account_id = Gshoping_Accounting::create_account(
+		array(
+			'account_code' => '1501',
+			'name' => 'Integration Fixed Asset',
+			'account_type' => 'asset',
+			'normal_balance' => 'debit',
+		)
+	);
+}
+$long_term_loan_account_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i WHERE account_code = %s', $accounts_table, '2501' ) );
+if ( ! $long_term_loan_account_id ) {
+	$long_term_loan_account_id = Gshoping_Accounting::create_account(
+		array(
+			'account_code' => '2501',
+			'name' => 'Integration Long-term Loan',
+			'account_type' => 'liability',
+			'normal_balance' => 'credit',
+		)
+	);
+}
+gshoping_integration_assert( is_int( $fixed_asset_account_id ) && $fixed_asset_account_id > 0 && is_int( $long_term_loan_account_id ) && $long_term_loan_account_id > 0, 'Cash-flow classification fixture accounts are available' );
+$cash_flow_fixtures = array(
+	array(
+		'integration-cashflow-operating-001',
+		'Operating cash receipt',
+		array(
+			array(
+				'account_id' => $cash_account_id,
+				'debit' => '20.00',
+			),
+			array(
+				'account_id' => $sales_account_id,
+				'credit' => '20.00',
+			),
+		),
+	),
+	array(
+		'integration-cashflow-investing-001',
+		'Fixed asset purchase',
+		array(
+			array(
+				'account_id' => $fixed_asset_account_id,
+				'debit' => '10.00',
+			),
+			array(
+				'account_id' => $cash_account_id,
+				'credit' => '10.00',
+			),
+		),
+	),
+	array(
+		'integration-cashflow-financing-001',
+		'Loan proceeds',
+		array(
+			array(
+				'account_id' => $cash_account_id,
+				'debit' => '30.00',
+			),
+			array(
+				'account_id' => $long_term_loan_account_id,
+				'credit' => '30.00',
+			),
+		),
+	),
+);
+$cash_flow_before_classification_fixtures = Gshoping_Accounting::get_cash_flow_summary( '2026-12-15', '2026-12-16' );
+foreach ( $cash_flow_fixtures as $cash_flow_fixture ) {
+	$fixture_entry = Gshoping_Accounting::post_entry(
+		array(
+			'entry_date' => '2026-12-16',
+			'description' => $cash_flow_fixture[1],
+			'idempotency_key' => $cash_flow_fixture[0],
+			'lines' => $cash_flow_fixture[2],
+		)
+	);
+	gshoping_integration_assert( is_int( $fixture_entry ) && $fixture_entry > 0, 'Cash-flow classification fixture posts: ' . $cash_flow_fixture[1] );
+}
+$classified_cash_flow = Gshoping_Accounting::get_cash_flow_summary( '2026-12-15', '2026-12-16' );
+gshoping_integration_assert(
+	is_array( $classified_cash_flow )
+		&& abs( (float) $classified_cash_flow['operating_net'] - ( (float) $cash_flow_before_classification_fixtures['operating_net'] + 20.00 ) ) < 0.001
+		&& abs( (float) $classified_cash_flow['investing_net'] - ( (float) $cash_flow_before_classification_fixtures['investing_net'] - 10.00 ) ) < 0.001
+		&& abs( (float) $classified_cash_flow['financing_net'] - ( (float) $cash_flow_before_classification_fixtures['financing_net'] + 30.00 ) ) < 0.001
+		&& abs( (float) $classified_cash_flow['unclassified_net'] - (float) $cash_flow_before_classification_fixtures['unclassified_net'] ) < 0.001
+		&& abs( (float) $classified_cash_flow['net_change'] - ( (float) $cash_flow_before_classification_fixtures['net_change'] + 40.00 ) ) < 0.001
+		&& abs( (float) $classified_cash_flow['operating_net'] + (float) $classified_cash_flow['investing_net'] + (float) $classified_cash_flow['financing_net'] + (float) $classified_cash_flow['unclassified_net'] - (float) $classified_cash_flow['net_change'] ) < 0.001,
+	'Operating, investing and financing classifications reconcile to the total cash movement'
+);
+$tax_control = Gshoping_Accounting::get_tax_control_summary( '2026-12-15', '2026-12-16' );
+gshoping_integration_assert(
+	is_array( $tax_control )
+		&& abs( (float) $tax_control['closing_balance'] - ( (float) $tax_control['opening_balance'] + (float) $tax_control['net_movement'] ) ) < 0.001,
+	'Tax control report reconciles opening balance plus period movement to closing balance'
+);
+
+
+
+$control_reconciliation = Gshoping_Accounting::get_control_ledger_reconciliation();
+gshoping_integration_assert(
+	is_array( $control_reconciliation )
+		&& abs( (float) $control_reconciliation['trial_balance_difference'] ) < 0.001
+		&& 3 === count( $control_reconciliation['checks'] )
+		&& isset( $control_reconciliation['checks'][0]['difference'], $control_reconciliation['checks'][1]['difference'], $control_reconciliation['checks'][2]['difference'] )
+		&& is_numeric( $control_reconciliation['cash_bank_balance'] ),
+	'Control-ledger reconciliation returns balanced trial balance, AR/AP/inventory differences and cash-bank control total'
+);
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
