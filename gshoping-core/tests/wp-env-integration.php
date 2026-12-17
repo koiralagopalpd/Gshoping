@@ -1406,7 +1406,7 @@ foreach ( Gshoping_Inventory::get_low_stock_items( 500 ) as $recovery_item ) {
 		continue;
 	}
 	$recovery_thresholds[ $recovery_product_id ] = $recovery_product->get_low_stock_amount();
-	$recovery_product->set_low_stock_amount( '999999' );
+	$recovery_product->set_low_stock_amount( '0' );
 	$recovery_product->save();
 }
 gshoping_integration_assert( false === Gshoping_Inventory::send_low_stock_digest(), 'Low-stock digest clears its fingerprint when every low-stock condition has recovered' );
