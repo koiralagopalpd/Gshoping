@@ -672,11 +672,26 @@ final class Gshoping_Installer {
 		}
 
 		$roles = array(
-			'gshoping_owner'       => array( 'name' => 'Shop Owner', 'caps' => $caps ),
-			'gshoping_manager'     => array( 'name' => 'Shop Manager', 'caps' => array( 'gshoping_view_dashboard', 'gshoping_manage_inventory', 'gshoping_manage_purchases', 'gshoping_manage_orders', 'gshoping_use_pos', 'gshoping_view_reports' ) ),
-			'gshoping_cashier'     => array( 'name' => 'Cashier', 'caps' => array( 'gshoping_use_pos' ) ),
-			'gshoping_stock_staff' => array( 'name' => 'Stock Staff', 'caps' => array( 'gshoping_manage_inventory' ) ),
-			'gshoping_accountant'  => array( 'name' => 'Accountant', 'caps' => array( 'gshoping_manage_accounting', 'gshoping_view_reports' ) ),
+			'gshoping_owner'       => array(
+				'name' => 'Shop Owner',
+				'caps' => $caps,
+			),
+			'gshoping_manager'     => array(
+				'name' => 'Shop Manager',
+				'caps' => array( 'gshoping_view_dashboard', 'gshoping_manage_inventory', 'gshoping_manage_purchases', 'gshoping_manage_orders', 'gshoping_use_pos', 'gshoping_view_reports' ),
+			),
+			'gshoping_cashier'     => array(
+				'name' => 'Cashier',
+				'caps' => array( 'gshoping_use_pos' ),
+			),
+			'gshoping_stock_staff' => array(
+				'name' => 'Stock Staff',
+				'caps' => array( 'gshoping_manage_inventory' ),
+			),
+			'gshoping_accountant'  => array(
+				'name' => 'Accountant',
+				'caps' => array( 'gshoping_manage_accounting', 'gshoping_view_reports' ),
+			),
 		);
 
 		foreach ( $roles as $role_key => $definition ) {
@@ -697,4 +712,5 @@ final class Gshoping_Installer {
 				}
 			}
 		}
-	}}
+	}
+}

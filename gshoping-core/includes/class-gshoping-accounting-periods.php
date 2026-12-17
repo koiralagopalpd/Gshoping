@@ -149,6 +149,9 @@ final class Gshoping_Accounting_Periods {
 	 * Handle a protected period close request.
 	 */
 	public static function handle_close() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You cannot close accounting periods.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
 		check_admin_referer( 'gshoping_close_accounting_period' );
 		$start = isset( $_POST['start_date'] ) ? sanitize_text_field( wp_unslash( $_POST['start_date'] ) ) : '';
 		$end = isset( $_POST['end_date'] ) ? sanitize_text_field( wp_unslash( $_POST['end_date'] ) ) : '';

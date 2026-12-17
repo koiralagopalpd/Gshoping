@@ -325,6 +325,9 @@ final class Gshoping_Supplier_Finance {
 	 * Handle the protected supplier journal repair action.
 	 */
 	public static function handle_retry_journals() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You cannot repair supplier journals.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
 		check_admin_referer( 'gshoping_retry_supplier_journals' );
 		$result = self::retry_pending_journals();
 		$args = array(
@@ -341,6 +344,9 @@ final class Gshoping_Supplier_Finance {
 	 * Handle invoice form.
 	 */
 	public static function handle_invoice() {
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) ) {
+			wp_die( esc_html__( 'You cannot record supplier invoices.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
 		check_admin_referer( 'gshoping_record_supplier_invoice' );
 		self::create_invoice( $_POST );
 		wp_safe_redirect( add_query_arg( array( 'page' => 'gshoping-supplier-finance' ), admin_url( 'admin.php' ) ) );
@@ -351,6 +357,9 @@ final class Gshoping_Supplier_Finance {
 	 * Handle payment form.
 	 */
 	public static function handle_payment() {
+		if ( ! current_user_can( 'gshoping_manage_purchases' ) ) {
+			wp_die( esc_html__( 'You cannot record supplier payments.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
 		check_admin_referer( 'gshoping_record_supplier_payment' );
 		$invoice_id = isset( $_POST['invoice_id'] ) ? absint( wp_unslash( $_POST['invoice_id'] ) ) : 0;
 		$amount = isset( $_POST['amount'] ) ? sanitize_text_field( wp_unslash( $_POST['amount'] ) ) : '';

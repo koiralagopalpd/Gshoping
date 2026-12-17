@@ -440,11 +440,11 @@ final class Gshoping_Bank_Reconciliation {
 	 * Handle a CSV statement upload from the bank reconciliation screen.
 	 */
 	public static function handle_import_csv() {
-		$reconciliation_id = isset( $_POST['reconciliation_id'] ) ? absint( wp_unslash( $_POST['reconciliation_id'] ) ) : 0;
-		check_admin_referer( 'gshoping_import_bank_statement_csv_' . $reconciliation_id );
 		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
 			wp_die( esc_html__( 'You cannot import bank statements.', 'gshoping' ), '', array( 'response' => 403 ) );
 		}
+		$reconciliation_id = isset( $_POST['reconciliation_id'] ) ? absint( wp_unslash( $_POST['reconciliation_id'] ) ) : 0;
+		check_admin_referer( 'gshoping_import_bank_statement_csv_' . $reconciliation_id );
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- PHP upload metadata is validated with the upload error code and is_uploaded_file() below.
 		$file = isset( $_FILES['statement_csv'] ) ? $_FILES['statement_csv'] : null;
 		$result = is_array( $file ) && isset( $file['tmp_name'], $file['name'], $file['error'] ) && UPLOAD_ERR_OK === (int) $file['error'] && is_uploaded_file( $file['tmp_name'] )
@@ -614,6 +614,9 @@ final class Gshoping_Bank_Reconciliation {
 	 * Handle statement creation.
 	 */
 	public static function handle_create() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You cannot create bank reconciliations.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
 		check_admin_referer( 'gshoping_create_bank_reconciliation' );
 		$id = self::create_reconciliation( $_POST );
 		$url = add_query_arg(
@@ -632,6 +635,9 @@ final class Gshoping_Bank_Reconciliation {
 	 * Handle match and unmatch actions.
 	 */
 	public static function handle_match() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You cannot change bank reconciliation matches.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
 		$reconciliation_id = isset( $_POST['reconciliation_id'] ) ? absint( wp_unslash( $_POST['reconciliation_id'] ) ) : 0;
 		$line_id = isset( $_POST['journal_line_id'] ) ? absint( wp_unslash( $_POST['journal_line_id'] ) ) : 0;
 		check_admin_referer( 'gshoping_bank_match_' . $reconciliation_id . '_' . $line_id );
@@ -654,6 +660,9 @@ final class Gshoping_Bank_Reconciliation {
 	 * Handle finalizing a statement.
 	 */
 	public static function handle_finalize() {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			wp_die( esc_html__( 'You cannot finalize bank reconciliations.', 'gshoping' ), '', array( 'response' => 403 ) );
+		}
 		$id = isset( $_POST['reconciliation_id'] ) ? absint( wp_unslash( $_POST['reconciliation_id'] ) ) : 0;
 		check_admin_referer( 'gshoping_finalize_bank_reconciliation_' . $id );
 		$result = self::finalize( $id );
