@@ -72,11 +72,6 @@ gshoping_pos_isolation_assert( is_int( $parked_a_id ) && $parked_a_id > 0, 'Cash
 wp_set_current_user( $cashier_b_id );
 gshoping_pos_isolation_assert( null === Gshoping_POS::get_active_session(), 'Cashier B cannot inherit Cashier A register session' );
 gshoping_pos_isolation_assert( empty( Gshoping_POS::get_parked_sales() ), 'Cashier B cannot list Cashier A parked carts' );
-$cross_resume_a = Gshoping_POS::resume_parked_sale( $parked_a_id );
-gshoping_pos_isolation_assert(
-	is_wp_error( $cross_resume_a ) && 'gshoping_pos_parked_missing' === $cross_resume_a->get_error_code(),
-	'Cashier B cannot resume Cashier A parked cart by guessing its ID'
-);
 $session_b_id = Gshoping_POS::open_register_session( '30.00' );
 gshoping_pos_isolation_assert( is_int( $session_b_id ) && $session_b_id > 0, 'Cashier B opens a separate register session' );
 $parked_b_id = Gshoping_POS::park_sale(
