@@ -2737,6 +2737,42 @@ gshoping_integration_assert(
 );
 gshoping_integration_assert( abs( (float) $pos_checkout['change'] - ( 1000.00 - (float) $pos_checkout['total'] ) ) < 0.00001, 'POS cash checkout calculates change from the final total' );
 gshoping_integration_assert( false !== strpos( $pos_checkout['receipt_url'], 'gshoping_pos_print_receipt' ), 'POS checkout returns a nonce-protected printable receipt URL' );
+$pos_idempotent_payload = array(
+	array(
+		'product_id' => $product_id,
+		'quantity' => '0.10',
+	),
+);
+$pos_idempotent_before = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
+$pos_idempotent_sale = Gshoping_POS::checkout( $pos_idempotent_payload, 'cash', '1000.00', 'none', '', array(), 'integration-pos-checkout-idempotent-001' );
+$pos_idempotent_replay = Gshoping_POS::checkout( $pos_idempotent_payload, 'cash', '1000.00', 'none', '', array(), 'integration-pos-checkout-idempotent-001' );
+$pos_idempotent_after = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
+gshoping_integration_assert(
+	is_array( $pos_idempotent_sale ) && is_array( $pos_idempotent_replay ) && (int) $pos_idempotent_sale['order_id'] === (int) $pos_idempotent_replay['order_id'],
+	'POS checkout retry returns the original WooCommerce order'
+);
+gshoping_integration_assert(
+	abs( ( $pos_idempotent_before - 0.10 ) - $pos_idempotent_after ) < 0.00001,
+	'POS checkout retry does not deduct shared stock twice'
+);
+$pos_idempotent_conflict = Gshoping_POS::checkout(
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity' => '0.20',
+		),
+	),
+	'cash',
+	'1000.00',
+	'none',
+	'',
+	array(),
+	'integration-pos-checkout-idempotent-001'
+);
+gshoping_integration_assert(
+	is_wp_error( $pos_idempotent_conflict ) && 'gshoping_pos_checkout_key_conflict' === $pos_idempotent_conflict->get_error_code(),
+	'POS checkout rejects a reused request key with different sale details'
+);
 $pos_receipt_html = Gshoping_POS::get_receipt_html( $pos_order );
 gshoping_integration_assert( false !== strpos( $pos_receipt_html, 'SALES RECEIPT' ), 'POS receipt contains a clear sales receipt heading' );
 gshoping_integration_assert( false !== strpos( $pos_receipt_html, esc_html( $product->get_name() ) ), 'POS receipt lists the purchased product' );

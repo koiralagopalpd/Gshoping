@@ -288,6 +288,22 @@ final class Gshoping_Installer {
 			KEY user_session (user_id, session_id)
 		) ENGINE=InnoDB {$charset};";
 
+		$tables[] = "CREATE TABLE {$prefix}pos_sale_requests (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			request_key varchar(160) NOT NULL,
+			user_id bigint(20) unsigned NOT NULL,
+			payload_hash char(64) NOT NULL,
+			status varchar(20) NOT NULL DEFAULT 'processing',
+			order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			result_json longtext NULL,
+			created_at datetime NOT NULL,
+			updated_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY request_key (request_key),
+			KEY user_status (user_id, status),
+			KEY order_lookup (order_id)
+		) ENGINE=InnoDB {$charset};";
+
 		$tables[] = "CREATE TABLE {$prefix}pos_returns (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			order_id bigint(20) unsigned NOT NULL,
@@ -512,7 +528,7 @@ final class Gshoping_Installer {
 		}
 
 		// The table names are built only from the trusted WordPress prefix.
-		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'supplier_invoices', $prefix . 'supplier_payments', $prefix . 'purchase_returns', $prefix . 'purchase_return_items', $prefix . 'supplier_credits', $prefix . 'supplier_credit_applications', $prefix . 'pos_register_sessions', $prefix . 'pos_parked_sales', $prefix . 'pos_returns', $prefix . 'pos_return_items', $prefix . 'accounts', $prefix . 'journal_entries', $prefix . 'journal_lines', $prefix . 'customer_invoices', $prefix . 'customer_receipts', $prefix . 'customer_credits', $prefix . 'customer_credit_applications', $prefix . 'bank_reconciliations', $prefix . 'bank_reconciliation_matches', $prefix . 'audit_logs' );
+		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'supplier_invoices', $prefix . 'supplier_payments', $prefix . 'purchase_returns', $prefix . 'purchase_return_items', $prefix . 'supplier_credits', $prefix . 'supplier_credit_applications', $prefix . 'pos_register_sessions', $prefix . 'pos_parked_sales', $prefix . 'pos_sale_requests', $prefix . 'pos_returns', $prefix . 'pos_return_items', $prefix . 'accounts', $prefix . 'journal_entries', $prefix . 'journal_lines', $prefix . 'customer_invoices', $prefix . 'customer_receipts', $prefix . 'customer_credits', $prefix . 'customer_credit_applications', $prefix . 'bank_reconciliations', $prefix . 'bank_reconciliation_matches', $prefix . 'audit_logs' );
 		foreach ( $required_tables as $table_name ) {
 			$found_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
 			if ( $table_name !== $found_table ) {

@@ -462,7 +462,106 @@ final class Gshoping_POS {
 	 * @param array  $split_payments Optional tender rows with method and amount.
 	 * @return array|WP_Error
 	 */
-	public static function checkout( $items, $payment_method, $cash_received = '', $discount_type = 'none', $discount_value = '', $split_payments = array() ) {
+	/**
+	 * Make POS checkout requests idempotent across browser/network retries.
+	 *
+	 * @param array  $items Cart lines.
+	 * @param string $payment_method Payment type.
+	 * @param string $cash_received Cash physically received.
+	 * @param string $discount_type Discount type.
+	 * @param string $discount_value Discount value.
+	 * @param array  $split_payments Split tender rows.
+	 * @param string $request_key Browser-generated checkout request key.
+	 * @return array|WP_Error
+	 */
+	public static function checkout( $items, $payment_method, $cash_received = '', $discount_type = 'none', $discount_value = '', $split_payments = array(), $request_key = '' ) {
+		global $wpdb;
+
+		$request_key = sanitize_text_field( $request_key );
+		if ( '' === $request_key ) {
+			return self::checkout_without_request_key( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments );
+		}
+		if ( strlen( $request_key ) > 160 || ! preg_match( '/^[A-Za-z0-9._:-]+$/', $request_key ) ) {
+			return new WP_Error( 'gshoping_pos_invalid_request_key', __( 'The checkout request key is invalid. Refresh the POS screen and try again.', 'gshoping' ) );
+		}
+
+		$table = $wpdb->prefix . 'gshoping_pos_sale_requests';
+		$user_id = get_current_user_id();
+		$payload = array(
+			'items' => $items,
+			'payment_method' => sanitize_key( $payment_method ),
+			'cash_received' => wc_format_decimal( $cash_received, 2 ),
+			'discount_type' => sanitize_key( $discount_type ),
+			'discount_value' => wc_format_decimal( $discount_value, 2 ),
+			'split_payments' => $split_payments,
+		);
+		$payload_hash = hash( 'sha256', wp_json_encode( $payload ) );
+		$inserted = $wpdb->insert(
+			$table,
+			array(
+				'request_key' => $request_key,
+				'user_id' => $user_id,
+				'payload_hash' => $payload_hash,
+				'status' => 'processing',
+				'order_id' => 0,
+				'result_json' => '',
+				'created_at' => current_time( 'mysql', true ),
+				'updated_at' => current_time( 'mysql', true ),
+			),
+			array( '%s', '%d', '%s', '%s', '%d', '%s', '%s', '%s' )
+		);
+		if ( false === $inserted ) {
+			$existing = $wpdb->get_row(
+				$wpdb->prepare( 'SELECT * FROM %i WHERE request_key = %s', $table, $request_key )
+			);
+			if ( ! $existing || (int) $existing->user_id !== $user_id || ! hash_equals( (string) $existing->payload_hash, $payload_hash ) ) {
+				return new WP_Error( 'gshoping_pos_checkout_key_conflict', __( 'This checkout key was already used with different sale details. Start a new checkout.', 'gshoping' ) );
+			}
+			if ( 'completed' !== $existing->status || '' === $existing->result_json ) {
+				return new WP_Error( 'gshoping_pos_checkout_in_progress', __( 'This sale request is still being processed. Wait a moment and check the order before trying again.', 'gshoping' ) );
+			}
+			$result = json_decode( $existing->result_json, true );
+			if ( ! is_array( $result ) || empty( $result['order_id'] ) ) {
+				return new WP_Error( 'gshoping_pos_checkout_result_unavailable', __( 'The previous sale was recorded but its receipt data needs review. Check the order list.', 'gshoping' ) );
+			}
+			return $result;
+		}
+
+		$result = self::checkout_without_request_key( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments );
+		if ( is_wp_error( $result ) ) {
+			$wpdb->delete( $table, array( 'request_key' => $request_key, 'user_id' => $user_id ), array( '%s', '%d' ) );
+			return $result;
+		}
+		$updated = $wpdb->update(
+			$table,
+			array(
+				'status' => 'completed',
+				'order_id' => (int) $result['order_id'],
+				'result_json' => wp_json_encode( $result ),
+				'updated_at' => current_time( 'mysql', true ),
+			),
+			array( 'request_key' => $request_key, 'user_id' => $user_id ),
+			array( '%s', '%d', '%s', '%s' ),
+			array( '%s', '%d' )
+		);
+		if ( false === $updated ) {
+			return new WP_Error( 'gshoping_pos_checkout_receipt_save_failed', __( 'The sale may be complete, but its retry receipt could not be saved. Check the order list before retrying.', 'gshoping' ) );
+		}
+		return $result;
+	}
+
+	/**
+	 * Execute a POS sale after the request key has been claimed.
+	 *
+	 * @param array  $items Cart lines.
+	 * @param string $payment_method Payment type.
+	 * @param string $cash_received Cash physically received.
+	 * @param string $discount_type Discount type.
+	 * @param string $discount_value Discount value.
+	 * @param array  $split_payments Split tender rows.
+	 * @return array|WP_Error
+	 */
+	private static function checkout_without_request_key( $items, $payment_method, $cash_received = '', $discount_type = 'none', $discount_value = '', $split_payments = array() ) {
 		global $wpdb;
 
 		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
@@ -962,7 +1061,8 @@ final class Gshoping_POS {
 		$discount_value = isset( $_POST['discount_value'] ) ? wc_format_decimal( sanitize_text_field( wp_unslash( $_POST['discount_value'] ) ), 2 ) : '';
 		$split_raw      = isset( $_POST['split_payments'] ) ? sanitize_text_field( wp_unslash( $_POST['split_payments'] ) ) : '[]';
 		$split_payments = json_decode( $split_raw, true );
-		$result         = self::checkout( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments );
+		$request_key    = isset( $_POST['request_key'] ) ? sanitize_text_field( wp_unslash( $_POST['request_key'] ) ) : '';
+		$result         = self::checkout( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments, $request_key );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
 		}
@@ -1177,8 +1277,16 @@ final class Gshoping_POS {
 				checkoutButton.disabled=true;showMessage('Completing sale…',false);receipt.textContent='';
 				const items=Array.from(cart.values()).map(item=>({product_id:item.product_id,variation_id:item.variation_id,quantity:item.qty}));
 				const splitPayments=paymentMethod.value==='split'?[{method:splitMethodOne.value,amount:splitOne.value},{method:splitMethodTwo.value,amount:splitTwo.value}]:[];
-				const body=new URLSearchParams({action:'gshoping_pos_checkout',nonce:nonce,items:JSON.stringify(items),payment_method:paymentMethod.value,cash_received:cashReceived.value,discount_type:discountType.value,discount_value:discountValue.value,split_payments:JSON.stringify(splitPayments)});
-				try{const response=await fetch(ajaxUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Checkout failed.');const sale=payload.data;cart.clear();renderCart();resultBox.hidden=true;cashReceived.value='';discountType.value='none';discountValue.value='';splitOne.value='';splitTwo.value='';receipt.textContent='Sale #'+sale.order_number+' · Total: '+sale.total+' '+sale.currency+' · Tax: '+sale.tax+' · Change: '+sale.change+' · Discount: '+sale.discount+' · Payment: '+sale.payment_method+' ';
+				const checkoutPayload={items:JSON.stringify(items),payment_method:paymentMethod.value,cash_received:cashReceived.value,discount_type:discountType.value,discount_value:discountValue.value,split_payments:JSON.stringify(splitPayments)};
+				const checkoutFingerprint=JSON.stringify(checkoutPayload);
+				let checkoutRequest={};
+				try{checkoutRequest=JSON.parse(sessionStorage.getItem('gshoping-pos-checkout-request')||'{}')}catch(error){checkoutRequest={}}
+				if(checkoutRequest.fingerprint!==checkoutFingerprint||!checkoutRequest.key){
+					checkoutRequest={fingerprint:checkoutFingerprint,key:(window.crypto&&crypto.randomUUID?crypto.randomUUID():'pos-'+Date.now()+'-'+Math.random().toString(36).slice(2))};
+					sessionStorage.setItem('gshoping-pos-checkout-request',JSON.stringify(checkoutRequest));
+				}
+				const body=new URLSearchParams({action:'gshoping_pos_checkout',nonce:nonce,...checkoutPayload,request_key:checkoutRequest.key});
+				try{const response=await fetch(ajaxUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Checkout failed.');const sale=payload.data;sessionStorage.removeItem('gshoping-pos-checkout-request');cart.clear();renderCart();resultBox.hidden=true;cashReceived.value='';discountType.value='none';discountValue.value='';splitOne.value='';splitTwo.value='';receipt.textContent='Sale #'+sale.order_number+' · Total: '+sale.total+' '+sale.currency+' · Tax: '+sale.tax+' · Change: '+sale.change+' · Discount: '+sale.discount+' · Payment: '+sale.payment_method+' ';
 					const printLink=document.createElement('a');printLink.href=sale.receipt_url;printLink.target='_blank';printLink.rel='noopener';printLink.className='button button-secondary';printLink.textContent='Print receipt';receipt.append(printLink);showMessage('Sale completed successfully. Stock ledger updated.',false);input.focus()}catch(error){showMessage(error.message,true)}finally{checkoutButton.disabled=false}
 			});
 			input.focus();
