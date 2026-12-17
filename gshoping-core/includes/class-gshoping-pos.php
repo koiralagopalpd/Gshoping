@@ -400,7 +400,15 @@ final class Gshoping_POS {
 				}
 			}
 		}
-		$expected_cash = (float) $session->opening_cash + $cash_sales;
+		$cash_refunds = (float) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT COALESCE(SUM(amount), 0.00) FROM %i WHERE session_id = %d AND refund_method = %s',
+				$wpdb->prefix . 'gshoping_pos_returns',
+				(int) $session->id,
+				'cash'
+			)
+		);
+		$expected_cash = (float) $session->opening_cash + $cash_sales - $cash_refunds;
 		$difference    = (float) $counted_cash - $expected_cash;
 		$updated = $wpdb->update(
 			$wpdb->prefix . 'gshoping_pos_register_sessions',
@@ -435,6 +443,8 @@ final class Gshoping_POS {
 		);
 		return array(
 			'session_id'      => (int) $session->id,
+			'cash_sales'      => wc_format_decimal( $cash_sales, 2 ),
+			'cash_refunds'    => wc_format_decimal( $cash_refunds, 2 ),
 			'expected_cash'   => wc_format_decimal( $expected_cash, 2 ),
 			'counted_cash'    => wc_format_decimal( $counted_cash, 2 ),
 			'cash_difference' => wc_format_decimal( $difference, 2 ),

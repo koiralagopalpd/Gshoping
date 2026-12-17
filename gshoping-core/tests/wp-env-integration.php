@@ -2875,24 +2875,7 @@ $pos_oversell = Gshoping_POS::checkout(
 	''
 );
 gshoping_integration_assert( is_wp_error( $pos_oversell ) && 'gshoping_insufficient_stock' === $pos_oversell->get_error_code(), 'POS checkout rejects overselling' );
-// Close the register and reconcile the opening float plus net cash tender amounts.
-$pos_cash_tenders = $pos_order->get_meta( '_gshoping_pos_tenders', true );
-$pos_cash_tender_total = 0.0;
-foreach ( $pos_cash_tenders as $pos_tender ) {
-	if ( 'cash' === $pos_tender['method'] ) {
-		$pos_cash_tender_total += (float) $pos_tender['amount'];
-	}
-}
-$pos_split_cash_tenders = $pos_split_order->get_meta( '_gshoping_pos_tenders', true );
-foreach ( $pos_split_cash_tenders as $pos_split_tender ) {
-	if ( 'cash' === $pos_split_tender['method'] ) {
-		$pos_cash_tender_total += (float) $pos_split_tender['amount'];
-	}
-}
-$pos_expected_cash = 100.00 + $pos_cash_tender_total;
-$closed_pos_session = Gshoping_POS::close_register_session( wc_format_decimal( $pos_expected_cash, 2 ), 'Integration close' );
-gshoping_integration_assert( is_array( $closed_pos_session ) && '0.00' === $closed_pos_session['cash_difference'], 'Register close reconciles expected and counted cash exactly' );
-gshoping_integration_assert( ! Gshoping_POS::get_active_session(), 'Closed register is no longer active for the cashier' );
+
 
 $pos_return_item_ids = array_keys( $pos_order->get_items( 'line_item' ) );
 $pos_return_item_id = (int) reset( $pos_return_item_ids );
@@ -3020,6 +3003,30 @@ $pos_return_over = Gshoping_POS_Returns::record_return(
 	'integration-pos-return-002'
 );
 gshoping_integration_assert( is_wp_error( $pos_return_over ) && 'gshoping_pos_return_exceeds_sold' === $pos_return_over->get_error_code(), 'POS return rejects quantities above the remaining sold amount' );
+
+// Close the register and reconcile the opening float plus net cash tender amounts.
+$pos_cash_tenders = $pos_order->get_meta( '_gshoping_pos_tenders', true );
+$pos_cash_tender_total = 0.0;
+foreach ( $pos_cash_tenders as $pos_tender ) {
+	if ( 'cash' === $pos_tender['method'] ) {
+		$pos_cash_tender_total += (float) $pos_tender['amount'];
+	}
+}
+$pos_split_cash_tenders = $pos_split_order->get_meta( '_gshoping_pos_tenders', true );
+foreach ( $pos_split_cash_tenders as $pos_split_tender ) {
+	if ( 'cash' === $pos_split_tender['method'] ) {
+		$pos_cash_tender_total += (float) $pos_split_tender['amount'];
+	}
+}
+$pos_expected_cash = 100.00 + $pos_cash_tender_total - (float) $pos_cash_return['amount'];
+$closed_pos_session = Gshoping_POS::close_register_session( wc_format_decimal( $pos_expected_cash, 2 ), 'Integration close' );
+gshoping_integration_assert(
+	is_array( $closed_pos_session ) && '0.00' === $closed_pos_session['cash_difference'] &&
+	abs( (float) $closed_pos_session['cash_refunds'] - (float) $pos_cash_return['amount'] ) < 0.001 &&
+	abs( (float) $closed_pos_session['expected_cash'] - $pos_expected_cash ) < 0.001,
+	'Register close deducts cash refunds but excludes store-credit returns from drawer cash'
+);
+gshoping_integration_assert( ! Gshoping_POS::get_active_session(), 'Closed register is no longer active for the cashier' );
 
 // Keep the POS order because its immutable sale and return journals reference it.
 
