@@ -2775,6 +2775,27 @@ gshoping_integration_assert(
 	is_wp_error( $pos_idempotent_conflict ) && 'gshoping_pos_checkout_key_conflict' === $pos_idempotent_conflict->get_error_code(),
 	'POS checkout rejects a reused request key with different sale details'
 );
+$wpdb->update(
+	$wpdb->prefix . 'gshoping_pos_sale_requests',
+	array( 'status' => 'processing', 'result_json' => '' ),
+	array( 'request_key' => 'integration-pos-checkout-001' ),
+	array( '%s', '%s' ),
+	array( '%s' )
+);
+$pos_idempotent_recovery = Gshoping_POS::checkout(
+	array( array( 'product_id' => $product_id, 'quantity' => '0.10' ) ),
+	'cash',
+	'20.00',
+	'none',
+	'',
+	array(),
+	'integration-pos-checkout-001'
+);
+gshoping_integration_assert(
+	is_array( $pos_idempotent_recovery ) && (int) $pos_idempotent_recovery['order_id'] === (int) $pos_idempotent_sale['order_id'],
+	'POS checkout recovers a completed WooCommerce sale when request completion data was not saved'
+);
+
 $pos_receipt_html = Gshoping_POS::get_receipt_html( $pos_order );
 gshoping_integration_assert( false !== strpos( $pos_receipt_html, 'SALES RECEIPT' ), 'POS receipt contains a clear sales receipt heading' );
 gshoping_integration_assert( false !== strpos( $pos_receipt_html, esc_html( $product->get_name() ) ), 'POS receipt lists the purchased product' );
