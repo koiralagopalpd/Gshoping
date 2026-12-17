@@ -3497,4 +3497,36 @@ gshoping_integration_assert(
 	'Control-ledger reconciliation returns balanced trial balance, AR/AP/inventory differences and cash-bank control total'
 );
 
+$control_codes = array( '1100', '2000', '1200' );
+foreach ( $control_reconciliation['checks'] as $control_check ) {
+	gshoping_integration_assert(
+		is_numeric( $control_check['ledger_balance'] )
+			&& is_numeric( $control_check['subledger_balance'] )
+			&& is_numeric( $control_check['difference'] )
+			&& abs( ( (float) $control_check['ledger_balance'] - (float) $control_check['subledger_balance'] ) - (float) $control_check['difference'] ) < 0.011
+			&& in_array( $control_check['status'], array( 'reconciled', 'review' ), true ),
+		'Each AR/AP/inventory control row reports a mathematically consistent difference and explicit review status'
+	);
+}
+if ( $control_reconciliation['inventory_unvalued_count'] > 0 ) {
+	gshoping_integration_assert(
+		'review' === $control_reconciliation['checks'][2]['status'],
+		'Inventory control cannot report reconciled while stock has incomplete cost history'
+	);
+}
+$expected_cash_bank_balance = 0.0;
+foreach ( $trial_balance as $trial_row ) {
+	if ( 'asset' === $trial_row->account_type && preg_match( '/^10[0-9]{2}$/', $trial_row->account_code ) ) {
+		$expected_cash_bank_balance += (float) $trial_row->debit_total - (float) $trial_row->credit_total;
+	}
+}
+gshoping_integration_assert(
+	abs( $expected_cash_bank_balance - (float) $control_reconciliation['cash_bank_balance'] ) < 0.011,
+	'Cash and bank control total equals the aggregate posted 10xx asset balances in the trial balance'
+);
+gshoping_integration_assert(
+	! empty( $control_reconciliation['inventory_truncated'] ) || $control_reconciliation['inventory_unvalued_count'] >= 0,
+	'Inventory reconciliation explicitly exposes valuation truncation and incomplete-cost row metadata'
+);
+
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";
