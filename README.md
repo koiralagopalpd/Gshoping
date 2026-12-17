@@ -111,6 +111,7 @@ POS cash refunds and store-credit returns with linked, idempotent journal entrie
 - [x] Add exportable accounting records: posted journal lines, income statement, trial balance and account general ledger are downloadable as UTF-8 CSV with capability/nonce checks, validated date ranges, running balances and spreadsheet-formula protection for text values. Tax-control account movement is available as a non-statutory report; statutory VAT/IRD returns remain pending official specification and local tax review.
 - [x] Add immutable accounting-period close records, overlap protection, posted-journal balance validation, audit events, and a posting guard that prevents new or retry journals from being backdated into closed periods. Corrections must be posted in an open period; closed periods cannot be silently edited. Integration tests cover closing, overlapping ranges, page rendering and blocked backdated journals.
 - [x] Complete end-to-end accounting control-ledger reconciliation: compare AR 1100 to customer subledger, AP 2000 to supplier subledger, Inventory 1200 to known-cost stock valuation, trial-balance debit/credit totals and aggregate cash/bank 10xx balances. Differences, unsupported/unallocated postings, inventory valuation truncation and unvalued stock are surfaced for review rather than silently treated as reconciled. End-to-end POS/online order, stock-cost/COGS, refund/return and cash/AR settlement paths are covered by real WordPress/WooCommerce integration scenarios. Unmatched statement-only rows are not auto-posted; live bank feeds, provider settlement feeds and external gateway onboarding remain separate integrations.
+
 ### Phase 8 — Staff, security and audit
 - [x] Reconcile the five Gshoping staff roles against an explicit capability allow-list on activation and schema upgrade; remove stale Gshoping permissions from existing roles and test the complete role matrix.
 - [x] Audit trail records WooCommerce product price-field changes (field names only, never amounts), WordPress role changes, stock/sale/refund/order-status events and Gshoping/WooCommerce setting additions, updates and deletions without storing setting values. The paginated audit screen is restricted to shop owners and administrators.
@@ -152,6 +153,8 @@ POS cash refunds and store-credit returns with linked, idempotent journal entrie
 - [ ] User acceptance testing with sample data.
 - [x] Document plugin installation, schema upgrades, stock/POS/purchasing/accounting workflows, daily opening/closing and operational limitations in `docs/STORE-OPERATIONS.md` and the plugin readme.
 - [ ] Tag a release only after its acceptance tests pass.
+
+**Phase 12 manual gate:** `docs/RELEASE-ACCEPTANCE.md` contains the complete single-store owner acceptance procedure for store settings, products/stock, purchasing, POS, online orders, accounting, permissions, mobile hardware and full backup/restore. These checks require the owner's real shop configuration, devices, provider accounts and sign-off; they cannot be truthfully marked complete by automated CI.
 
 ### Phase 13 — Hosting and deployment (after software is ready)
 - [ ] Compare development/staging and production hosting requirements.
@@ -196,7 +199,6 @@ For every task:
 - Production readiness: **Not ready**
 - Automated stock race-condition test: implemented in CI; hardware/mobile acceptance, live provider onboarding, legal tax verification and production recovery rehearsal remain outstanding.
 - Real sales, tax invoices and payment processing: **Not enabled**
-
 
 ### POS refund register attribution
 
