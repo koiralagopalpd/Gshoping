@@ -147,7 +147,7 @@ $upgraded_balance_table = $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( $stock_balance_table === $upgraded_balance_table, 'Schema-v1 upgrade creates the stock balance table without resetting existing tables' );
-gshoping_integration_assert( '20' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 20' );
+gshoping_integration_assert( '21' === (string) get_option( 'gshoping_db_version' ), 'Schema upgrade advances the database version to 20' );
 
 // Simulate a v9 site and verify the v10 POS tables are added without resetting existing data.
 $pos_sessions_table = $wpdb->prefix . 'gshoping_pos_register_sessions';
@@ -3217,11 +3217,49 @@ wp_delete_post( $imported->get_id(), true );
 wp_delete_post( $variation_id, true );
 wp_delete_post( $variable_product_id, true );
 
+
+$period_fixture_entry = Gshoping_Accounting::post_entry(
+	array(
+		'entry_date' => '2025-01-15',
+		'description' => 'Accounting period close fixture',
+		'idempotency_key' => 'integration-period-close-fixture-001',
+		'source_type' => 'integration_test',
+		'source_id' => 202501,
+		'lines' => array(
+			array( 'account_id' => $bank_test_account, 'debit' => '15.00', 'credit' => '0' ),
+			array( 'account_id' => $bank_test_income, 'debit' => '0', 'credit' => '15.00' ),
+		),
+	)
+);
+gshoping_integration_assert( is_int( $period_fixture_entry ) && $period_fixture_entry > 0, 'Accounting period fixture journal is balanced and posted before close' );
+$closed_period_id = Gshoping_Accounting_Periods::close_period( '2025-01-01', '2025-01-31' );
+gshoping_integration_assert( is_int( $closed_period_id ) && $closed_period_id > 0, 'Accounting period closes after journal integrity validation' );
+$blocked_period_entry = Gshoping_Accounting::post_entry(
+	array(
+		'entry_date' => '2025-01-20',
+		'description' => 'Must not post into closed period',
+		'idempotency_key' => 'integration-period-close-blocked-001',
+		'source_type' => 'integration_test',
+		'source_id' => 202502,
+		'lines' => array(
+			array( 'account_id' => $bank_test_account, 'debit' => '5.00', 'credit' => '0' ),
+			array( 'account_id' => $bank_test_income, 'debit' => '0', 'credit' => '5.00' ),
+		),
+	)
+);
+gshoping_integration_assert( is_wp_error( $blocked_period_entry ) && 'gshoping_accounting_period_closed' === $blocked_period_entry->get_error_code(), 'Journal posting is blocked from a closed accounting period' );
+$overlapping_closed_period = Gshoping_Accounting_Periods::close_period( '2025-01-15', '2025-02-15' );
+gshoping_integration_assert( is_wp_error( $overlapping_closed_period ) && 'gshoping_period_overlap' === $overlapping_closed_period->get_error_code(), 'Overlapping closed accounting periods are rejected' );
+ob_start();
+Gshoping_Accounting_Periods::render_page();
+$accounting_periods_html = ob_get_clean();
+gshoping_integration_assert( false !== strpos( $accounting_periods_html, 'Closed periods' ) && false !== strpos( $accounting_periods_html, 'Close accounting period' ), 'Accounting periods page renders close controls and immutable period history' );
+
 $stock_batches_table = $wpdb->prefix . 'gshoping_stock_batches';
 gshoping_integration_assert(
 	$stock_batches_table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $stock_batches_table ) ) ),
 	'Schema v3 installs the idempotent stock-batch table'
 );
-gshoping_integration_assert( '20' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v20 after additive install' );
+gshoping_integration_assert( '20' === (string) get_option( 'gshoping_db_version' ), 'Schema version advances to v21 after additive install' );
 
 echo "PASS: WordPress + WooCommerce integration smoke tests completed.\n";

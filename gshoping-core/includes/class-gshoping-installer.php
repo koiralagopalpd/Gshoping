@@ -381,6 +381,18 @@ final class Gshoping_Installer {
 			KEY source_lookup (source_type, source_id)
 		) ENGINE=InnoDB {$charset};";
 
+		$tables[] = "CREATE TABLE {$prefix}accounting_periods (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			start_date date NOT NULL,
+			end_date date NOT NULL,
+			status varchar(20) NOT NULL DEFAULT 'closed',
+			closed_by bigint(20) unsigned NOT NULL DEFAULT 0,
+			closed_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY period_dates (start_date, end_date),
+			KEY period_status (status, start_date, end_date)
+		) ENGINE=InnoDB {$charset};";
+
 		$tables[] = "CREATE TABLE {$prefix}journal_lines (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			entry_id bigint(20) unsigned NOT NULL,

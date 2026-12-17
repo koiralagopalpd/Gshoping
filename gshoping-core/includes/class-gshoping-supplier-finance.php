@@ -418,6 +418,7 @@ final class Gshoping_Supplier_Finance {
 					<?php submit_button( __( 'Repair missing supplier journals', 'gshoping' ), 'secondary', 'submit', false ); ?>
 				</form>
 				<?php if ( isset( $_GET['supplier_retry'] ) ) : ?>
+// translators: %1$d is the number of journals repaired; %2$d is the number that failed.
 					<p class="notice notice-info inline"><?php echo esc_html( sprintf( __( 'Supplier journal repair: %1$d posted, %2$d failed.', 'gshoping' ), isset( $_GET['supplier_retry_posted'] ) ? absint( $_GET['supplier_retry_posted'] ) : 0, isset( $_GET['supplier_retry_failed'] ) ? absint( $_GET['supplier_retry_failed'] ) : 0 ) ); ?></p>
 				<?php endif; ?>
 
