@@ -1381,7 +1381,7 @@ gshoping_integration_assert( ! in_array( $product_id, $low_stock_ids, true ), 'L
 $product->set_low_stock_amount( '7' );
 $product->save();
 
-// The scheduled digest sends once for an unchanged alert set and re-arms after recovery.
+// The scheduled digest sends once for an unchanged alert set and re-arms after all alerts recover.
 $mail_captures = array();
 $previous_recipient = get_option( 'woocommerce_notify_low_stock_recipient', false );
 update_option( 'woocommerce_notify_low_stock_recipient', get_option( 'admin_email' ) );
@@ -1393,12 +1393,31 @@ add_filter( 'pre_wp_mail', $mail_capture_callback, 10, 2 );
 delete_option( 'gshoping_low_stock_alert_fingerprint' );
 gshoping_integration_assert( true === Gshoping_Inventory::send_low_stock_digest(), 'Low-stock digest sends an email when a new low-stock set is detected' );
 gshoping_integration_assert( false === Gshoping_Inventory::send_low_stock_digest() && 1 === count( $mail_captures ), 'Low-stock digest suppresses duplicate emails for an unchanged alert set' );
-$product->set_low_stock_amount( '0' );
-$product->save();
-Gshoping_Inventory::send_low_stock_digest();
-$product->set_low_stock_amount( '7' );
-$product->save();
-gshoping_integration_assert( true === Gshoping_Inventory::send_low_stock_digest() && 2 === count( $mail_captures ), 'Low-stock digest sends a fresh alert after the previous low-stock condition has recovered' );
+
+// Recover every currently alerted product so unrelated fixtures cannot keep the digest active.
+$recovery_thresholds = array();
+foreach ( Gshoping_Inventory::get_low_stock_items( 500 ) as $recovery_item ) {
+	$recovery_product_id = $recovery_item->variation_id ? (int) $recovery_item->variation_id : (int) $recovery_item->product_id;
+	if ( isset( $recovery_thresholds[ $recovery_product_id ] ) ) {
+		continue;
+	}
+	$recovery_product = wc_get_product( $recovery_product_id );
+	if ( ! $recovery_product ) {
+		continue;
+	}
+	$recovery_thresholds[ $recovery_product_id ] = $recovery_product->get_low_stock_amount();
+	$recovery_product->set_low_stock_amount( '0' );
+	$recovery_product->save();
+}
+gshoping_integration_assert( false === Gshoping_Inventory::send_low_stock_digest(), 'Low-stock digest clears its fingerprint when every low-stock condition has recovered' );
+foreach ( $recovery_thresholds as $recovery_product_id => $recovery_threshold ) {
+	$recovery_product = wc_get_product( $recovery_product_id );
+	if ( $recovery_product ) {
+		$recovery_product->set_low_stock_amount( $recovery_threshold );
+		$recovery_product->save();
+	}
+}
+gshoping_integration_assert( true === Gshoping_Inventory::send_low_stock_digest() && 2 === count( $mail_captures ), 'Low-stock digest sends a fresh alert after all previous low-stock conditions recover' );
 remove_filter( 'pre_wp_mail', $mail_capture_callback, 10 );
 if ( false === $previous_recipient ) {
 	delete_option( 'woocommerce_notify_low_stock_recipient' );
