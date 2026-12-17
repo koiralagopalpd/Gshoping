@@ -76,7 +76,10 @@ final class Gshoping_Inventory {
 			'low_stock_digest_sent',
 			'inventory_alert',
 			0,
-			array( 'item_count' => count( $items ), 'recipient_configured' => true )
+			array(
+				'item_count'           => count( $items ),
+				'recipient_configured' => true,
+			)
 		);
 		return true;
 	}
