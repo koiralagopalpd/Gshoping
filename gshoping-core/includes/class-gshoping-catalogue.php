@@ -15,6 +15,12 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Gshoping_Catalogue {
 	/**
+	 * Barcode locks held while WooCommerce persists product objects.
+	 *
+	 * @var array<string,string>
+	 */
+	private static $barcode_save_locks = array();
+	/**
 	 * Translate commonly used catalogue labels for Nepali-admin sites.
 	 *
 	 * English remains the source language; other locales use WordPress translation packs.
@@ -88,6 +94,8 @@ final class Gshoping_Catalogue {
 		add_action( 'woocommerce_variation_options_pricing', array( __CLASS__, 'render_variation_cost_price_field' ), 10, 3 );
 		add_action( 'woocommerce_save_product_variation', array( __CLASS__, 'save_variation_cost_price' ), 10, 2 );
 		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'save_barcode' ) );
+		add_action( 'woocommerce_before_product_object_save', array( __CLASS__, 'lock_barcode_for_save' ), 10, 2 );
+		add_action( 'woocommerce_after_product_object_save', array( __CLASS__, 'release_barcode_save_lock' ), 10, 2 );
 		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'save_unit' ) );
 		add_action( 'woocommerce_admin_process_product_object', array( __CLASS__, 'save_cost_price' ) );
 		add_filter( 'manage_edit-product_columns', array( __CLASS__, 'add_catalogue_columns' ), 20 );
@@ -383,6 +391,90 @@ final class Gshoping_Catalogue {
 
 		$product->save();
 		return $product;
+	}
+
+	/**
+	 * Lock a barcode across the uniqueness check and WooCommerce product save.
+	 *
+	 * @param WC_Product      $product Product being persisted.
+	 * @param WC_Data_Store_WP $data_store WooCommerce product data store.
+	 */
+	public static function lock_barcode_for_save( $product, $data_store = null ) {
+		global $wpdb;
+		unset( $data_store );
+		if ( ! is_a( $product, 'WC_Product' ) ) {
+			return;
+		}
+		$barcode = trim( (string) $product->get_meta( '_gshoping_barcode', true ) );
+		if ( '' === $barcode ) {
+			return;
+		}
+		$lock_name = 'gshoping_barcode_' . substr( hash( 'sha256', $barcode ), 0, 40 );
+		$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
+		if ( '1' !== (string) $locked ) {
+			self::restore_barcode_before_save( $product );
+			if ( class_exists( 'WC_Admin_Meta_Boxes' ) ) {
+				WC_Admin_Meta_Boxes::add_error( __( 'The barcode is being saved by another request. Try again.', 'gshoping' ) );
+			}
+			return;
+		}
+		if ( self::barcode_exists( $barcode, $product->get_id() ) ) {
+			self::restore_barcode_before_save( $product );
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+			if ( class_exists( 'WC_Admin_Meta_Boxes' ) ) {
+				WC_Admin_Meta_Boxes::add_error( __( 'This barcode is already assigned to another product.', 'gshoping' ) );
+			}
+			return;
+		}
+		self::$barcode_save_locks[ spl_object_hash( $product ) ] = $lock_name;
+	}
+
+	/**
+	 * Release a barcode lock after WooCommerce has persisted the product.
+	 *
+	 * @param WC_Product       $product Product that was persisted.
+	 * @param WC_Data_Store_WP $data_store WooCommerce product data store.
+	 */
+	public static function release_barcode_save_lock( $product, $data_store = null ) {
+		global $wpdb;
+		unset( $data_store );
+		if ( ! is_a( $product, 'WC_Product' ) ) {
+			return;
+		}
+		$key = spl_object_hash( $product );
+		if ( ! isset( self::$barcode_save_locks[ $key ] ) ) {
+			return;
+		}
+		$lock_name = self::$barcode_save_locks[ $key ];
+		unset( self::$barcode_save_locks[ $key ] );
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+	}
+
+	/**
+	 * Restore the persisted barcode when a concurrent duplicate is detected.
+	 *
+	 * @param WC_Product $product Product being saved.
+	 */
+	private static function restore_barcode_before_save( $product ) {
+		global $wpdb;
+		$product_id = absint( $product->get_id() );
+		if ( ! $product_id ) {
+			$product->delete_meta_data( '_gshoping_barcode' );
+			return;
+		}
+		$previous = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT meta_value FROM %i WHERE post_id = %d AND meta_key = %s ORDER BY meta_id ASC LIMIT 1',
+				$wpdb->postmeta,
+				$product_id,
+				'_gshoping_barcode'
+			)
+		);
+		if ( null === $previous ) {
+			$product->delete_meta_data( '_gshoping_barcode' );
+			return;
+		}
+		$product->update_meta_data( '_gshoping_barcode', (string) $previous );
 	}
 
 	/**
