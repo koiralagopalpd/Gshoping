@@ -365,6 +365,7 @@ final class Gshoping_Purchase_Returns {
 
 		$credits = $wpdb->prefix . 'gshoping_supplier_credits';
 		$invoices = $wpdb->prefix . 'gshoping_supplier_invoices';
+		$entries = $wpdb->prefix . 'gshoping_journal_entries';
 		$applications = $wpdb->prefix . 'gshoping_supplier_credit_applications';
 		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 			return new WP_Error( 'gshoping_credit_transaction', __( 'Could not start supplier credit application.', 'gshoping' ) );
@@ -379,6 +380,18 @@ final class Gshoping_Purchase_Returns {
 		if ( (int) $credit->supplier_id !== (int) $invoice->supplier_id ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_credit_supplier_mismatch', __( 'A supplier credit can only be applied to an invoice from the same supplier.', 'gshoping' ) );
+		}
+		$credit_journal = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT id, status FROM %i WHERE source_type = %s AND source_id = %d LIMIT 1',
+				$entries,
+				'supplier_credit',
+				$credit_id
+			)
+		);
+		if ( ! $credit_journal || 'posted' !== $credit_journal->status ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_credit_journal_pending', __( 'This supplier credit cannot be applied until its accounting journal is posted. Retry supplier journals, then try again.', 'gshoping' ) );
 		}
 		$duplicate = $wpdb->get_row( $wpdb->prepare( 'SELECT id, credit_id, invoice_id, amount FROM %i WHERE request_key = %s LIMIT 1', $applications, $request_key ) );
 		if ( $duplicate ) {

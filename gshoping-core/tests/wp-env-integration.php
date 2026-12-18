@@ -2726,6 +2726,28 @@ $credit_invoice_id = Gshoping_Supplier_Finance::create_invoice(
 	)
 );
 gshoping_integration_assert( is_int( $credit_invoice_id ) && $credit_invoice_id > 0, 'Supplier credit settlement invoice is created' );
+$unposted_credit_inserted = $wpdb->insert(
+	$wpdb->prefix . 'gshoping_supplier_credits',
+	array(
+		'return_id' => (int) $partial_supplier_return + 1000000,
+		'supplier_id' => $purchase_supplier_id,
+		'credit_number' => 'SC-UNPOSTED-TEST',
+		'amount' => '5.000000',
+		'status' => 'pending',
+		'created_by' => get_current_user_id(),
+		'created_at' => current_time( 'mysql', true ),
+	),
+	array( '%d', '%d', '%s', '%f', '%s', '%d', '%s' )
+);
+$unposted_credit_id = (int) $wpdb->insert_id;
+$unposted_credit_application = Gshoping_Purchase_Returns::settle_credit( $unposted_credit_id, $credit_invoice_id, '1.00', 'integration-unposted-credit-001' );
+$unposted_credit_invoice = $wpdb->get_row( $wpdb->prepare( 'SELECT credited_amount FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_supplier_invoices', $credit_invoice_id ) );
+$unposted_credit_applications = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE credit_id = %d', $wpdb->prefix . 'gshoping_supplier_credit_applications', $unposted_credit_id ) );
+gshoping_integration_assert(
+	1 === $unposted_credit_inserted && is_wp_error( $unposted_credit_application ) && 'gshoping_credit_journal_pending' === $unposted_credit_application->get_error_code() && $unposted_credit_invoice && '0.00' === $unposted_credit_invoice->credited_amount && 0 === $unposted_credit_applications,
+	'Supplier credit cannot be applied before its accounting journal is posted'
+);
+$wpdb->delete( $wpdb->prefix . 'gshoping_supplier_credits', array( 'id' => $unposted_credit_id ), array( '%d' ) );
 $credit_application = Gshoping_Purchase_Returns::settle_credit( (int) $credit_row->id, $credit_invoice_id, '4.00', 'integration-credit-apply-001' );
 gshoping_integration_assert( is_int( $credit_application ) && $credit_application > 0, 'Supplier credit can be partially applied to an invoice' );
 $credit_replay = Gshoping_Purchase_Returns::settle_credit( (int) $credit_row->id, $credit_invoice_id, '4.00', 'integration-credit-apply-001' );
