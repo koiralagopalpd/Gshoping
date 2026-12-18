@@ -99,7 +99,7 @@ final class Gshoping_Readiness {
 			'warning',
 			__( 'Online payment methods', 'gshoping' ),
 			/* translators: %s: Comma-separated names of enabled payment gateways. */
-			! empty( $enabled_gateways ) ? sprintf( __( 'Enabled methods: %s. Verify live credentials and complete a provider-approved test transaction.', 'gshoping' ), implode( ', ', $enabled_gateways ) ) : __( 'No online payment gateway is enabled. Configure a provider only after verifying availability and fees in Nepal.', 'gshoping' ),
+			! empty( $enabled_gateways ) ? sprintf( __( 'Enabled methods: %s. Verify live credentials and complete a provider-approved test transaction.', 'gshoping' ), implode( ', ', $enabled_gateways ) ) : __( 'No online payment gateway is enabled. Configure a provider only after verifying availability and fees in Nepal, then complete a provider-approved test transaction.', 'gshoping' ),
 			admin_url( 'admin.php?page=wc-settings&tab=checkout' )
 		);
 
