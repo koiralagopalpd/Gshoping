@@ -1315,6 +1315,9 @@ final class Gshoping_POS {
 		$split_raw      = isset( $_POST['split_payments'] ) ? sanitize_text_field( wp_unslash( $_POST['split_payments'] ) ) : '[]';
 		$split_payments = json_decode( $split_raw, true );
 		$request_key    = isset( $_POST['request_key'] ) ? sanitize_text_field( wp_unslash( $_POST['request_key'] ) ) : '';
+		if ( '' === $request_key ) {
+			wp_send_json_error( array( 'message' => __( 'The checkout request key is missing. Refresh the POS screen and try again.', 'gshoping' ) ), 400 );
+		}
 		$result         = self::checkout( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments, $request_key );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ), 400 );
