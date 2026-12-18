@@ -4,7 +4,7 @@
 
 This guide describes the current development build for **one physical store (Main Store)** with a WooCommerce online storefront. Multi-branch functionality is deferred.
 
-**Current release: 0.1.0-dev / database schema 23. Production use is not approved.** Use a disposable or staging site with synthetic products, customers and orders until mobile/printer/scanner acceptance, owner acceptance, production recovery rehearsal, payment-provider onboarding and Nepal tax/IRD/CBMS verification are complete.
+**Current release: 0.1.0-dev / database schema 24. Production use is not approved.** Use a disposable or staging site with synthetic products, customers and orders until mobile/printer/scanner acceptance, owner acceptance, production recovery rehearsal, payment-provider onboarding and Nepal tax/IRD/CBMS verification are complete.
 
 Gshoping POS tenders record how a cashier says a customer paid; they do not themselves charge a bank card or initiate an external gateway refund. A Gshoping receipt is not an IRD/CBMS tax invoice.
 
@@ -23,7 +23,7 @@ Installation:
 2. Upload the `gshoping-core` plugin folder or its ZIP through WordPress Admin → Plugins → Add New → Upload Plugin.
 3. Activate **Gshoping Core**.
 4. Confirm the Gshoping, Inventory and Point of Sale administration pages are available to the appropriate roles.
-5. Confirm the initial **Main Store** exists and the Gshoping database option is schema version `23`.
+5. Confirm the initial **Main Store** exists and the Gshoping database option is schema version `24`.
 6. Open the Store readiness page and review each warning/critical item. The page reports configuration; it does not configure settings or certify legal compliance.
 
 Activation creates or upgrades Gshoping tables additively and reconciles the staff capability roles. Later plugin requests automatically run the additive installer when the stored schema version differs. Deactivation and uninstall preserve business records.
@@ -140,7 +140,7 @@ Before every plugin update or schema upgrade:
 4. Store encrypted copies outside the public web root and retain an off-site copy.
 5. Test restoration on a separate staging site.
 
-After an update, confirm the plugin loads, schema version is `23`, the Main Store and existing records remain, and the stock, POS, purchasing and accounting screens open. Run sample transactions only on staging.
+After an update, confirm the plugin loads, schema version is `24`, the Main Store and existing records remain, and the stock, POS, purchasing and accounting screens open. Run sample transactions only on staging.
 
 Follow [docs/backup-restore.md](backup-restore.md) for the full recovery checklist. The CI database export/import test does not prove that production uploads, configuration or hosting storage can be restored. Do not restore a backup over the live shop as a test.
 
