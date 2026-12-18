@@ -2223,6 +2223,66 @@ wp_set_current_user( 1 );
 
 
 
+// POS finalization recovery must restore only stock deducted by its own pending POS order.
+$recovery_product = new WC_Product_Simple();
+$recovery_product->set_name( 'Gshoping POS Recovery Sample' );
+$recovery_product->update_meta_data( '_gshoping_cost_price', '2.00' );
+$recovery_product->set_status( 'publish' );
+$recovery_product_id = $recovery_product->save();
+$recovery_opening = Gshoping_Inventory::record_movement(
+	array(
+		'branch_id'     => $main_branch_id,
+		'product_id'    => $recovery_product_id,
+		'movement_type' => 'opening',
+		'quantity'      => '5',
+		'note'          => 'POS recovery test opening stock',
+	)
+);
+gshoping_integration_assert( is_int( $recovery_opening ), 'POS recovery fixture receives opening stock' );
+$recovery_order = wc_create_order(
+	array(
+		'status'      => 'pending',
+		'created_via' => 'gshoping_pos',
+	)
+);
+$recovery_order->add_product( wc_get_product( $recovery_product_id ), 2 );
+$recovery_order->update_meta_data( '_gshoping_pos_stock_recorded', 'yes' );
+$recovery_order->save();
+$recovery_batch = Gshoping_Inventory::record_sale_batch(
+	$main_branch_id,
+	array(
+		array(
+			'product_id' => $recovery_product_id,
+			'quantity'   => '2',
+		),
+	),
+	'pos-order-' . $recovery_order->get_id(),
+	'pos_order',
+	$recovery_order->get_id()
+);
+gshoping_integration_assert( is_array( $recovery_batch ) && 1 === count( $recovery_batch ), 'POS recovery fixture commits its original stock batch' );
+gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $recovery_product_id ), 'POS recovery fixture deducts the original sale quantity' );
+$recovery_movement = Gshoping_Inventory::record_pos_recovery_movement(
+	$recovery_order->get_id(),
+	$main_branch_id,
+	$recovery_product_id,
+	0,
+	'2'
+);
+gshoping_integration_assert( is_int( $recovery_movement ) && 5.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $recovery_product_id ), 'Validated POS finalization recovery restores the original deducted quantity' );
+$duplicate_recovery = Gshoping_Inventory::record_pos_recovery_movement(
+	$recovery_order->get_id(),
+	$main_branch_id,
+	$recovery_product_id,
+	0,
+	'2'
+);
+gshoping_integration_assert(
+	is_wp_error( $duplicate_recovery ) && 'gshoping_pos_recovery_exceeds_sale' === $duplicate_recovery->get_error_code()
+		&& 5.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $recovery_product_id ),
+	'POS recovery cannot restore the same sale quantity twice'
+);
+
 $cashier_user_id = wp_insert_user(
 	array(
 		'user_login' => 'gshoping-integration-cashier',
