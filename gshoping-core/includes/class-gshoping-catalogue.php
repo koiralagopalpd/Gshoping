@@ -178,7 +178,7 @@ final class Gshoping_Catalogue {
 				'show_option_all' => __( 'All brands', 'gshoping' ),
 				'hide_empty'      => false,
 				'hierarchical'    => false,
-				'selected'        => isset( $_GET['product_brand'] ) ? absint( $_GET['product_brand'] ) : 0,
+				'selected'        => isset( $_GET['product_brand'] ) && is_scalar( $_GET['product_brand'] ) ? absint( $_GET['product_brand'] ) : 0,
 				'value_field'     => 'term_id',
 			)
 		);
