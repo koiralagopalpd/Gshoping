@@ -106,6 +106,8 @@ The customer-facing pages use WooCommerce data and checkout. The available short
 
 Order managers can record fulfilment states, carrier, tracking number/link and customer-visible notes. Verify shipping zones, rates, email notifications and actual delivery coverage with sample orders before launch. Live carrier APIs are not included.
 
+Follow [`docs/SHIPPING-SETUP.md`](SHIPPING-SETUP.md) to create specific-first zones, configure only owner-approved NPR rates, keep the unmatched-destination zone closed when service is unavailable, and run the destination acceptance matrix.
+
 ## 8. Returns, refunds and customer credits
 
 - Process online order refunds through the WooCommerce order/refund workflow. Gshoping restores only the eligible sold quantity and prevents duplicate refund processing.
