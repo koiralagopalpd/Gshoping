@@ -224,8 +224,8 @@ final class Gshoping_Admin {
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Gshoping Retail Management', 'gshoping' ); ?></h1>
-			<p><?php echo esc_html__( 'Core foundation is installed. Operational modules are being developed in the documented roadmap order.', 'gshoping' ); ?></p>
-			<div class="notice notice-info inline"><p><?php echo esc_html__( 'Development mode: do not use for live sales, stock valuation or tax invoices yet.', 'gshoping' ); ?></p></div>
+			<p><?php echo esc_html__( 'Core operational modules are implemented. Complete the documented shop setup, release acceptance and external provider checks before go-live.', 'gshoping' ); ?></p>
+			<div class="notice notice-info inline"><p><?php echo esc_html__( 'Pre-launch checks remain: verify shop settings, payment and delivery providers, backups, owner acceptance and local tax requirements. Gshoping receipts and management invoices are not IRD/CBMS tax invoices.', 'gshoping' ); ?></p></div>
 			<table class="widefat striped" style="max-width:640px">
 				<tbody>
 					<tr><th><?php echo esc_html__( 'Active stores', 'gshoping' ); ?></th><td><?php echo esc_html( number_format_i18n( $branch_count ) ); ?></td></tr>

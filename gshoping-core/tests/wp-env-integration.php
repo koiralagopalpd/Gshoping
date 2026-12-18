@@ -3259,8 +3259,17 @@ $_GET = $bank_render_original_get;
 gshoping_integration_assert( false !== strpos( $bank_reconciliation_html, 'Bank statement reconciliation' ) && false !== strpos( $bank_reconciliation_html, 'Create statement period' ), 'Bank reconciliation admin page renders the statement form' );
 gshoping_integration_assert( false !== strpos( $bank_reconciliation_html, 'Imported statement transactions' ) && false !== strpos( $bank_reconciliation_html, 'Integration bank deposit' ), 'Bank reconciliation page displays imported statement lines and their match state' );
 
-// Render the inventory admin page with live WooCommerce products and ledger entries.
+// Render the dashboard and inventory pages with live WooCommerce products and ledger entries.
 include_once ABSPATH . 'wp-admin/includes/template.php';
+ob_start();
+Gshoping_Admin::render_dashboard();
+$dashboard_page_html = ob_get_clean();
+gshoping_integration_assert(
+	false !== strpos( $dashboard_page_html, 'Core operational modules are implemented' ) &&
+	false !== strpos( $dashboard_page_html, 'Pre-launch checks remain' ) &&
+	false === strpos( $dashboard_page_html, 'Operational modules are being developed' ),
+	'Dashboard accurately separates implemented modules from outstanding pre-launch checks'
+);
 ob_start();
 Gshoping_Admin::render_inventory_page();
 $inventory_page_html = ob_get_clean();
