@@ -212,12 +212,20 @@ final class Gshoping_Supplier_Finance {
 		$payment_id = (int) $wpdb->insert_id;
 		$journal_id = Gshoping_Accounting::post_supplier_payment( $payment_id, $invoice_id, substr( $now, 0, 10 ), $amount, $method );
 		if ( is_wp_error( $journal_id ) ) {
-			$wpdb->query( 'START TRANSACTION' );
-			$wpdb->delete( $payments, array( 'id' => $payment_id ), array( '%d' ) );
+			if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+				Gshoping_Audit::record(
+					'supplier_payment_compensation_failed',
+					'supplier_payment',
+					$payment_id,
+					array( 'error_code' => $journal_id->get_error_code(), 'reason' => 'transaction_start_failed' )
+				);
+				return new WP_Error( 'gshoping_payment_compensation_failed', __( 'The payment was saved but its accounting journal failed and automatic rollback could not start. Run the supplier journal repair and review this payment.', 'gshoping' ) );
+			}
+			$deleted_payment = $wpdb->delete( $payments, array( 'id' => $payment_id ), array( '%d' ) );
 			$rollback_paid = max( 0, round( $new_paid - (float) $amount, 2 ) );
 			$rollback_settled = $rollback_paid + (float) $invoice->credited_amount;
 			$rollback_status = $rollback_settled >= (float) $invoice->amount - 0.00001 ? 'paid' : ( $rollback_settled > 0 ? 'partial' : 'unpaid' );
-			$wpdb->update(
+			$updated_invoice = $wpdb->update(
 				$invoices,
 				array(
 					'paid_amount' => wc_format_decimal( $rollback_paid, 2 ),
@@ -227,7 +235,26 @@ final class Gshoping_Supplier_Finance {
 				array( '%f', '%s' ),
 				array( '%d' )
 			);
-			$wpdb->query( 'COMMIT' );
+			if ( 1 !== $deleted_payment || false === $updated_invoice ) {
+				$wpdb->query( 'ROLLBACK' );
+				Gshoping_Audit::record(
+					'supplier_payment_compensation_failed',
+					'supplier_payment',
+					$payment_id,
+					array( 'error_code' => $journal_id->get_error_code(), 'reason' => 'source_rollback_failed' )
+				);
+				return new WP_Error( 'gshoping_payment_compensation_failed', __( 'The payment journal failed and automatic source rollback was incomplete. Run the supplier journal repair and reconcile this payment.', 'gshoping' ) );
+			}
+			if ( false === $wpdb->query( 'COMMIT' ) ) {
+				$wpdb->query( 'ROLLBACK' );
+				Gshoping_Audit::record(
+					'supplier_payment_compensation_failed',
+					'supplier_payment',
+					$payment_id,
+					array( 'error_code' => $journal_id->get_error_code(), 'reason' => 'transaction_commit_failed' )
+				);
+				return new WP_Error( 'gshoping_payment_compensation_failed', __( 'The payment journal failed and its source rollback could not be committed. Run the supplier journal repair and reconcile this payment.', 'gshoping' ) );
+			}
 			return $journal_id;
 		}
 		Gshoping_Audit::record(
