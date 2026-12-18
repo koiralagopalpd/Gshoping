@@ -1,0 +1,115 @@
+<%- include('partials/header') %>
+<style>
+  .gshoping-storefront{max-width:1200px;margin:0 auto;padding:24px 16px;color:#202124}
+  .gshoping-storefront__header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
+  .gshoping-storefront__title{margin:0;font-size:clamp(1.6rem,4vw,2.4rem)}
+  .gshoping-storefront__search{display:flex;gap:8px;max-width:100%;width:420px}
+  .gshoping-storefront__search input{min-width:0;flex:1;padding:11px;border:1px solid #c9cdd2;border-radius:8px}
+  .gshoping-storefront__search button,.gshoping-storefront__button{display:inline-block;padding:10px 14px;border:0;border-radius:8px;background:#1769aa;color:#fff;text-decoration:none;cursor:pointer;font-size:14px}
+  .gshoping-storefront__filters{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 22px}
+  .gshoping-storefront__filters select{min-width:150px;max-width:100%;padding:10px;border:1px solid #c9cdd2;border-radius:8px;background:#fff}
+  .gshoping-storefront__pagination{display:flex;justify-content:center;gap:8px;margin:24px 0}
+  .gshoping-storefront__pagination a,.gshoping-storefront__pagination span{padding:8px 12px;border:1px solid #d8dce1;border-radius:7px;text-decoration:none;color:inherit}
+  .gshoping-storefront__pagination .current{background:#1769aa;color:#fff;border-color:#1769aa}
+  .gshoping-storefront__categories{display:flex;gap:10px;overflow-x:auto;padding:4px 0 18px;margin:0 0 18px;list-style:none}
+  .gshoping-storefront__categories a{display:block;white-space:nowrap;padding:9px 14px;border:1px solid #d8dce1;border-radius:20px;text-decoration:none;color:inherit}
+  .gshoping-storefront__categories a.is-selected{background:#1769aa;color:#fff;border-color:#1769aa}
+  .gshoping-storefront__grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+  .gshoping-storefront__card{min-width:0;border:1px solid #e1e4e8;border-radius:12px;padding:12px;background:#fff;display:flex;flex-direction:column}
+  .gshoping-storefront__image{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;overflow:hidden;background:#f5f6f7;border-radius:8px;color:#646970;text-decoration:none;font-size:12px;text-align:center;padding:12px}
+  .gshoping-storefront__name{font-size:1rem;line-height:1.4;margin:12px 0 6px}
+  .gshoping-storefront__name a{text-decoration:none;color:inherit}
+  .gshoping-storefront__meta{font-size:12px;color:#646970;margin-bottom:6px}
+  .gshoping-storefront__price{display:block;margin-bottom:12px;font-weight:600}
+  .gshoping-storefront__empty{padding:24px;border:1px dashed #c9cdd2;border-radius:10px}
+  @media(max-width:900px){.gshoping-storefront__grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media(max-width:600px){.gshoping-storefront{padding:16px 10px}.gshoping-storefront__grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.gshoping-storefront__card{padding:8px}.gshoping-storefront__search{width:100%}}
+</style>
+
+<section class="gshoping-storefront" aria-label="Online shop">
+  <header class="gshoping-storefront__header">
+    <h1 class="gshoping-storefront__title"><%= storeConfig.shopName %></h1>
+    <form class="gshoping-storefront__search" method="get" action="/">
+      <label class="screen-reader-text" for="gshoping-storefront-search">Search products</label>
+      <input id="gshoping-storefront-search" type="search" name="gshoping_search" value="<%= search %>" placeholder="Search products, SKU or barcode…">
+      <button type="submit">Search</button>
+    </form>
+  </header>
+
+  <nav aria-label="Product categories">
+    <ul class="gshoping-storefront__categories">
+      <li><a href="/" class="<%= !categoryId ? 'is-selected' : '' %>">All products</a></li>
+      <% categories.forEach(cat => { %>
+        <li><a href="/?gshoping_category=<%= cat.id %>" class="<%= categoryId === cat.id ? 'is-selected' : '' %>"><%= cat.name %></a></li>
+      <% }) %>
+    </ul>
+  </nav>
+
+  <form class="gshoping-storefront__filters" method="get" action="/">
+    <% if (search) { %>
+      <input type="hidden" name="gshoping_search" value="<%= search %>">
+    <% } %>
+    <% if (categoryId) { %>
+      <input type="hidden" name="gshoping_category" value="<%= categoryId %>">
+    <% } %>
+    <label class="screen-reader-text" for="gshoping-storefront-brand">Filter by brand</label>
+    <select id="gshoping-storefront-brand" name="gshoping_brand" onchange="this.form.submit()">
+      <option value="">All brands</option>
+      <% brands.forEach(b => { %>
+        <option value="<%= b.id %>" <%= brandId === b.id ? 'selected' : '' %>><%= b.name %></option>
+      <% }) %>
+    </select>
+
+    <label class="screen-reader-text" for="gshoping-storefront-sort">Sort products</label>
+    <select id="gshoping-storefront-sort" name="gshoping_sort" onchange="this.form.submit()">
+      <option value="newest" <%= sort === 'newest' ? 'selected' : '' %>>Newest first</option>
+      <option value="price_low" <%= sort === 'price_low' ? 'selected' : '' %>>Price: low to high</option>
+      <option value="price_high" <%= sort === 'price_high' ? 'selected' : '' %>>Price: high to low</option>
+      <option value="name" <%= sort === 'name' ? 'selected' : '' %>>Name: A to Z</option>
+    </select>
+  </form>
+
+  <h2><%= activeCategory ? activeCategory.name : (activeBrand ? activeBrand.name : (search ? 'Search results' : 'Latest products')) %></h2>
+
+  <% if (!products.length) { %>
+    <p class="gshoping-storefront__empty">No products are available for this selection yet.</p>
+  <% } else { %>
+    <div class="gshoping-storefront__grid">
+      <% products.forEach(product => { %>
+        <article class="gshoping-storefront__card">
+          <a class="gshoping-storefront__image" href="/product/<%= product.id %>">
+            <div>
+              <strong><%= product.sku %></strong><br>
+              <span><%= product.category %></span>
+            </div>
+          </a>
+          <h3 class="gshoping-storefront__name"><a href="/product/<%= product.id %>"><%= product.name %></a></h3>
+          <div class="gshoping-storefront__meta"><%= product.brand %> · Stock: <%= product.stock %> <%= product.unit %></div>
+          <span class="gshoping-storefront__price"><%= money(product.price) %></span>
+          <form method="post" action="/cart/add" style="margin-top:auto">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="product_id" value="<%= product.id %>">
+            <input type="hidden" name="quantity" value="1">
+            <input type="hidden" name="redirect" value="cart">
+            <button type="submit" class="gshoping-storefront__button" <%= product.stock <= 0 ? 'disabled' : '' %>>
+              <%= product.stock > 0 ? 'Add to cart' : 'Out of stock' %>
+            </button>
+          </form>
+        </article>
+      <% }) %>
+    </div>
+  <% } %>
+
+  <% if (totalPages > 1) { %>
+    <nav class="gshoping-storefront__pagination" aria-label="Product pages">
+      <% for (let p = 1; p <= totalPages; p++) { %>
+        <% if (p === page) { %>
+          <span class="current"><%= p %></span>
+        <% } else { %>
+          <a href="/?gshoping_page=<%= p %>&gshoping_search=<%= encodeURIComponent(search) %>&gshoping_category=<%= categoryId || '' %>&gshoping_brand=<%= brandId || '' %>&gshoping_sort=<%= sort %>"><%= p %></a>
+        <% } %>
+      <% } %>
+    </nav>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

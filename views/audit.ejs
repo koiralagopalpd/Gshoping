@@ -1,0 +1,32 @@
+<%- include('partials/header') %>
+<div class="wrap">
+  <h1>Audit log</h1>
+  <p>Operational events recorded across POS, inventory, accounting, and purchasing.</p>
+  <table class="widefat striped">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>User</th>
+        <th>Role</th>
+        <th>Action</th>
+        <th>Object</th>
+        <th>Details</th>
+        <th>Timestamp</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% logs.forEach(log => { %>
+        <tr>
+          <td><%= log.id %></td>
+          <td><%= log.user %></td>
+          <td><code><%= log.role || 'guest' %></code></td>
+          <td><code><%= log.action %></code></td>
+          <td><%= log.object_type %> #<%= log.object_id %></td>
+          <td><code><%= JSON.stringify(log.details) %></code></td>
+          <td><%= log.created_at %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+<%- include('partials/footer') %>

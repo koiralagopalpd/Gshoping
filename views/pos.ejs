@@ -1,0 +1,256 @@
+<%- include('partials/header') %>
+<div class="wrap gshoping-pos">
+  <h1>Point of Sale</h1>
+  <section class="gshoping-pos-register" aria-label="Cash register session">
+    <% if (activeSession) { %>
+      <strong>Register session #<%= activeSession.id %> is open</strong>
+      <span>Opening cash: <%= money(activeSession.opening_cash) %></span>
+      <span>Cash sales: <%= money(activeSession.cash_sales) %></span>
+      <label for="gshoping-pos-counted-cash">Cash counted at closing</label>
+      <input id="gshoping-pos-counted-cash" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00">
+      <button type="button" class="button" id="gshoping-pos-close-session">Close register</button>
+    <% } else { %>
+      <strong>Register is closed</strong>
+      <label for="gshoping-pos-opening-cash">Opening cash float</label>
+      <input id="gshoping-pos-opening-cash" type="number" min="0" step="0.01" inputmode="decimal" value="0.00">
+      <button type="button" class="button button-primary" id="gshoping-pos-open-session">Open register</button>
+    <% } %>
+    <span id="gshoping-pos-register-message" role="status" aria-live="polite"></span>
+  </section>
+  <p>Parked sales are saved to this register session and can be resumed by the same cashier.</p>
+
+  <div class="gshoping-pos-layout">
+    <section class="gshoping-pos-products">
+      <label for="gshoping-pos-code">Barcode / SKU</label>
+      <div class="gshoping-pos-search">
+        <input id="gshoping-pos-code" type="text" autocomplete="off" placeholder="Scan barcode or type SKU…">
+        <button type="button" class="button button-primary" id="gshoping-pos-find">Find product</button>
+      </div>
+      <p class="description">Most USB/Bluetooth scanners work as a keyboard and send Enter after scanning.</p>
+      <div id="gshoping-pos-message" role="status" aria-live="polite"></div>
+      <div id="gshoping-pos-result" class="gshoping-pos-result" hidden></div>
+
+      <h3 style="margin-top:20px">Quick Lookup Reference</h3>
+      <table class="widefat striped" style="font-size:12px">
+        <thead><tr><th>Product</th><th>SKU</th><th>Barcode</th><th>Stock</th><th></th></tr></thead>
+        <tbody>
+          <% sampleProducts.forEach(p => { %>
+            <tr>
+              <td><%= p.name %></td>
+              <td><code><%= p.sku %></code></td>
+              <td><code><%= p.barcode %></code></td>
+              <td><%= p.stock %></td>
+              <td><button type="button" class="button gshoping-quick-pick" data-code="<%= p.sku %>">Pick</button></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="gshoping-pos-cart">
+      <h2>Current cart</h2>
+      <div class="gshoping-pos-park-controls">
+        <input id="gshoping-pos-park-label" type="text" maxlength="190" placeholder="Customer name / short note (optional)">
+        <button type="button" class="button" id="gshoping-pos-park-sale" <%= !activeSession ? 'disabled' : '' %>>Park sale</button>
+        <button type="button" class="button" id="gshoping-pos-refresh-parked">Show parked sales</button>
+      </div>
+      <div id="gshoping-pos-parked-sales" aria-live="polite"></div>
+      <div class="gshoping-pos-cart-scroll">
+        <table class="widefat striped">
+          <thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th><th></th></tr></thead>
+          <tbody id="gshoping-pos-cart-lines"><tr><td colspan="5">Cart is empty.</td></tr></tbody>
+        </table>
+      </div>
+      <p class="gshoping-pos-total"><strong>Subtotal:</strong> <span id="gshoping-pos-subtotal">0.00</span></p>
+      <div class="gshoping-pos-payment">
+        <label for="gshoping-pos-payment-method">Payment method</label>
+        <select id="gshoping-pos-payment-method">
+          <option value="cash">Cash</option>
+          <option value="card">Card</option>
+          <option value="bank_transfer">Bank transfer</option>
+          <option value="other">Other</option>
+          <option value="split">Split payment</option>
+        </select>
+
+        <label for="gshoping-pos-discount-type">Discount<%= !canDiscount ? ' (Manager/Owner only)' : '' %></label>
+        <div>
+          <select id="gshoping-pos-discount-type" <%= !canDiscount ? 'disabled' : '' %>>
+            <option value="none">No discount</option>
+            <option value="fixed">Fixed amount</option>
+            <option value="percent">Percentage</option>
+          </select>
+          <input id="gshoping-pos-discount-value" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" <%= !canDiscount ? 'disabled' : '' %>>
+        </div>
+
+        <label for="gshoping-pos-split-one">Split tender 1</label>
+        <div>
+          <select id="gshoping-pos-split-method-one">
+            <option value="cash">Cash</option>
+            <option value="card">Card</option>
+            <option value="bank_transfer">Bank transfer</option>
+            <option value="other">Other</option>
+          </select>
+          <input id="gshoping-pos-split-one" type="number" min="0" step="0.01" placeholder="Amount">
+        </div>
+
+        <label for="gshoping-pos-split-two">Split tender 2</label>
+        <div>
+          <select id="gshoping-pos-split-method-two">
+            <option value="card">Card</option>
+            <option value="cash">Cash</option>
+            <option value="bank_transfer">Bank transfer</option>
+            <option value="other">Other</option>
+          </select>
+          <input id="gshoping-pos-split-two" type="number" min="0" step="0.01" placeholder="Amount">
+        </div>
+
+        <label for="gshoping-pos-cash-received">Cash received (cash only)</label>
+        <input id="gshoping-pos-cash-received" type="number" min="0" step="0.01" inputmode="decimal">
+
+        <button type="button" class="button button-primary button-hero" id="gshoping-pos-checkout" <%= !activeSession ? 'disabled' : '' %>>Complete sale</button>
+        <div id="gshoping-pos-receipt" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<style>
+  .gshoping-pos-register{display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:12px;margin:14px 0}.gshoping-pos-register input{max-width:150px;min-height:36px;padding:4px 8px;border:1px solid #8c8f94;border-radius:4px}.gshoping-pos-park-controls{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.gshoping-pos-park-controls input{min-width:180px;min-height:36px;padding:4px 8px;border:1px solid #8c8f94;border-radius:4px}#gshoping-pos-parked-sales{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}#gshoping-pos-parked-sales button{margin:2px}.gshoping-pos-layout{display:grid;grid-template-columns:minmax(280px,0.95fr) minmax(420px,1.35fr);gap:18px;margin-top:18px}
+  .gshoping-pos-products,.gshoping-pos-cart{background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:18px;min-width:0}
+  .gshoping-pos-products label{display:block;font-weight:600;margin-bottom:8px}
+  .gshoping-pos-search{display:flex;gap:8px}
+  .gshoping-pos-search input{flex:1;min-width:0;min-height:42px;font-size:18px;padding:4px 10px;border:1px solid #8c8f94;border-radius:4px}
+  .gshoping-pos-search button{min-height:42px}
+  .gshoping-pos-result{margin-top:16px;padding:14px;border:1px solid #dcdcde;border-radius:6px}
+  .gshoping-pos-result h3{margin:0 0 8px}
+  .gshoping-pos-result button{margin-top:10px}
+  .gshoping-pos-cart-scroll{overflow-x:auto}
+  .gshoping-pos-cart table{min-width:480px}
+  .gshoping-pos-cart input{width:72px;padding:4px;border:1px solid #8c8f94;border-radius:4px}
+  .gshoping-pos-total{text-align:right;font-size:20px;margin-top:18px}
+  .gshoping-pos-payment{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px;align-items:end}
+  .gshoping-pos-payment select,.gshoping-pos-payment input{min-height:40px;width:100%;padding:4px 8px;border:1px solid #8c8f94;border-radius:4px}.gshoping-pos-payment>div{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .gshoping-pos-payment button,#gshoping-pos-receipt{grid-column:1/-1}
+  #gshoping-pos-receipt{font-weight:600;margin-top:10px}
+  #gshoping-pos-message{margin-top:10px}
+  #gshoping-pos-message.is-error{color:#b32d2e}
+  @media(max-width:900px){.gshoping-pos-layout{grid-template-columns:1fr}.gshoping-pos-cart{order:2}.gshoping-pos-search{flex-wrap:wrap}.gshoping-pos-search input{flex-basis:100%}}
+</style>
+
+<script>
+(function(){
+  const input=document.getElementById('gshoping-pos-code');
+  const findButton=document.getElementById('gshoping-pos-find');
+  const checkoutButton=document.getElementById('gshoping-pos-checkout');
+  const registerMessage=document.getElementById('gshoping-pos-register-message');
+  const openSessionButton=document.getElementById('gshoping-pos-open-session');
+  const closeSessionButton=document.getElementById('gshoping-pos-close-session');
+  const parkButton=document.getElementById('gshoping-pos-park-sale');
+  const parkedSalesBox=document.getElementById('gshoping-pos-parked-sales');
+  const parkLabel=document.getElementById('gshoping-pos-park-label');
+  const refreshParkedButton=document.getElementById('gshoping-pos-refresh-parked');
+  const paymentMethod=document.getElementById('gshoping-pos-payment-method');
+  const cashReceived=document.getElementById('gshoping-pos-cash-received');
+  const discountType=document.getElementById('gshoping-pos-discount-type');
+  const discountValue=document.getElementById('gshoping-pos-discount-value');
+  const splitOne=document.getElementById('gshoping-pos-split-one');
+  const splitTwo=document.getElementById('gshoping-pos-split-two');
+  const splitMethodOne=document.getElementById('gshoping-pos-split-method-one');
+  const splitMethodTwo=document.getElementById('gshoping-pos-split-method-two');
+  splitOne.disabled=true;splitTwo.disabled=true;
+  const receipt=document.getElementById('gshoping-pos-receipt');
+  const resultBox=document.getElementById('gshoping-pos-result');
+  const message=document.getElementById('gshoping-pos-message');
+  const lines=document.getElementById('gshoping-pos-cart-lines');
+  const subtotal=document.getElementById('gshoping-pos-subtotal');
+  const cart=new Map();
+  const ajaxUrl='/api/pos';
+  const csrfToken=<%- JSON.stringify(csrfToken) %>;
+  let lastProduct=null;
+  function money(value){return Number(value).toFixed(2)}
+  function showMessage(text,error){message.textContent=text;message.className=error?'is-error':''}
+  function renderCart(){
+    lines.replaceChildren();
+    let sum=0;
+    if(!cart.size){const row=document.createElement('tr');const cell=document.createElement('td');cell.colSpan=5;cell.textContent='Cart is empty.';row.append(cell);lines.append(row)}
+    cart.forEach((item,key)=>{
+      const row=document.createElement('tr');
+      const name=document.createElement('td');name.textContent=item.name;
+      const qtyCell=document.createElement('td');const qty=document.createElement('input');qty.type='number';qty.min='0.001';qty.step='0.001';qty.value=item.qty;qty.addEventListener('change',()=>{item.qty=Math.max(0.001,Number(qty.value)||0.001);renderCart()});qtyCell.append(qty);
+      const price=document.createElement('td');price.textContent=money(item.price);
+      const total=document.createElement('td');total.textContent=money(item.price*item.qty);sum+=item.price*item.qty;
+      const removeCell=document.createElement('td');const remove=document.createElement('button');remove.type='button';remove.className='button-link-delete';remove.textContent='Remove';remove.addEventListener('click',()=>{cart.delete(key);renderCart()});removeCell.append(remove);
+      row.append(name,qtyCell,price,total,removeCell);lines.append(row);
+    });
+    subtotal.textContent=money(sum);
+  }
+  function addProduct(product){
+    const key=product.product_id+':'+product.variation_id;
+    if(cart.has(key)){cart.get(key).qty+=1}else{cart.set(key,{...product,price:Number(product.price),qty:1})}
+    renderCart();showMessage('Added to cart preview.',false);input.value='';input.focus();
+  }
+  async function lookup(){
+    const code=input.value.trim();if(!code){showMessage('Scan or enter a barcode/SKU first.',true);input.focus();return}
+    findButton.disabled=true;showMessage('Searching…',false);
+    try{
+      const body=new URLSearchParams({action:'gshoping_pos_lookup',code:code});
+      const response=await fetch(ajaxUrl,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','X-CSRF-Token':csrfToken},body});
+      const payload=await response.json();
+      if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Product lookup failed.');
+      lastProduct=payload.data;resultBox.replaceChildren();
+      const title=document.createElement('h3');title.textContent=lastProduct.name;
+      const detail=document.createElement('p');detail.textContent='SKU: '+(lastProduct.sku||'—')+' · Barcode: '+(lastProduct.barcode||'—')+' · Stock: '+lastProduct.stock+' '+(lastProduct.unit||'');
+      const price=document.createElement('p');price.textContent='Price: '+lastProduct.price_html;
+      const add=document.createElement('button');add.type='button';add.className='button button-primary';add.textContent='Add to cart';add.addEventListener('click',()=>addProduct(lastProduct));
+      resultBox.append(title,detail,price,add);resultBox.hidden=false;showMessage('',false);
+      if(input.value.trim()===code)input.select();
+    }catch(error){resultBox.hidden=true;showMessage(error.message,true)}
+    finally{findButton.disabled=false}
+  }
+  document.querySelectorAll('.gshoping-quick-pick').forEach(btn=>{
+    btn.addEventListener('click',()=>{input.value=btn.dataset.code;lookup()});
+  });
+  async function registerRequest(action,values){
+    const body=new URLSearchParams({action:action,...values});
+    const response=await fetch(ajaxUrl,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','X-CSRF-Token':csrfToken},body});
+    const payload=await response.json();
+    if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Register request failed.');
+    return payload.data;
+  }
+  if(openSessionButton){openSessionButton.addEventListener('click',async()=>{openSessionButton.disabled=true;try{await registerRequest('gshoping_pos_open_session',{opening_cash:document.getElementById('gshoping-pos-opening-cash').value});window.location.reload()}catch(error){registerMessage.textContent=error.message;openSessionButton.disabled=false}})}
+  if(closeSessionButton){closeSessionButton.addEventListener('click',async()=>{if(cart.size){showMessage('Park or complete the current cart before closing the register.',true);return}closeSessionButton.disabled=true;try{const result=await registerRequest('gshoping_pos_close_session',{counted_cash:document.getElementById('gshoping-pos-counted-cash').value});registerMessage.textContent='Expected: '+result.expected_cash+' · Counted: '+result.counted_cash+' · Difference: '+result.cash_difference;setTimeout(()=>window.location.reload(),3500)}catch(error){registerMessage.textContent=error.message;closeSessionButton.disabled=false}})}
+  async function loadParkedSales(){
+    try{
+      const parked=await registerRequest('gshoping_pos_list_parked',{});
+      parkedSalesBox.replaceChildren();
+      if(!parked.length){parkedSalesBox.textContent='No parked sales in this session.';return}
+      parked.forEach(sale=>{const button=document.createElement('button');button.type='button';button.className='button';button.textContent=(sale.label||('Parked sale #'+sale.id))+' · '+sale.created_at;button.addEventListener('click',async()=>{button.disabled=true;try{const restored=await registerRequest('gshoping_pos_resume_sale',{parked_id:String(sale.id)});cart.clear();restored.items.forEach(item=>{const key=item.product_id+':'+item.variation_id;cart.set(key,{...item,price:Number(item.price),qty:Number(item.quantity)})});discountType.value=restored.discount_type;discountValue.value=restored.discount_value;renderCart();loadParkedSales();showMessage('Parked sale restored.',false)}catch(error){showMessage(error.message,true);button.disabled=false}});parkedSalesBox.append(button)})
+    }catch(error){parkedSalesBox.textContent=error.message}
+  }
+  if(parkButton){parkButton.addEventListener('click',async()=>{if(!cart.size){showMessage('Add at least one product before parking.',true);return}parkButton.disabled=true;try{const items=Array.from(cart.values()).map(item=>({product_id:item.product_id,variation_id:item.variation_id,quantity:item.qty}));await registerRequest('gshoping_pos_park_sale',{items:JSON.stringify(items),discount_type:discountType.value,discount_value:discountValue.value,label:parkLabel.value});cart.clear();renderCart();parkLabel.value='';discountType.value='none';discountValue.value='';showMessage('Sale parked successfully.',false);loadParkedSales()}catch(error){showMessage(error.message,true)}finally{parkButton.disabled=false}})}
+  if(refreshParkedButton){refreshParkedButton.addEventListener('click',loadParkedSales)}
+  if(parkedSalesBox){loadParkedSales()}
+  findButton.addEventListener('click',lookup);
+  input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();lookup()}});
+  paymentMethod.addEventListener('change',()=>{cashReceived.disabled=paymentMethod.value!=='cash'&&paymentMethod.value!=='split';if(paymentMethod.value!=='cash'&&paymentMethod.value!=='split')cashReceived.value='';splitOne.disabled=paymentMethod.value!=='split';splitTwo.disabled=paymentMethod.value!=='split'});
+  let pendingCheckoutRequest=null;
+  checkoutButton.addEventListener('click',async()=>{
+    if(!cart.size){showMessage('Add at least one product before checkout.',true);return}
+    checkoutButton.disabled=true;showMessage('Completing sale…',false);receipt.textContent='';
+    const items=Array.from(cart.values()).map(item=>({product_id:item.product_id,variation_id:item.variation_id,quantity:item.qty}));
+    const splitPayments=paymentMethod.value==='split'?[{method:splitMethodOne.value,amount:splitOne.value},{method:splitMethodTwo.value,amount:splitTwo.value}]:[];
+    const checkoutPayload={items:JSON.stringify(items),payment_method:paymentMethod.value,cash_received:cashReceived.value,discount_type:discountType.value,discount_value:discountValue.value,split_payments:JSON.stringify(splitPayments)};
+    const checkoutFingerprint=JSON.stringify(checkoutPayload);
+    let checkoutRequest=pendingCheckoutRequest||{};
+    if(checkoutRequest.fingerprint!==checkoutFingerprint||!checkoutRequest.key){
+      checkoutRequest={fingerprint:checkoutFingerprint,key:(window.crypto&&crypto.randomUUID?crypto.randomUUID():'pos-'+Date.now()+'-'+Math.random().toString(36).slice(2))};
+    }
+    pendingCheckoutRequest=checkoutRequest;
+    const body=new URLSearchParams({action:'gshoping_pos_checkout',...checkoutPayload,request_key:checkoutRequest.key});
+    try{const response=await fetch(ajaxUrl,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','X-CSRF-Token':csrfToken},body});const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Checkout failed.');const sale=payload.data;pendingCheckoutRequest=null;cart.clear();renderCart();resultBox.hidden=true;cashReceived.value='';discountType.value='none';discountValue.value='';splitOne.value='';splitTwo.value='';receipt.textContent='Sale #'+sale.order_number+' · Total: '+sale.total+' '+sale.currency+' · Tax: '+sale.tax+' · Change: '+sale.change+' · Discount: '+sale.discount+' · Payment: '+sale.payment_method+' ';
+      const printLink=document.createElement('a');printLink.href=sale.receipt_url;printLink.target='_blank';printLink.rel='noopener';printLink.className='button';printLink.textContent='Print receipt';receipt.append(printLink);showMessage('Sale completed successfully. Stock ledger updated.',false);input.focus()}catch(error){showMessage(error.message,true)}finally{checkoutButton.disabled=false}
+  });
+  input.focus();
+})();
+</script>
+<%- include('partials/footer') %>

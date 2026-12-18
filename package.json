@@ -1,0 +1,23 @@
+{
+  "name": "gshoping",
+  "version": "0.1.0",
+  "description": "Gshoping — Nepal Retail Management System (NRMS)",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check src/store.js && node --check src/auth.js && node --check src/middleware.js && node --check src/utils.js",
+    "lint": "node --check server.js && node --check src/store.js && node --check src/auth.js && node --check src/middleware.js && node --check src/utils.js",
+    "test": "node --test tests/store.test.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "ejs": "^7.0.2",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0"
+  }
+}

@@ -1,0 +1,88 @@
+<%- include('partials/header') %>
+<div class="wrap">
+  <h1>Staff Accounts</h1>
+  <p>Create staff logins and assign role-based permissions. Deactivating an account immediately signs that user out.</p>
+
+  <% if (result === 'created') { %>
+    <div class="notice notice-success"><p>Staff account created.</p></div>
+  <% } else if (result === 'updated') { %>
+    <div class="notice notice-success"><p>Staff account status updated.</p></div>
+  <% } else if (result === 'error') { %>
+    <div class="notice notice-error"><p><%= errorMsg || 'Action could not be completed.' %></p></div>
+  <% } %>
+
+  <h2>Add staff member</h2>
+  <form method="post" action="/api/users">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <table class="form-table" role="presentation">
+      <tbody>
+        <tr>
+          <th scope="row"><label for="staff_name">Full name</label></th>
+          <td><input id="staff_name" name="name" type="text" required maxlength="120"></td>
+        </tr>
+        <tr>
+          <th scope="row"><label for="staff_email">Email</label></th>
+          <td><input id="staff_email" name="email" type="email" required maxlength="190"></td>
+        </tr>
+        <tr>
+          <th scope="row"><label for="staff_role">Role</label></th>
+          <td>
+            <select id="staff_role" name="role" required>
+              <% Object.entries(roles).forEach(([key, def]) => { %>
+                <option value="<%= key %>"><%= def.label %></option>
+              <% }) %>
+            </select>
+          </td>
+        </tr>
+        <tr>
+          <th scope="row"><label for="staff_password">Temporary password</label></th>
+          <td>
+            <input id="staff_password" name="password" type="password" required minlength="8" autocomplete="new-password" style="padding:6px 8px;border:1px solid #8c8f94;border-radius:4px;min-width:240px">
+            <p class="description">Minimum 8 characters.</p>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <button type="submit" class="button button-primary">Create staff account</button>
+  </form>
+
+  <h2>Staff directory</h2>
+  <table class="widefat striped">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Role</th>
+        <th>Status</th>
+        <th>Created</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% if (!staffUsers.length) { %>
+        <tr><td colspan="6">Only the primary owner account exists right now.</td></tr>
+      <% } else { %>
+        <% staffUsers.forEach(u => { %>
+          <tr>
+            <td><%= u.name %></td>
+            <td><%= u.email %></td>
+            <td><%= u.role_label %></td>
+            <td><%= u.is_active ? 'Active' : 'Inactive' %></td>
+            <td><%= u.created_at %></td>
+            <td>
+              <% if (currentUser && u.id !== currentUser.id) { %>
+                <form method="post" action="/api/users/<%= u.id %>/toggle">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <button type="submit" class="button"><%= u.is_active ? 'Deactivate' : 'Activate' %></button>
+                </form>
+              <% } else { %>
+                Current user
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      <% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('partials/footer') %>

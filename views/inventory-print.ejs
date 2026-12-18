@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %> — <%= storeConfig.shopName %></title>
+  <style>
+    body{font:14px/1.5 Arial,sans-serif;color:#111;margin:24px}
+    header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+    h1{font-size:22px;margin:0 0 6px}p{margin:4px 0 14px}
+    table{width:100%;border-collapse:collapse;margin-top:16px}
+    th,td{border:1px solid #bbb;padding:7px;text-align:left;overflow-wrap:anywhere}
+    th{background:#eee} .actions{margin:0 0 18px}
+    @media print{body{margin:10mm}.actions{display:none}thead{display:table-header-group}tr{break-inside:avoid}}
+    @media screen and (max-width:600px){body{margin:12px}header{display:block}}
+  </style>
+</head>
+<body>
+  <div class="actions"><button type="button" onclick="window.print()">Print / Save as PDF</button></div>
+  <header><div><h1><%= storeConfig.shopName %></h1><p><%= title %></p></div><div><%= generatedAt %></div></header>
+  <p><%= branchId ? `Store ID: ${branchId}` : 'All active stores' %></p>
+  <% if (reportType === 'stock_on_hand') { %>
+    <p>Balance rows: <%= rows.balance_count %> | Total quantity: <%= rows.total_quantity.toFixed(6) %></p>
+    <table><thead><tr><th>Store</th><th>Product / variation</th><th>Quantity</th><th>Unit</th></tr></thead><tbody>
+      <% rows.items.forEach(item => { %>
+        <tr><td><%= item.branch_name %></td><td><%= item.product_name %></td><td><%= item.quantity.toFixed(6) %></td><td><%= item.unit || '—' %></td></tr>
+      <% }) %>
+    </tbody></table>
+  <% } else { %>
+    <p>Low-stock items found: <%= rows.length %></p>
+    <table><thead><tr><th>Store ID</th><th>Product</th><th>Current quantity</th><th>Threshold</th><th>Unit</th></tr></thead><tbody>
+      <% rows.forEach(item => { %>
+        <tr><td><%= item.branch_id %></td><td><%= item.product_name %></td><td><%= item.quantity %></td><td><%= item.threshold %></td><td><%= item.unit || '—' %></td></tr>
+      <% }) %>
+    </tbody></table>
+  <% } %>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<%- include('partials/header') %>
+<div class="wrap">
+  <h1>Suppliers</h1>
+  <p>Maintain supplier contact and tax reference details for purchase records. Supplier records are archived rather than deleted.</p>
+  <% if (result === 'saved') { %>
+    <div class="notice notice-success"><p>Supplier record saved.</p></div>
+  <% } else if (result === 'error') { %>
+    <div class="notice notice-error"><p><%= errorMsg || 'Supplier could not be saved. Check the required name and email address.' %></p></div>
+  <% } %>
+
+  <h2><%= editId ? 'Edit supplier' : 'Add supplier' %></h2>
+  <form method="post" action="/api/suppliers">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="supplier_id" value="<%= editId %>">
+    <table class="form-table" role="presentation"><tbody>
+      <tr><th><label for="gshoping_supplier_name">Supplier name</label></th><td><input id="gshoping_supplier_name" name="name" type="text" required maxlength="190" value="<%= supplier.name || '' %>"></td></tr>
+      <tr><th><label for="gshoping_supplier_contact">Contact person</label></th><td><input id="gshoping_supplier_contact" name="contact_person" type="text" value="<%= supplier.contact_person || '' %>"></td></tr>
+      <tr><th><label for="gshoping_supplier_phone">Phone</label></th><td><input id="gshoping_supplier_phone" name="phone" type="text" value="<%= supplier.phone || '' %>"></td></tr>
+      <tr><th><label for="gshoping_supplier_email">Email</label></th><td><input id="gshoping_supplier_email" name="email" type="email" value="<%= supplier.email || '' %>"></td></tr>
+      <tr><th><label for="gshoping_supplier_tax_id">PAN / VAT number</label></th><td><input id="gshoping_supplier_tax_id" name="tax_id" type="text" value="<%= supplier.tax_id || '' %>"></td></tr>
+      <tr><th><label for="gshoping_supplier_address">Address</label></th><td><textarea id="gshoping_supplier_address" name="address" rows="2"><%= supplier.address || '' %></textarea></td></tr>
+      <tr><th><label for="gshoping_supplier_notes">Notes</label></th><td><textarea id="gshoping_supplier_notes" name="notes" rows="2"><%= supplier.notes || '' %></textarea></td></tr>
+      <tr><th>Status</th><td><label><input type="checkbox" name="is_active" value="1" <%= supplier.is_active === undefined || supplier.is_active ? 'checked' : '' %>> Active supplier</label></td></tr>
+    </tbody></table>
+    <button type="submit" class="button button-primary">Save supplier</button>
+  </form>
+
+  <h2>Supplier directory</h2>
+  <table class="widefat striped">
+    <thead><tr><th>Supplier</th><th>Contact person</th><th>Phone</th><th>Email</th><th>PAN / VAT</th><th>Status</th><th>Action</th></tr></thead>
+    <tbody>
+      <% if (!suppliers.length) { %>
+        <tr><td colspan="7">No suppliers have been added yet.</td></tr>
+      <% } else { %>
+        <% suppliers.forEach(row => { %>
+          <tr>
+            <td><%= row.name %></td>
+            <td><%= row.contact_person %></td>
+            <td><%= row.phone %></td>
+            <td><%= row.email %></td>
+            <td><%= row.tax_id %></td>
+            <td><%= row.is_active ? 'Active' : 'Archived' %></td>
+            <td><a href="/suppliers?edit_supplier=<%= row.id %>">Edit</a></td>
+          </tr>
+        <% }) %>
+      <% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('partials/footer') %>

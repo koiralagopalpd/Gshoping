@@ -1,0 +1,57 @@
+<%- include('partials/header') %>
+<div class="wrap">
+  <h1>Shopping Cart</h1>
+  <p><a href="/">&larr; Continue shopping</a></p>
+  <% if (message) { %>
+    <div class="notice notice-success"><p><%= message %></p></div>
+  <% } %>
+  <% if (error) { %>
+    <div class="notice notice-error"><p><%= error %></p></div>
+  <% } %>
+
+  <% if (!items.length) { %>
+    <div class="notice notice-info"><p>Your cart is empty.</p></div>
+  <% } else { %>
+    <table class="widefat striped">
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th>SKU</th>
+          <th>Qty</th>
+          <th>Price</th>
+          <th>Subtotal</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% items.forEach(item => { %>
+          <tr>
+            <td><a href="/product/<%= item.product.id %>"><%= item.product.name %></a></td>
+            <td><%= item.product.sku %></td>
+            <td><%= item.quantity %> <%= item.product.unit %></td>
+            <td><%= money(item.product.price) %></td>
+            <td><%= money(item.lineTotal) %></td>
+            <td>
+              <form method="post" action="/cart/remove">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <input type="hidden" name="product_id" value="<%= item.product.id %>">
+                <button type="submit" class="button-link-delete">Remove</button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <p style="font-size:18px"><strong>Order total:</strong> <%= money(total) %></p>
+    <form method="post" action="/cart/checkout" style="max-width:460px;background:#fff;border:1px solid #c3c4c7;padding:16px">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <h2 style="margin-top:0">Checkout (Shared Inventory Ledger)</h2>
+      <p>
+        <label for="customer_name"><strong>Customer name</strong></label><br>
+        <input id="customer_name" name="customer_name" type="text" required value="Walk-in Online Customer" style="width:100%;padding:8px;border:1px solid #8c8f94;border-radius:4px">
+      </p>
+      <button type="submit" class="button button-primary button-hero">Place order</button>
+    </form>
+  <% } %>
+</div>
+<%- include('partials/footer') %>

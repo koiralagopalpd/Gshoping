@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %></title>
+  <style>
+    body { font: 13px/1.4 monospace; color: #111; margin: 16px auto; max-width: 80mm; padding: 8px; }
+    h1 { font-size: 16px; margin: 0 0 4px; text-align: center; }
+    .meta { text-align: center; font-size: 11px; margin-bottom: 10px; border-bottom: 1px dashed #333; padding-bottom: 8px; }
+    table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+    th, td { padding: 3px 0; text-align: left; font-size: 12px; }
+    th:last-child, td:last-child { text-align: right; }
+    .totals { border-top: 1px dashed #333; padding-top: 6px; margin-top: 6px; }
+    .totals div { display: flex; justify-content: space-between; margin: 2px 0; }
+    .grand { font-weight: bold; font-size: 14px; border-top: 1px solid #111; padding-top: 4px; margin-top: 4px; }
+    .notice { font-size: 10px; text-align: center; margin-top: 12px; border-top: 1px dashed #333; padding-top: 6px; }
+    .actions { text-align: center; margin-bottom: 12px; }
+    @media print { .actions { display: none; } body { margin: 0; } }
+  </style>
+</head>
+<body>
+  <div class="actions"><button type="button" onclick="window.print()">Print Receipt</button></div>
+  <h1><%= storeConfig.shopName %></h1>
+  <div class="meta">
+    Main Store (Kathmandu)<br>
+    Sales Receipt (Not an IRD/CBMS tax invoice)<br>
+    Receipt: <%= order.order_number %><br>
+    Cashier: <%= order.cashier_name || 'Cashier' %><br>
+    Date: <%= order.created_at %>
+  </div>
+  <table>
+    <thead><tr><th>Item</th><th>Qty</th><th>Total</th></tr></thead>
+    <tbody>
+      <% order.items.forEach(item => { %>
+        <tr>
+          <td><%= item.name %></td>
+          <td><%= item.quantity %></td>
+          <td><%= Number(item.total).toFixed(2) %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <div class="totals">
+    <div><span>Subtotal</span><span><%= order.currency %> <%= order.subtotal %></span></div>
+    <div><span>Discount</span><span><%= order.currency %> <%= order.discount %></span></div>
+    <div><span>Tax</span><span><%= order.currency %> <%= order.tax %></span></div>
+    <div class="grand"><span>Total</span><span><%= order.currency %> <%= order.total %></span></div>
+    <div><span>Payment</span><span><%= order.payment_method %></span></div>
+    <div><span>Change</span><span><%= order.currency %> <%= order.change %></span></div>
+  </div>
+  <div class="notice">Thank you for shopping with Gshoping!</div>
+</body>
+</html>
