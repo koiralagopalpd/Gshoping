@@ -851,6 +851,7 @@ final class Gshoping_Accounting {
 	 * @return int|WP_Error Journal entry ID or error.
 	 */
 	public static function post_pos_sale( $order_id ) {
+		global $wpdb;
 		$order = wc_get_order( absint( $order_id ) );
 		if ( ! $order instanceof WC_Order || 'gshoping_pos' !== $order->get_created_via() || 'yes' !== $order->get_meta( '_gshoping_pos_stock_recorded', true ) ) {
 			return new WP_Error( 'gshoping_pos_order_invalid', __( 'Only completed Gshoping POS orders can be posted automatically.', 'gshoping' ) );
