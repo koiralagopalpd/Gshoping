@@ -38,6 +38,12 @@ class TestDB {
 		}
 		return 0;
 	}
+	public function get_row( $query ) {
+		if ( false !== strpos( $query, 'SHOW TABLE STATUS WHERE Name = %s' ) ) {
+			return (object) array( 'Engine' => 'InnoDB' );
+		}
+		return null;
+	}
 	public function get_col( $query, $column_offset = 0 ) {
 		unset( $column_offset );
 		if ( false === strpos( $query, 'SHOW COLUMNS FROM' ) || empty( $this->args[0] ) ) {
