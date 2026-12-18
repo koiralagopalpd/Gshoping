@@ -67,7 +67,7 @@ jobs:
       - name: Verify restored database and Gshoping business records
         run: |
           wp-env run cli wp db check
-          test "$(wp-env run cli wp option get gshoping_db_version | tail -n 1)" = "23"
+          test "$(wp-env run cli wp option get gshoping_db_version | tail -n 1)" = "24"
           wp-env run cli wp eval 'global $wpdb; $snapshot = get_option( "_gshoping_ci_backup_snapshot", array() ); if ( empty( $snapshot ) || ! is_array( $snapshot ) ) { WP_CLI::error( "Backup snapshot metadata was not restored." ); } foreach ( $snapshot as $table => $expected ) { if ( ! preg_match( "/^[A-Za-z0-9_]+$/", $table ) ) { WP_CLI::error( "Invalid table name in backup snapshot." ); } $actual = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table`" ); if ( $actual !== (int) $expected ) { WP_CLI::error( sprintf( "Restore row-count mismatch for %s: expected %d, got %d.", $table, $expected, $actual ) ); } } WP_CLI::success( "Restored " . count( $snapshot ) . " Gshoping business tables with matching row counts." );'
       - name: Stop wp-env
         if: always()
