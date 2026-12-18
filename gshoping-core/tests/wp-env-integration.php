@@ -3799,6 +3799,61 @@ gshoping_integration_assert(
 	'POS recovery returns the existing idempotent accounting journal'
 );
 
+$recovered_request_key = 'integration-pos-recovered-replay-001';
+$recovered_request_items = array(
+	array(
+		'product_id' => $recovery_product_id,
+		'quantity'   => '2',
+	),
+);
+$recovered_request_payload = array(
+	'items'          => $recovered_request_items,
+	'payment_method' => 'cash',
+	'cash_received'  => wc_format_decimal( '1000.00', 2 ),
+	'discount_type'  => 'none',
+	'discount_value'  => wc_format_decimal( '', 2 ),
+	'split_payments' => array(),
+);
+$recovered_request_hash = hash( 'sha256', wp_json_encode( $recovered_request_payload ) );
+$recovery_order->update_meta_data( '_gshoping_pos_checkout_request_key', $recovered_request_key );
+$recovery_order->update_meta_data( '_gshoping_pos_checkout_payload_hash', $recovered_request_hash );
+$recovery_order->save();
+$wpdb->insert(
+	$wpdb->prefix . 'gshoping_pos_sale_requests',
+	array(
+		'request_key'  => $recovered_request_key,
+		'user_id'      => get_current_user_id(),
+		'payload_hash' => $recovered_request_hash,
+		'status'       => 'processing',
+		'order_id'     => 0,
+		'result_json'  => '',
+		'created_at'   => current_time( 'mysql', true ),
+		'updated_at'   => current_time( 'mysql', true ),
+	),
+	array( '%s', '%d', '%s', '%s', '%d', '%s', '%s', '%s' )
+);
+$recovered_stock_before_retry = Gshoping_Inventory::get_stock_balance( $main_branch_id, $recovery_product_id );
+$recovered_retry_result = Gshoping_POS::checkout( $recovered_request_items, 'cash', '1000.00', 'none', '', array(), $recovered_request_key );
+$recovered_request_status = $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT status FROM %i WHERE request_key = %s',
+		$wpdb->prefix . 'gshoping_pos_sale_requests',
+		$recovered_request_key
+	)
+);
+$recovery_order_after_retry = wc_get_order( $recovery_order->get_id() );
+gshoping_integration_assert(
+	is_wp_error( $recovered_retry_result ) &&
+	'gshoping_pos_checkout_stock_recovery_review' === $recovered_retry_result->get_error_code() &&
+	'recovery_review' === $recovered_request_status &&
+	$recovery_order_after_retry && 'pending' === $recovery_order_after_retry->get_status(),
+	'POS retry never finalizes an order whose stock was already restored'
+);
+gshoping_integration_assert(
+	abs( $recovered_stock_before_retry - Gshoping_Inventory::get_stock_balance( $main_branch_id, $recovery_product_id ) ) < 0.00001,
+	'POS recovery-review retry does not deduct or restore stock a second time'
+);
+
 $pos_receipt_html = Gshoping_POS::get_receipt_html( $pos_order );
 gshoping_integration_assert( false !== strpos( $pos_receipt_html, 'SALES RECEIPT' ), 'POS receipt contains a clear sales receipt heading' );
 gshoping_integration_assert( false !== strpos( $pos_receipt_html, esc_html( $product->get_name() ) ), 'POS receipt lists the purchased product' );

@@ -655,6 +655,9 @@ final class Gshoping_POS {
 			if ( ! $existing || (int) $existing->user_id !== $user_id || ! hash_equals( (string) $existing->payload_hash, $payload_hash ) ) {
 				return new WP_Error( 'gshoping_pos_checkout_key_conflict', __( 'This checkout key was already used with different sale details. Start a new checkout.', 'gshoping' ) );
 			}
+			if ( 'recovery_review' === $existing->status ) {
+				return new WP_Error( 'gshoping_pos_checkout_stock_recovery_review', __( 'A previous attempt already restored some or all of this sale stock. Do not retry this request; review the pending order and stock movements, then start a new checkout only after reconciliation.', 'gshoping' ) );
+			}
 			if ( 'completed' !== $existing->status || '' === $existing->result_json ) {
 				$recovered_orders = wc_get_orders(
 					array(
@@ -684,6 +687,39 @@ final class Gshoping_POS {
 					)
 					: false;
 				if ( $recovered_order instanceof WC_Order && $stock_batch_exists && in_array( $recovered_order->get_status(), array( 'pending', 'processing' ), true ) ) {
+					$recovery_movement_exists = (bool) $wpdb->get_var(
+						$wpdb->prepare(
+							'SELECT id FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s LIMIT 1',
+							$wpdb->prefix . 'gshoping_stock_movements',
+							'pos_recovery',
+							$recovered_order->get_id(),
+							'sale_return'
+						)
+					);
+					if ( $recovery_movement_exists ) {
+						$wpdb->update(
+							$table,
+							array(
+								'status'     => 'recovery_review',
+								'order_id'   => $recovered_order->get_id(),
+								'updated_at' => current_time( 'mysql', true ),
+							),
+							array(
+								'request_key' => $request_key,
+								'user_id'     => $user_id,
+							),
+							array( '%s', '%d', '%s' ),
+							array( '%s', '%d' )
+						);
+						$recovered_order->add_order_note( __( 'A retry was stopped because stock recovery movements already exist. Review recovered quantities before creating a new sale.', 'gshoping' ) );
+						Gshoping_Audit::record(
+							'pos_checkout_recovery_review',
+							'order',
+							$recovered_order->get_id(),
+							array( 'request_key_hash' => hash( 'sha256', $request_key ) )
+						);
+						return new WP_Error( 'gshoping_pos_checkout_stock_recovery_review', __( 'This sale already has stock recovery movements. It was not finalized again; review the pending order and stock ledger before starting a new checkout.', 'gshoping' ) );
+					}
 					if ( 'pending' === $recovered_order->get_status() ) {
 						$recovered_order->update_status( 'processing', __( 'POS sale recovered after confirming its committed stock batch.', 'gshoping' ), true );
 						$recovered_order = wc_get_order( $recovered_order->get_id() );
@@ -733,14 +769,16 @@ final class Gshoping_POS {
 
 		$result = self::checkout_without_request_key( $items, $payment_method, $cash_received, $discount_type, $discount_value, $split_payments, $request_key, $payload_hash );
 		if ( is_wp_error( $result ) ) {
-			$wpdb->delete(
-				$table,
-				array(
-					'request_key' => $request_key,
-					'user_id' => $user_id,
-				),
-				array( '%s', '%d' )
-			);
+			if ( 'gshoping_pos_finalize_failed' !== $result->get_error_code() ) {
+				$wpdb->delete(
+					$table,
+					array(
+						'request_key' => $request_key,
+						'user_id'     => $user_id,
+					),
+					array( '%s', '%d' )
+				);
+			}
 			return $result;
 		}
 		$updated = $wpdb->update(
