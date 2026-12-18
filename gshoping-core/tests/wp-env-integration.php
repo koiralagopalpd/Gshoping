@@ -1240,7 +1240,12 @@ gshoping_integration_assert(
 gshoping_integration_assert( 10.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Rejected direct sale leaves stock unchanged' );
 $sale_batch = Gshoping_Inventory::record_sale_batch(
 	$main_branch_id,
-	array( array( 'product_id' => $product_id, 'quantity' => '3.5' ) ),
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '3.5',
+		),
+	),
 	'integration-direct-sale-001',
 	'pos_sale',
 	1001
@@ -1372,7 +1377,12 @@ gshoping_integration_assert( 3.5 === Gshoping_Inventory::get_stock_balance( $mai
 
 $oversell = Gshoping_Inventory::record_sale_batch(
 	$main_branch_id,
-	array( array( 'product_id' => $product_id, 'quantity' => '7' ) ),
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '7',
+		),
+	),
 	'integration-oversell-001',
 	'pos_sale',
 	1003
@@ -1412,7 +1422,12 @@ $precision_in = Gshoping_Inventory::record_movement(
 );
 $precision_out = Gshoping_Inventory::record_sale_batch(
 	$main_branch_id,
-	array( array( 'product_id' => $product_id, 'quantity' => '0.000001' ) ),
+	array(
+		array(
+			'product_id' => $product_id,
+			'quantity'   => '0.000001',
+		),
+	),
 	'integration-precision-sale-001',
 	'pos_sale',
 	1004
