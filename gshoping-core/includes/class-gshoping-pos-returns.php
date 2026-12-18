@@ -346,7 +346,17 @@ final class Gshoping_POS_Returns {
 		}
 		$return_id = (int) $wpdb->insert_id;
 		$credit_note = 'PCN-' . str_pad( (string) $return_id, 8, '0', STR_PAD_LEFT );
-		$wpdb->update( $returns_table, array( 'credit_note_number' => $credit_note ), array( 'id' => $return_id ), array( '%s' ), array( '%d' ) );
+		$credit_note_updated = $wpdb->update(
+			$returns_table,
+			array( 'credit_note_number' => $credit_note ),
+			array( 'id' => $return_id ),
+			array( '%s' ),
+			array( '%d' )
+		);
+		if ( false === $credit_note_updated ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_return_number_failed', __( 'Could not assign the POS credit-note number. No stock was restored and no return was committed.', 'gshoping' ) );
+		}
 		$movement_ids = array();
 		foreach ( $normalized as $line ) {
 			$quantity = wc_format_decimal( $line['quantity'], 6 );
@@ -406,7 +416,7 @@ final class Gshoping_POS_Returns {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_pos_return_stock_failed', __( 'Could not add returned quantity and value to stock.', 'gshoping' ) );
 			}
-			$wpdb->insert(
+			$item_inserted = $wpdb->insert(
 				$items_table,
 				array(
 					'return_id' => $return_id,
@@ -424,11 +434,11 @@ final class Gshoping_POS_Returns {
 				),
 				array( '%d', '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 			);
-			if ( ! $wpdb->insert_id ) {
+			if ( false === $item_inserted || ! $wpdb->insert_id ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_pos_return_item_failed', __( 'Could not save returned sale lines.', 'gshoping' ) );
 			}
-			$wpdb->insert(
+			$movement_inserted = $wpdb->insert(
 				$movement_table,
 				array(
 					'branch_id' => $branch_id,
@@ -447,7 +457,7 @@ final class Gshoping_POS_Returns {
 				),
 				array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s' )
 			);
-			if ( ! $wpdb->insert_id ) {
+			if ( false === $movement_inserted || ! $wpdb->insert_id ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'gshoping_pos_return_movement_failed', __( 'Could not save the stock return movement.', 'gshoping' ) );
 			}

@@ -4059,6 +4059,43 @@ $cash_return_codes = array_map(
 );
 gshoping_integration_assert( in_array( '1000', $cash_return_codes, true ) && in_array( '4100', $cash_return_codes, true ), 'Cash return credits cash on hand and debits sales returns' );
 
+$pos_stock_before_credit_note_failure = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
+$pos_credit_note_failure_key = 'integration-pos-return-number-failure-001';
+$fail_pos_credit_note_update = function ( $query ) use ( $wpdb ) {
+	$target = 'UPDATE `' . $wpdb->prefix . 'gshoping_pos_returns` SET `credit_note_number`';
+	return false !== strpos( $query, $target ) ? false : $query;
+};
+add_filter( 'query', $fail_pos_credit_note_update, 10, 1 );
+$pos_credit_note_failure = Gshoping_POS_Returns::record_return(
+	(int) $pos_order->get_id(),
+	array(
+		array(
+			'order_item_id' => $pos_return_item_id,
+			'quantity' => '0.05',
+		),
+	),
+	'store_credit',
+	$pos_credit_note_failure_key
+);
+remove_filter( 'query', $fail_pos_credit_note_update, 10 );
+$failed_pos_credit_note_rows = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT COUNT(*) FROM %i WHERE request_key = %s',
+		$wpdb->prefix . 'gshoping_pos_returns',
+		$pos_credit_note_failure_key
+	)
+);
+gshoping_integration_assert(
+	is_wp_error( $pos_credit_note_failure ) &&
+	'gshoping_pos_return_number_failed' === $pos_credit_note_failure->get_error_code() &&
+	0 === $failed_pos_credit_note_rows,
+	'POS return rolls back when the numbered credit-note update fails'
+);
+gshoping_integration_assert(
+	abs( $pos_stock_before_credit_note_failure - Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) ) < 0.00001,
+	'Failed POS credit-note numbering does not change stock'
+);
+
 $pos_return_movement_before_replay = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE reference_type = %s AND reference_id = %d AND movement_type = %s', $wpdb->prefix . 'gshoping_stock_movements', 'pos_return', $pos_order->get_id(), 'sale_return' ) );
 $pos_return_duplicate = Gshoping_POS_Returns::record_return(
 	(int) $pos_order->get_id(),
