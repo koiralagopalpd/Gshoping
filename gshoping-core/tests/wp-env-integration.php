@@ -2328,6 +2328,26 @@ $amount_only_revenue_count = (int) $wpdb->get_var(
 	)
 );
 gshoping_integration_assert( 1 === $amount_only_revenue_count, 'Replayed amount-only refund does not duplicate its revenue reversal' );
+
+$pending_cancel_order = wc_create_order();
+$pending_cancel_line = new WC_Order_Item_Product();
+$pending_cancel_line->set_product( wc_get_product( $return_product_id ) );
+$pending_cancel_line->set_quantity( 1 );
+$pending_cancel_line->set_subtotal( '10' );
+$pending_cancel_line->set_total( '10' );
+$pending_cancel_order->add_item( $pending_cancel_line );
+$pending_cancel_order->calculate_totals();
+$pending_cancel_order->save();
+Gshoping_Order_Returns::handle_cancel( $pending_cancel_order->get_id() );
+$pending_cancel_revenue_id = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE source_type = %s AND source_id = %d',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'wc_cancel_revenue',
+		$pending_cancel_order->get_id()
+	)
+);
+gshoping_integration_assert( ! $pending_cancel_revenue_id, 'Cancelling an order with no original revenue journal does not create a negative revenue reversal' );
 $cancel_order = wc_create_order();
 $cancel_line = new WC_Order_Item_Product();
 $cancel_line->set_product( wc_get_product( $return_product_id ) );

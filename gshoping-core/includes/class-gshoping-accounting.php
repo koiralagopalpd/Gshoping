@@ -1441,6 +1441,19 @@ final class Gshoping_Accounting {
 			return new WP_Error( 'gshoping_wc_return_revenue_invalid', __( 'WooCommerce return revenue data is invalid.', 'gshoping' ) );
 		}
 		$source_id = absint( $event_id );
+		global $wpdb;
+		$original_revenue_journal = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE source_type = %s AND source_id = %d AND status = %s LIMIT 1',
+				$wpdb->prefix . 'gshoping_journal_entries',
+				'wc_order_revenue',
+				$order->get_id(),
+				'posted'
+			)
+		);
+		if ( ! $original_revenue_journal ) {
+			return new WP_Error( 'gshoping_wc_return_revenue_source_missing', __( 'The original WooCommerce revenue journal is not posted; no refund or cancellation revenue reversal was created.', 'gshoping' ) );
+		}
 		if ( 'refund' === $kind ) {
 			$refund = wc_get_order( $source_id );
 			if ( ! $refund instanceof WC_Order_Refund || absint( $refund->get_parent_id() ) !== $order->get_id() ) {
