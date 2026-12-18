@@ -396,7 +396,7 @@ final class Gshoping_Catalogue {
 	/**
 	 * Lock a barcode across the uniqueness check and WooCommerce product save.
 	 *
-	 * @param WC_Product      $product Product being persisted.
+	 * @param WC_Product       $product Product being persisted.
 	 * @param WC_Data_Store_WP $data_store WooCommerce product data store.
 	 */
 	public static function lock_barcode_for_save( $product, $data_store = null ) {
