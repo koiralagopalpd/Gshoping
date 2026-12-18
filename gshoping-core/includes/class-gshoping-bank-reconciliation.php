@@ -83,12 +83,25 @@ final class Gshoping_Bank_Reconciliation {
 	 * @return int|WP_Error Reconciliation ID or error.
 	 */
 	public static function create_reconciliation( $input ) {
-		$lock_name = 'gshoping_bankacct_' . substr( md5( (string) absint( isset( $input['account_id'] ) ? $input['account_id'] : 0 ) ), 0, 32 );
-		return self::with_lock( $lock_name, function() use ( $input ) {
+		global $wpdb;
+		$account_id = is_array( $input ) && isset( $input['account_id'] ) ? absint( $input['account_id'] ) : 0;
+		$lock_name = 'gshoping_bankacct_' . substr( md5( (string) $account_id ), 0, 32 );
+		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
+		if ( '1' !== (string) $lock ) {
+			return new WP_Error( 'gshoping_bank_account_lock_failed', __( 'Another reconciliation for this bank account is in progress. Try again.', 'gshoping' ) );
+		}
+		try {
 			return self::create_reconciliation_unlocked( $input );
-		}, 'gshoping_bank_account_lock_failed', __( 'Another reconciliation for this bank account is in progress. Try again.', 'gshoping' ) );
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		}
 	}
 
+	/**
+	 * Create a reconciliation while the account lock is held.
+	 *
+	 * @return int|array|bool|WP_Error
+	 */
 	private static function create_reconciliation_unlocked( $input ) {
 		global $wpdb;
 		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
@@ -228,12 +241,24 @@ final class Gshoping_Bank_Reconciliation {
 	 * @return array|WP_Error Import counts or validation error.
 	 */
 	public static function import_statement_csv( $reconciliation_id, $file_path, $original_name = '' ) {
+		global $wpdb;
 		$lock_name = 'gshoping_bankrec_' . substr( md5( (string) absint( $reconciliation_id ) ), 0, 32 );
-		return self::with_lock( $lock_name, function() use ( $reconciliation_id, $file_path, $original_name ) {
+		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
+		if ( '1' !== (string) $lock ) {
+			return new WP_Error( 'gshoping_bank_reconciliation_lock_failed', __( 'This bank statement is being updated. Try again.', 'gshoping' ) );
+		}
+		try {
 			return self::import_statement_csv_unlocked( $reconciliation_id, $file_path, $original_name );
-		}, 'gshoping_bank_reconciliation_lock_failed', __( 'This bank statement is being updated. Try again.', 'gshoping' ) );
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		}
 	}
 
+	/**
+	 * Import statement rows while the reconciliation lock is held.
+	 *
+	 * @return int|array|bool|WP_Error
+	 */
 	private static function import_statement_csv_unlocked( $reconciliation_id, $file_path, $original_name = '' ) {
 		global $wpdb;
 		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
@@ -521,12 +546,24 @@ final class Gshoping_Bank_Reconciliation {
 	 * @return bool|WP_Error
 	 */
 	public static function set_match( $reconciliation_id, $journal_line_id, $matched ) {
+		global $wpdb;
 		$lock_name = 'gshoping_bankrec_' . substr( md5( (string) absint( $reconciliation_id ) ), 0, 32 );
-		return self::with_lock( $lock_name, function() use ( $reconciliation_id, $journal_line_id, $matched ) {
+		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
+		if ( '1' !== (string) $lock ) {
+			return new WP_Error( 'gshoping_bank_reconciliation_lock_failed', __( 'This bank statement is being updated. Try again.', 'gshoping' ) );
+		}
+		try {
 			return self::set_match_unlocked( $reconciliation_id, $journal_line_id, $matched );
-		}, 'gshoping_bank_reconciliation_lock_failed', __( 'This bank statement is being updated. Try again.', 'gshoping' ) );
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		}
 	}
 
+	/**
+	 * Change a bank match while the reconciliation lock is held.
+	 *
+	 * @return int|array|bool|WP_Error
+	 */
 	private static function set_match_unlocked( $reconciliation_id, $journal_line_id, $matched ) {
 		global $wpdb;
 		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
@@ -596,12 +633,24 @@ final class Gshoping_Bank_Reconciliation {
 	 * @return bool|WP_Error
 	 */
 	public static function finalize( $reconciliation_id ) {
+		global $wpdb;
 		$lock_name = 'gshoping_bankrec_' . substr( md5( (string) absint( $reconciliation_id ) ), 0, 32 );
-		return self::with_lock( $lock_name, function() use ( $reconciliation_id ) {
+		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
+		if ( '1' !== (string) $lock ) {
+			return new WP_Error( 'gshoping_bank_reconciliation_lock_failed', __( 'This bank statement is being updated. Try again.', 'gshoping' ) );
+		}
+		try {
 			return self::finalize_unlocked( $reconciliation_id );
-		}, 'gshoping_bank_reconciliation_lock_failed', __( 'This bank statement is being updated. Try again.', 'gshoping' ) );
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		}
 	}
 
+	/**
+	 * Finalize a bank reconciliation while its lock is held.
+	 *
+	 * @return int|array|bool|WP_Error
+	 */
 	private static function finalize_unlocked( $reconciliation_id ) {
 		global $wpdb;
 		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
@@ -866,27 +915,6 @@ final class Gshoping_Bank_Reconciliation {
 			<?php endif; ?>
 		</div>
 		<?php
-	}
-	/**
-	 * Run a reconciliation mutation while holding its MySQL advisory lock.
-	 *
-	 * @param string   $lock_name Advisory lock name.
-	 * @param callable $callback Operation to execute.
-	 * @param string   $error_code Error code when the lock is busy.
-	 * @param string   $message User-facing lock message.
-	 * @return mixed
-	 */
-	private static function with_lock( $lock_name, $callback, $error_code, $message ) {
-		global $wpdb;
-		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
-		if ( '1' !== (string) $lock ) {
-			return new WP_Error( $error_code, $message );
-		}
-		try {
-			return call_user_func( $callback );
-		} finally {
-			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
-		}
 	}
 
 }

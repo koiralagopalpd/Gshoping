@@ -115,6 +115,15 @@ final class Gshoping_Supplier_Finance {
 		}
 	}
 
+	/**
+	 * Record a supplier payment while the invoice lock is held.
+	 *
+	 * @param int    $invoice_id Supplier invoice ID.
+	 * @param string $amount Payment amount.
+	 * @param string $method Payment method.
+	 * @param string $request_key Idempotency key.
+	 * @return int|WP_Error
+	 */
 	private static function record_payment_unlocked( $invoice_id, $amount, $method, $request_key ) {
 		global $wpdb;
 		if ( ! current_user_can( 'gshoping_manage_purchases' ) || ! current_user_can( 'gshoping_manage_accounting' ) ) {

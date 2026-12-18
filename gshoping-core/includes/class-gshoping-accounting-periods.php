@@ -201,6 +201,7 @@ final class Gshoping_Accounting_Periods {
 		</div>
 		<?php
 	}
+
 	/**
 	 * Shared lock used by journal posting and accounting-period closure.
 	 *

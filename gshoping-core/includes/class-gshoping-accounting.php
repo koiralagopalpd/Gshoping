@@ -487,6 +487,13 @@ final class Gshoping_Accounting {
 		}
 	}
 
+	/**
+	 * Persist a journal entry after the shared period lock has been acquired.
+	 *
+	 * @param array $input Journal entry data.
+	 * @param bool  $system_post Whether this is a validated internal posting.
+	 * @return int|WP_Error
+	 */
 	private static function create_entry_unlocked( $input, $system_post = false ) {
 		global $wpdb;
 		if ( ! $system_post && ! current_user_can( 'gshoping_manage_accounting' ) ) {
