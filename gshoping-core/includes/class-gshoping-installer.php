@@ -571,6 +571,25 @@ final class Gshoping_Installer {
 			dbDelta( $sql );
 		}
 
+		// Do not mark an upgrade complete unless every declared table column exists.
+		// dbDelta can leave a partially upgraded table without making the table itself disappear.
+		foreach ( $tables as $sql ) {
+			if ( ! preg_match( '/CREATE TABLE\\s+([a-zA-Z0-9_]+)\\s*\\((.*)\\)\\s*(?:ENGINE|DEFAULT|$)/is', $sql, $schema_match ) ) {
+				return;
+			}
+
+			preg_match_all(
+				'/^\\s*([a-zA-Z0-9_]+)\\s+(?:bigint|int|tinyint|varchar|char|text|longtext|mediumtext|decimal|date|datetime|timestamp|float|double|mediumint|smallint|blob|longblob|enum)\\b/im',
+				$schema_match[2],
+				$column_matches
+			);
+			$required_columns = isset( $column_matches[1] ) ? $column_matches[1] : array();
+			$actual_columns   = $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', $schema_match[1] ) );
+			if ( empty( $required_columns ) || ! is_array( $actual_columns ) || array_diff( $required_columns, $actual_columns ) ) {
+				return;
+			}
+		}
+
 		// The table names are built only from the trusted WordPress prefix.
 		$required_tables = array( $prefix . 'branches', $prefix . 'stock_movements', $prefix . 'stock_balances', $prefix . 'stock_batches', $prefix . 'suppliers', $prefix . 'purchase_orders', $prefix . 'purchase_order_items', $prefix . 'purchase_receipts', $prefix . 'purchase_receipt_items', $prefix . 'supplier_invoices', $prefix . 'supplier_payments', $prefix . 'purchase_returns', $prefix . 'purchase_return_items', $prefix . 'supplier_credits', $prefix . 'supplier_credit_applications', $prefix . 'pos_register_sessions', $prefix . 'pos_parked_sales', $prefix . 'pos_sale_requests', $prefix . 'pos_returns', $prefix . 'pos_return_items', $prefix . 'accounts', $prefix . 'journal_entries', $prefix . 'journal_lines', $prefix . 'accounting_periods', $prefix . 'customer_invoices', $prefix . 'customer_receipts', $prefix . 'customer_credits', $prefix . 'customer_credit_applications', $prefix . 'bank_reconciliations', $prefix . 'bank_reconciliation_matches', $prefix . 'bank_statement_imports', $prefix . 'bank_statement_import_lines', $prefix . 'audit_logs' );
 		foreach ( $required_tables as $table_name ) {
