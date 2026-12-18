@@ -557,9 +557,6 @@ final class Gshoping_Accounting {
 		if ( ! $date || $date->format( 'Y-m-d' ) !== $entry_date ) {
 			return new WP_Error( 'gshoping_journal_date_invalid', __( 'Enter a valid journal date in YYYY-MM-DD format.', 'gshoping' ) );
 		}
-		if ( class_exists( 'Gshoping_Accounting_Periods' ) && Gshoping_Accounting_Periods::is_date_closed( $entry_date ) ) {
-			return new WP_Error( 'gshoping_accounting_period_closed', __( 'This journal date belongs to a closed accounting period. Post the correction in an open period.', 'gshoping' ) );
-		}
 		$description = isset( $input['description'] ) ? self::text_value( $input['description'] ) : '';
 		$description = substr( $description, 0, 255 );
 		$idempotency_key = isset( $input['idempotency_key'] ) ? self::text_value( $input['idempotency_key'] ) : '';
@@ -655,6 +652,10 @@ final class Gshoping_Accounting {
 				return new WP_Error( 'gshoping_journal_key_conflict', __( 'This journal request key has already been used with different entry details.', 'gshoping' ) );
 			}
 			return (int) $existing_id;
+		}
+		if ( class_exists( 'Gshoping_Accounting_Periods' ) && Gshoping_Accounting_Periods::is_date_closed( $entry_date ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_accounting_period_closed', __( 'This journal date belongs to a closed accounting period. Post the correction in an open period.', 'gshoping' ) );
 		}
 		if ( $reversal_of ) {
 			$original = $wpdb->get_row(
