@@ -1,31 +1,77 @@
 <%- include('partials/header') %>
-<div class="wrap">
-  <h1>Gshoping Retail Management</h1>
-  <p>Core operational modules are implemented. Complete the documented shop setup, release acceptance and external provider checks before go-live.</p>
-  <div class="notice notice-info inline">
-    <p>Pre-launch checks remain: verify shop settings, payment and delivery providers, backups, owner acceptance and local tax requirements. Gshoping receipts and management invoices are not IRD/CBMS tax invoices.</p>
+<div class="page-head">
+  <div>
+    <h1>Store Overview</h1>
+    <p>Live retail activity across your online shop and Main Store POS counter.</p>
   </div>
-  <table class="widefat striped" style="max-width:640px">
-    <tbody>
-      <tr><th>Signed in as</th><td><%= currentUser ? `${currentUser.name} (${currentUser.role_label})` : 'Guest' %></td></tr>
-      <tr><th>Active stores</th><td><%= branchCount %></td></tr>
-      <tr><th>Catalogue products</th><td><%= productCount %></td></tr>
-      <tr><th>Low-stock alerts</th><td><%= lowStockCount %></td></tr>
-      <tr><th>Your POS register</th><td><%= activeSession ? `Open (Session #${activeSession.id})` : 'Closed' %></td></tr>
-      <tr><th>Plugin version</th><td><%= storeConfig.pluginVersion %></td></tr>
-      <tr><th>Runtime</th><td>Node.js Express + In-Memory Store</td></tr>
-    </tbody>
-  </table>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <% if (hasCap('use_pos')) { %><a class="btn btn-primary" href="/pos">Open POS</a><% } %>
+    <% if (hasCap('manage_inventory')) { %><a class="btn" href="/admin/products">Add Product</a><% } %>
+  </div>
+</div>
 
-  <h2>Modules</h2>
-  <p style="display:flex;flex-wrap:wrap;gap:8px">
-    <% if (hasCap('use_pos')) { %><a class="button button-primary" href="/pos">Open Point of Sale</a><% } %>
-    <% if (hasCap('manage_inventory')) { %><a class="button" href="/inventory">Manage Inventory</a><% } %>
-    <% if (hasCap('manage_accounting')) { %><a class="button" href="/accounting">Accounting &amp; Trial Balance</a><% } %>
-    <% if (hasCap('manage_purchases')) { %><a class="button" href="/suppliers">Suppliers</a><a class="button" href="/purchases">Purchase Orders</a><% } %>
-    <% if (hasCap('manage_users')) { %><a class="button" href="/admin/users">Manage Staff</a><% } %>
-    <% if (hasCap('manage_settings')) { %><a class="button" href="/admin/readiness">Store Readiness</a><a class="button" href="/admin/audit">Audit Log</a><% } %>
-    <a class="button" href="/">View Storefront</a>
-  </p>
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <p class="kpi-card__label">Today's sales</p>
+    <p class="kpi-card__value"><%= money(summary.today_sales) %></p>
+    <p class="kpi-card__meta"><%= summary.total_orders %> total orders logged</p>
+  </div>
+  <div class="kpi-card">
+    <p class="kpi-card__label">Pending online orders</p>
+    <p class="kpi-card__value"><%= summary.online_pending_count %></p>
+    <p class="kpi-card__meta"><%= summary.customer_count %> customer record<%= summary.customer_count === 1 ? '' : 's' %></p>
+  </div>
+  <div class="kpi-card">
+    <p class="kpi-card__label">Inventory value</p>
+    <p class="kpi-card__value"><%= money(summary.inventory_value) %></p>
+    <p class="kpi-card__meta"><%= summary.product_count %> products · <%= summary.branch_count %> active store</p>
+  </div>
+  <div class="kpi-card">
+    <p class="kpi-card__label">Low-stock alerts</p>
+    <p class="kpi-card__value <%= summary.low_stock_count > 0 ? 'status-warn' : '' %>"><%= summary.low_stock_count %></p>
+    <p class="kpi-card__meta"><%= summary.ordered_po_count %> PO<%= summary.ordered_po_count === 1 ? '' : 's' %> awaiting receipt</p>
+  </div>
+</div>
+
+<div class="notice notice-info">
+  <p>Running in lightweight in-memory preview mode. Register status: <strong><%= activeSession ? `Open (Session #${activeSession.id})` : 'Closed' %></strong>. Receipts are management records, not IRD/CBMS tax invoices.</p>
+</div>
+
+<h2 class="section-title">Recent orders</h2>
+<div class="table-card">
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Order</th>
+          <th>Channel</th>
+          <th>Customer</th>
+          <th>Status</th>
+          <th class="text-right">Total</th>
+          <th>Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!summary.recent_orders.length) { %>
+          <tr><td colspan="6" class="empty-cell">No sales yet. Place a test order from the <a href="/">online shop</a> or open the <a href="/pos">POS counter</a>.</td></tr>
+        <% } else { %>
+          <% summary.recent_orders.forEach(o => { %>
+            <tr>
+              <td class="mono" style="font-weight:600"><%= o.order_number %></td>
+              <td><%= o.channel === 'pos' ? 'POS Counter' : 'Online' %></td>
+              <td><%= o.customer_name %></td>
+              <td>
+                <span class="status-text <%= o.status === 'cancelled' ? 'status-danger' : (o.status === 'pending' ? 'status-warn' : 'status-ok') %>">
+                  <%= o.status %>
+                </span>
+              </td>
+              <td class="text-right num"><%= o.currency %> <%= o.total %></td>
+              <td class="text-muted mono" style="font-size:12px"><%= o.created_at %></td>
+            </tr>
+          <% }) %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
 </div>
 <%- include('partials/footer') %>

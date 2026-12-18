@@ -1,50 +1,85 @@
 <%- include('partials/header') %>
-<div class="wrap">
-  <h1>Suppliers</h1>
-  <p>Maintain supplier contact and tax reference details for purchase records. Supplier records are archived rather than deleted.</p>
-  <% if (result === 'saved') { %>
-    <div class="notice notice-success"><p>Supplier record saved.</p></div>
-  <% } else if (result === 'error') { %>
-    <div class="notice notice-error"><p><%= errorMsg || 'Supplier could not be saved. Check the required name and email address.' %></p></div>
-  <% } %>
+<div class="page-head">
+  <div>
+    <h1>Suppliers</h1>
+    <p>Supplier contacts and PAN/VAT details used on purchase orders and receiving.</p>
+  </div>
+  <% if (editId) { %><a class="btn" href="/suppliers">New Supplier</a><% } %>
+</div>
 
-  <h2><%= editId ? 'Edit supplier' : 'Add supplier' %></h2>
-  <form method="post" action="/api/suppliers">
+<% if (result === 'saved') { %>
+  <div class="notice notice-success"><p>Supplier saved.</p></div>
+<% } else if (result === 'error') { %>
+  <div class="notice notice-error"><p><%= errorMsg || 'Supplier could not be saved.' %></p></div>
+<% } %>
+
+<div class="split-grid">
+  <form class="form-panel" method="post" action="/api/suppliers">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <input type="hidden" name="supplier_id" value="<%= editId %>">
-    <table class="form-table" role="presentation"><tbody>
-      <tr><th><label for="gshoping_supplier_name">Supplier name</label></th><td><input id="gshoping_supplier_name" name="name" type="text" required maxlength="190" value="<%= supplier.name || '' %>"></td></tr>
-      <tr><th><label for="gshoping_supplier_contact">Contact person</label></th><td><input id="gshoping_supplier_contact" name="contact_person" type="text" value="<%= supplier.contact_person || '' %>"></td></tr>
-      <tr><th><label for="gshoping_supplier_phone">Phone</label></th><td><input id="gshoping_supplier_phone" name="phone" type="text" value="<%= supplier.phone || '' %>"></td></tr>
-      <tr><th><label for="gshoping_supplier_email">Email</label></th><td><input id="gshoping_supplier_email" name="email" type="email" value="<%= supplier.email || '' %>"></td></tr>
-      <tr><th><label for="gshoping_supplier_tax_id">PAN / VAT number</label></th><td><input id="gshoping_supplier_tax_id" name="tax_id" type="text" value="<%= supplier.tax_id || '' %>"></td></tr>
-      <tr><th><label for="gshoping_supplier_address">Address</label></th><td><textarea id="gshoping_supplier_address" name="address" rows="2"><%= supplier.address || '' %></textarea></td></tr>
-      <tr><th><label for="gshoping_supplier_notes">Notes</label></th><td><textarea id="gshoping_supplier_notes" name="notes" rows="2"><%= supplier.notes || '' %></textarea></td></tr>
-      <tr><th>Status</th><td><label><input type="checkbox" name="is_active" value="1" <%= supplier.is_active === undefined || supplier.is_active ? 'checked' : '' %>> Active supplier</label></td></tr>
-    </tbody></table>
-    <button type="submit" class="button button-primary">Save supplier</button>
+    <h2 style="margin:0 0 16px;font-size:18px"><%= editId ? 'Edit supplier' : 'Add supplier' %></h2>
+    <div class="form-grid" style="margin-bottom:14px">
+      <div class="field span-2">
+        <label for="s_name">Supplier name</label>
+        <input class="input" id="s_name" name="name" type="text" required maxlength="190" value="<%= supplier.name || '' %>">
+      </div>
+      <div class="field">
+        <label for="s_contact">Contact person</label>
+        <input class="input" id="s_contact" name="contact_person" type="text" value="<%= supplier.contact_person || '' %>">
+      </div>
+      <div class="field">
+        <label for="s_phone">Phone</label>
+        <input class="input" id="s_phone" name="phone" type="text" value="<%= supplier.phone || '' %>">
+      </div>
+      <div class="field">
+        <label for="s_email">Email</label>
+        <input class="input" id="s_email" name="email" type="email" value="<%= supplier.email || '' %>">
+      </div>
+      <div class="field">
+        <label for="s_tax">PAN / VAT number</label>
+        <input class="input mono" id="s_tax" name="tax_id" type="text" value="<%= supplier.tax_id || '' %>">
+      </div>
+      <div class="field span-2">
+        <label for="s_addr">Address</label>
+        <textarea class="textarea" id="s_addr" name="address" rows="2"><%= supplier.address || '' %></textarea>
+      </div>
+      <div class="field span-2">
+        <label for="s_notes">Notes</label>
+        <textarea class="textarea" id="s_notes" name="notes" rows="2"><%= supplier.notes || '' %></textarea>
+      </div>
+      <div class="field span-2">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:500">
+          <input type="checkbox" name="is_active" value="1" <%= supplier.is_active === undefined || supplier.is_active ? 'checked' : '' %>> Active supplier
+        </label>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Save Supplier</button>
   </form>
 
-  <h2>Supplier directory</h2>
-  <table class="widefat striped">
-    <thead><tr><th>Supplier</th><th>Contact person</th><th>Phone</th><th>Email</th><th>PAN / VAT</th><th>Status</th><th>Action</th></tr></thead>
-    <tbody>
-      <% if (!suppliers.length) { %>
-        <tr><td colspan="7">No suppliers have been added yet.</td></tr>
-      <% } else { %>
-        <% suppliers.forEach(row => { %>
-          <tr>
-            <td><%= row.name %></td>
-            <td><%= row.contact_person %></td>
-            <td><%= row.phone %></td>
-            <td><%= row.email %></td>
-            <td><%= row.tax_id %></td>
-            <td><%= row.is_active ? 'Active' : 'Archived' %></td>
-            <td><a href="/suppliers?edit_supplier=<%= row.id %>">Edit</a></td>
-          </tr>
-        <% }) %>
-      <% } %>
-    </tbody>
-  </table>
+  <div class="table-card">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead><tr><th>Supplier</th><th>Contact</th><th>PAN / VAT</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <% if (!suppliers.length) { %>
+            <tr><td colspan="5" class="empty-cell">No suppliers added yet.</td></tr>
+          <% } else { %>
+            <% suppliers.forEach(row => { %>
+              <tr>
+                <td>
+                  <div style="font-weight:600"><%= row.name %></div>
+                  <div class="meta-line"><%= row.address || '' %></div>
+                </td>
+                <td class="meta-line"><%= [row.contact_person, row.phone].filter(Boolean).join(' · ') %></td>
+                <td class="mono"><%= row.tax_id || '—' %></td>
+                <td><span class="status-text <%= row.is_active ? 'status-ok' : 'status-muted' %>"><%= row.is_active ? 'Active' : 'Archived' %></span></td>
+                <td class="text-right"><a href="/suppliers?edit_supplier=<%= row.id %>">Edit</a></td>
+              </tr>
+            <% }) %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
 </div>
 <%- include('partials/footer') %>

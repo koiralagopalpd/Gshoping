@@ -16,15 +16,22 @@ import {
   addToCart,
   checkoutCart,
   createPurchaseOrder,
+  customers,
   getCartItemCount,
   getCartView,
+  getDashboardSummary,
   getStockBalance,
   getTrialBalance,
+  listUnifiedOrders,
+  markPurchaseOrderOrdered,
   openPosSession,
   posCheckout,
   postJournalEntry,
+  receivePurchaseOrder,
   recordStockMovement,
+  saveProduct,
   saveSupplier,
+  updateOnlineOrderStatus,
 } from '../src/store.js';
 import {
   escapeCsvCell,
@@ -293,4 +300,90 @@ test('inventory, accounting, suppliers, and purchases validations', () => {
     actor,
   });
   assert.ok(badPo.error);
+});
+
+test('products CRUD, online order cancel rollback, GRN receiving, customers, and dashboard summary', () => {
+  const owner = { id: 1, name: 'Gopal Owner', role: 'owner' };
+
+  // Create new product with opening stock
+  const created = saveProduct(
+    {
+      name: 'Mustang Dried Apple Slices (100g)',
+      sku: 'GRC-APL-100',
+      price: '280.00',
+      cost_price: '175.00',
+      category_id: 1,
+      brand_id: 1,
+      unit: 'pack',
+      low_stock_threshold: 4,
+      opening_stock: '10',
+      is_active: '1',
+    },
+    0,
+    owner
+  );
+  assert.ok(created.product);
+  assert.equal(getStockBalance(1, created.product.id, 0), 10);
+
+  // Duplicate SKU rejected
+  const dupSku = saveProduct(
+    {
+      name: 'Duplicate SKU Item',
+      sku: 'GRC-APL-100',
+      price: '100',
+      cost_price: '50',
+      category_id: 1,
+      brand_id: 1,
+    },
+    0,
+    owner
+  );
+  assert.ok(dupSku.error);
+
+  // Online order with phone/address/COD updates customers list and reduces stock
+  const cartId = 'c'.repeat(32);
+  addToCart(cartId, created.product.id, 3);
+  const co = checkoutCart(cartId, 'Hari Bahadur', {
+    phone: '9800000001',
+    address: 'Patan, Lalitpur',
+    payment_method: 'cod',
+  });
+  assert.ok(co.order);
+  assert.equal(getStockBalance(1, created.product.id, 0), 7);
+  assert.ok(customers.some((c) => c.phone === '9800000001'));
+
+  // Cancel order restores stock and keeps trial balance balanced
+  const cancelRes = updateOnlineOrderStatus(co.order.id, 'cancelled', owner);
+  assert.equal(cancelRes.order.status, 'cancelled');
+  assert.equal(getStockBalance(1, created.product.id, 0), 10);
+  const reopenFail = updateOnlineOrderStatus(co.order.id, 'confirmed', owner);
+  assert.ok(reopenFail.error);
+
+  // Draft PO -> Ordered -> Received (GRN) updates stock and trial balance
+  const poRes = createPurchaseOrder({
+    supplier_id: 1,
+    order_date: '2026-12-18',
+    product_id: created.product.id,
+    quantity: 5,
+    unit_cost: '175.00',
+    actor: owner,
+  });
+  assert.ok(poRes.order);
+  markPurchaseOrderOrdered(poRes.order.id, owner);
+  const recvRes = receivePurchaseOrder({
+    order_id: poRes.order.id,
+    branch_id: 1,
+    received_date: '2026-12-18',
+    actor: owner,
+  });
+  assert.equal(recvRes.order.status, 'received');
+  assert.equal(getStockBalance(1, created.product.id, 0), 15);
+
+  const tb = getTrialBalance();
+  assert.equal(tb.total_debits, tb.total_credits);
+  assert.equal(tb.net_debits, tb.net_credits);
+
+  const summary = getDashboardSummary();
+  assert.ok(summary.product_count >= 9);
+  assert.ok(listUnifiedOrders().length >= 1);
 });

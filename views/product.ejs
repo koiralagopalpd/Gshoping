@@ -1,46 +1,54 @@
 <%- include('partials/header') %>
-<style>
-  .gshoping-product-detail{max-width:1100px;margin:0 auto;padding:24px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;color:#202124}
-  .gshoping-product-detail__gallery{background:#f5f6f7;border:1px solid #e1e4e8;border-radius:10px;min-height:280px;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
-  .gshoping-product-detail__title{font-size:clamp(1.5rem,4vw,2.2rem);margin:0 0 12px}
-  .gshoping-product-detail__price{font-size:1.4rem;font-weight:700;margin:14px 0}
-  .gshoping-product-detail__stock{font-weight:600;margin:12px 0}
-  .gshoping-product-detail__description{line-height:1.7;margin:20px 0}
-  .gshoping-product-detail__full-description{grid-column:1/-1;border-top:1px solid #e1e4e8;padding-top:18px}
-  .gshoping-storefront__button{padding:10px 16px;border:0;border-radius:8px;background:#1769aa;color:#fff;cursor:pointer;font-size:14px}
-  @media(max-width:650px){.gshoping-product-detail{grid-template-columns:1fr;gap:18px;padding:16px 10px}}
-</style>
+<div class="pdp">
+  <a href="/" class="text-secondary" style="font-size:13.5px">&larr; Back to shop</a>
 
-<article class="gshoping-product-detail">
-  <div class="gshoping-product-detail__gallery">
-    <div>
-      <p><strong><%= product.name %></strong></p>
-      <p class="description">SKU: <%= product.sku %> · Barcode: <%= product.barcode %></p>
-      <p class="description"><%= category %> · <%= brand %></p>
+  <div class="pdp-grid">
+    <div class="pdp-media">
+      <%- include('partials/product-media', { product }) %>
+    </div>
+
+    <div class="pdp-info">
+      <div class="meta-line"><%= brand %> · <%= category %></div>
+      <h1><%= product.name %></h1>
+      <p class="pdp-price"><%= money(product.price) %></p>
+      <p class="status-text <%= stock > product.low_stock_threshold ? 'status-ok' : (stock > 0 ? 'status-warn' : 'status-danger') %>">
+        <%= stock > product.low_stock_threshold ? `In stock (${stock} ${product.unit} available)` : (stock > 0 ? `Low stock — only ${stock} ${product.unit} left` : 'Out of stock') %>
+      </p>
+
+      <% if (added) { %>
+        <div class="notice notice-success" style="margin-top:16px"><p>Added to your cart. <a href="/cart">Go to cart &amp; checkout</a></p></div>
+      <% } %>
+      <% if (error) { %>
+        <div class="notice notice-error" style="margin-top:16px"><p><%= error %></p></div>
+      <% } %>
+
+      <p style="margin:18px 0 0;color:var(--ink-secondary);line-height:1.65"><%= product.short_description %></p>
+
+      <form class="pdp-buy" method="post" action="/cart/add">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="product_id" value="<%= product.id %>">
+        <label class="sr-only" for="qty">Quantity</label>
+        <input id="qty" class="input num" type="number" name="quantity" value="1" min="1" max="<%= Math.max(1, stock) %>">
+        <button type="submit" class="btn btn-primary btn-lg" <%= stock <= 0 ? 'disabled' : '' %> style="flex:1">
+          <%= stock > 0 ? 'Add to Cart' : 'Out of Stock' %>
+        </button>
+      </form>
+
+      <div class="pdp-specs">
+        <dl>
+          <dt>SKU</dt><dd class="mono"><%= product.sku %></dd>
+          <dt>Barcode</dt><dd class="mono"><%= product.barcode %></dd>
+          <dt>Unit</dt><dd><%= product.unit %></dd>
+          <dt>Store</dt><dd>Main Store, Kathmandu</dd>
+          <dt>Payment</dt><dd>Cash on Delivery or Bank Transfer</dd>
+        </dl>
+      </div>
     </div>
   </div>
-  <div class="gshoping-product-detail__info">
-    <p><a href="/">&larr; Back to shop</a></p>
-    <h1 class="gshoping-product-detail__title"><%= product.name %></h1>
-    <div class="gshoping-product-detail__price"><%= money(product.price) %></div>
-    <p class="gshoping-product-detail__stock"><%= stock > 0 ? `In stock (${stock} ${product.unit})` : 'Out of stock' %></p>
-    <% if (added) { %>
-      <div class="notice notice-success"><p>Added to cart. <a href="/cart">View cart</a></p></div>
-    <% } %>
-    <% if (error) { %>
-      <div class="notice notice-error"><p><%= error %></p></div>
-    <% } %>
-    <div class="gshoping-product-detail__description"><%= product.short_description %></div>
-    <form method="post" action="/cart/add" style="display:flex;gap:10px;align-items:center">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <input type="hidden" name="product_id" value="<%= product.id %>">
-      <input type="number" name="quantity" value="1" min="1" max="<%= Math.max(1, stock) %>" style="width:80px;padding:9px;border:1px solid #c9cdd2;border-radius:8px">
-      <button type="submit" class="gshoping-storefront__button" <%= stock <= 0 ? 'disabled' : '' %>>Add to cart</button>
-    </form>
-  </div>
-  <section class="gshoping-product-detail__full-description">
-    <h2>Product description</h2>
-    <p><%= product.description %></p>
+
+  <section style="margin-top:44px;padding-top:24px;border-top:1px solid var(--border);max-width:72ch">
+    <h2 style="font-size:20px;margin:0 0 10px">Product details</h2>
+    <p style="margin:0;color:var(--ink-secondary);line-height:1.7"><%= product.description %></p>
   </section>
-</article>
+</div>
 <%- include('partials/footer') %>

@@ -1,110 +1,111 @@
 <%- include('partials/header') %>
-<div class="wrap">
-  <h1>Accounting</h1>
-  <p>Double-entry journal, default chart of accounts, and live trial balance. Management reports only; not statutory tax filings.</p>
+<div class="page-head">
+  <div>
+    <h1>Accounting</h1>
+    <p>Double-entry journal, live trial balance, and chart of accounts. Management reports only.</p>
+  </div>
+</div>
 
-  <% if (result === 'saved') { %>
-    <div class="notice notice-success"><p>Balanced journal entry posted.</p></div>
-  <% } else if (result === 'error') { %>
-    <div class="notice notice-error"><p><%= errorMsg %></p></div>
-  <% } %>
+<% if (result === 'saved') { %>
+  <div class="notice notice-success"><p>Balanced journal entry posted.</p></div>
+<% } else if (result === 'error') { %>
+  <div class="notice notice-error"><p><%= errorMsg %></p></div>
+<% } %>
 
-  <h2>Post manual double-entry journal</h2>
-  <form method="post" action="/api/accounting/journal">
+<div class="split-grid">
+  <form class="form-panel" method="post" action="/api/accounting/journal">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <input type="hidden" name="request_key" value="<%= requestKey %>">
-    <table class="form-table" role="presentation">
-      <tbody>
-        <tr><th><label for="entry_date">Date</label></th><td><input id="entry_date" name="entry_date" type="date" value="<%= today %>" required></td></tr>
-        <tr><th><label for="description">Description</label></th><td><input id="description" name="description" type="text" required placeholder="e.g. Monthly shop rent payment"></td></tr>
-        <tr>
-          <th><label for="debit_account_id">Debit account</label></th>
-          <td>
-            <select id="debit_account_id" name="debit_account_id" required>
-              <% accounts.forEach(a => { %>
-                <option value="<%= a.id %>"><%= a.account_code %> — <%= a.name %> (<%= a.account_type %>)</option>
-              <% }) %>
-            </select>
-          </td>
-        </tr>
-        <tr>
-          <th><label for="credit_account_id">Credit account</label></th>
-          <td>
-            <select id="credit_account_id" name="credit_account_id" required>
-              <% accounts.forEach(a => { %>
-                <option value="<%= a.id %>" <%= a.account_code === '1000' ? 'selected' : '' %>><%= a.account_code %> — <%= a.name %> (<%= a.account_type %>)</option>
-              <% }) %>
-            </select>
-          </td>
-        </tr>
-        <tr><th><label for="amount">Amount (<%= storeConfig.currency %>)</label></th><td><input id="amount" name="amount" type="number" min="0.01" step="0.01" required></td></tr>
-        <tr><th><label for="memo">Line memo</label></th><td><input id="memo" name="memo" type="text" placeholder="Optional line note"></td></tr>
-      </tbody>
-    </table>
-    <button type="submit" class="button button-primary">Post journal entry</button>
+    <h2 style="margin:0 0 16px;font-size:18px">Post manual journal</h2>
+    <div class="form-grid" style="margin-bottom:12px">
+      <div class="field">
+        <label for="entry_date">Date</label>
+        <input class="input" id="entry_date" name="entry_date" type="date" value="<%= today %>" required>
+      </div>
+      <div class="field">
+        <label for="amount">Amount (<%= storeConfig.currency %>)</label>
+        <input class="input num" id="amount" name="amount" type="number" min="0.01" step="0.01" required>
+      </div>
+      <div class="field span-2">
+        <label for="description">Description</label>
+        <input class="input" id="description" name="description" type="text" required placeholder="e.g. Monthly shop rent payment">
+      </div>
+      <div class="field span-2">
+        <label for="debit_account_id">Debit account</label>
+        <select class="select" id="debit_account_id" name="debit_account_id" required>
+          <% accounts.forEach(a => { %>
+            <option value="<%= a.id %>"><%= a.account_code %> — <%= a.name %> (<%= a.account_type %>)</option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="field span-2">
+        <label for="credit_account_id">Credit account</label>
+        <select class="select" id="credit_account_id" name="credit_account_id" required>
+          <% accounts.forEach(a => { %>
+            <option value="<%= a.id %>" <%= a.account_code === '1000' ? 'selected' : '' %>><%= a.account_code %> — <%= a.name %> (<%= a.account_type %>)</option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="field span-2">
+        <label for="memo">Line memo (optional)</label>
+        <input class="input" id="memo" name="memo" type="text">
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Post Journal Entry</button>
   </form>
 
-  <h2>Trial balance (posted journals)</h2>
-  <table class="widefat striped">
-    <thead><tr><th>Code</th><th>Account</th><th>Type</th><th>Total Debit</th><th>Total Credit</th><th>Closing Debit</th><th>Closing Credit</th></tr></thead>
-    <tbody>
-      <% trialBalance.rows.forEach(r => { %>
-        <tr>
-          <td><code><%= r.account_code %></code></td>
-          <td><%= r.name %></td>
-          <td><%= r.account_type %></td>
-          <td><%= money(r.debit_total) %></td>
-          <td><%= money(r.credit_total) %></td>
-          <td><%= r.closing_debit > 0 ? money(r.closing_debit) : '—' %></td>
-          <td><%= r.closing_credit > 0 ? money(r.closing_credit) : '—' %></td>
-        </tr>
-      <% }) %>
-    </tbody>
-    <tfoot>
-      <tr>
-        <th colspan="3">Totals</th>
-        <th><%= money(trialBalance.total_debits) %></th>
-        <th><%= money(trialBalance.total_credits) %></th>
-        <th><%= money(trialBalance.net_debits) %></th>
-        <th><%= money(trialBalance.net_credits) %></th>
-      </tr>
-    </tfoot>
-  </table>
+  <div class="table-card">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr><th>Code</th><th>Account</th><th class="text-right">Closing Dr</th><th class="text-right">Closing Cr</th></tr>
+        </thead>
+        <tbody>
+          <% trialBalance.rows.forEach(r => { %>
+            <tr>
+              <td class="mono"><%= r.account_code %></td>
+              <td>
+                <div style="font-weight:500"><%= r.name %></div>
+                <div class="meta-line"><%= r.account_type %> · Dr <%= money(r.debit_total) %> / Cr <%= money(r.credit_total) %></div>
+              </td>
+              <td class="text-right num"><%= r.closing_debit > 0 ? money(r.closing_debit) : '—' %></td>
+              <td class="text-right num"><%= r.closing_credit > 0 ? money(r.closing_credit) : '—' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+        <tfoot>
+          <tr>
+            <th colspan="2">Trial Balance Totals</th>
+            <th class="text-right num"><%= money(trialBalance.net_debits) %></th>
+            <th class="text-right num"><%= money(trialBalance.net_credits) %></th>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+</div>
 
-  <h2>Recent posted journal entries</h2>
-  <table class="widefat striped">
-    <thead><tr><th>Entry #</th><th>Date</th><th>Source</th><th>Description</th><th>Lines</th></tr></thead>
-    <tbody>
-      <% journalEntries.forEach(je => { %>
-        <tr>
-          <td><strong><%= je.entry_number %></strong></td>
-          <td><%= je.entry_date %></td>
-          <td><code><%= je.source_type %></code></td>
-          <td><%= je.description %></td>
-          <td>
-            <% je.lines.forEach(l => { %>
-              <div><code><%= l.account_code %></code> <%= l.account_name %>: Dr <%= l.debit.toFixed(2) %> / Cr <%= l.credit.toFixed(2) %></div>
-            <% }) %>
-          </td>
-        </tr>
-      <% }) %>
-    </tbody>
-  </table>
-
-  <h2>Chart of accounts</h2>
-  <table class="widefat striped">
-    <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Normal balance</th><th>System</th></tr></thead>
-    <tbody>
-      <% accounts.forEach(a => { %>
-        <tr>
-          <td><code><%= a.account_code %></code></td>
-          <td><%= a.name %></td>
-          <td><%= a.account_type %></td>
-          <td><%= a.normal_balance %></td>
-          <td><%= a.is_system ? 'Yes' : 'Custom' %></td>
-        </tr>
-      <% }) %>
-    </tbody>
-  </table>
+<h2 class="section-title">Recent journal entries</h2>
+<div class="table-card">
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th>Entry #</th><th>Date</th><th>Source</th><th>Description</th><th>Lines</th></tr></thead>
+      <tbody>
+        <% journalEntries.forEach(je => { %>
+          <tr>
+            <td class="mono" style="font-weight:600"><%= je.entry_number %></td>
+            <td class="mono"><%= je.entry_date %></td>
+            <td class="mono"><%= je.source_type %></td>
+            <td><%= je.description %></td>
+            <td style="font-size:12.5px">
+              <% je.lines.forEach(l => { %>
+                <div><span class="mono"><%= l.account_code %></span> <%= l.account_name %>: Dr <span class="num"><%= l.debit.toFixed(2) %></span> / Cr <span class="num"><%= l.credit.toFixed(2) %></span></div>
+              <% }) %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
 </div>
 <%- include('partials/footer') %>

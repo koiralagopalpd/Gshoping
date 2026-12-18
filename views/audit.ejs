@@ -1,32 +1,31 @@
 <%- include('partials/header') %>
-<div class="wrap">
-  <h1>Audit log</h1>
-  <p>Operational events recorded across POS, inventory, accounting, and purchasing.</p>
-  <table class="widefat striped">
-    <thead>
-      <tr>
-        <th>ID</th>
-        <th>User</th>
-        <th>Role</th>
-        <th>Action</th>
-        <th>Object</th>
-        <th>Details</th>
-        <th>Timestamp</th>
-      </tr>
-    </thead>
-    <tbody>
-      <% logs.forEach(log => { %>
-        <tr>
-          <td><%= log.id %></td>
-          <td><%= log.user %></td>
-          <td><code><%= log.role || 'guest' %></code></td>
-          <td><code><%= log.action %></code></td>
-          <td><%= log.object_type %> #<%= log.object_id %></td>
-          <td><code><%= JSON.stringify(log.details) %></code></td>
-          <td><%= log.created_at %></td>
-        </tr>
-      <% }) %>
-    </tbody>
-  </table>
+<div class="page-head">
+  <div>
+    <h1>Audit Log</h1>
+    <p>Chronological record of actions across POS, online orders, inventory, accounting, and purchasing.</p>
+  </div>
+</div>
+
+<div class="table-card">
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th>ID</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th><th>Timestamp</th></tr></thead>
+      <tbody>
+        <% logs.forEach(log => { %>
+          <tr>
+            <td class="mono"><%= log.id %></td>
+            <td>
+              <div style="font-weight:500"><%= log.user %></div>
+              <div class="meta-line mono"><%= log.role || 'guest' %></div>
+            </td>
+            <td class="mono"><%= log.action %></td>
+            <td class="mono"><%= log.object_type %> #<%= log.object_id %></td>
+            <td class="mono text-secondary" style="font-size:12px"><%= JSON.stringify(log.details) %></td>
+            <td class="mono text-muted" style="font-size:12px"><%= log.created_at %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
 </div>
 <%- include('partials/footer') %>

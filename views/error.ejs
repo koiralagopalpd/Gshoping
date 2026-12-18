@@ -1,16 +1,17 @@
 <%- include('partials/header') %>
-<div class="wrap" style="max-width:640px">
-  <h1><%= statusCode %> — <%= title %></h1>
-  <div class="notice notice-error">
-    <p><%= message %></p>
+<div class="auth-wrap" style="max-width:520px">
+  <div class="auth-card">
+    <div class="meta-line mono" style="margin-bottom:6px">Error <%= statusCode %></div>
+    <h1><%= title %></h1>
+    <p class="auth-card__lead"><%= message %></p>
+    <div class="form-actions" style="margin-top:0">
+      <a class="btn btn-primary" href="/">Go to Storefront</a>
+      <% if (currentUser) { %>
+        <a class="btn" href="<%= hasCap('view_dashboard') ? '/admin' : (hasCap('use_pos') ? '/pos' : '/') %>">Open Workspace</a>
+      <% } else { %>
+        <a class="btn" href="/login">Staff Sign In</a>
+      <% } %>
+    </div>
   </div>
-  <p style="display:flex;gap:8px;flex-wrap:wrap">
-    <a class="button button-primary" href="/">Go to Storefront</a>
-    <% if (currentUser) { %>
-      <a class="button" href="<%= hasCap('view_dashboard') ? '/admin' : (hasCap('use_pos') ? '/pos' : '/') %>">Back to Workspace</a>
-    <% } else { %>
-      <a class="button" href="/login">Staff Sign In</a>
-    <% } %>
-  </p>
 </div>
 <%- include('partials/footer') %>

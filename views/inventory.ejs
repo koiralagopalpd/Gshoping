@@ -1,196 +1,179 @@
 <%- include('partials/header') %>
-<div class="wrap">
-  <h1>Inventory</h1>
-  <p>Record opening stock, receipts, returns and controlled adjustments. Every change is recorded in the stock ledger.</p>
-  <% if (result === 'success') { %>
-    <div class="notice notice-success"><p>Stock movement recorded successfully.</p></div>
-  <% } else if (result === 'error') { %>
-    <div class="notice notice-error"><p><%= errorMsg || 'Stock movement could not be recorded. Check the quantity, reason, branch and permissions.' %></p></div>
-  <% } %>
-
-  <h2>Record stock movement</h2>
-  <form method="post" action="/api/inventory/movements">
-    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <table class="form-table" role="presentation">
-      <tbody>
-        <tr>
-          <th scope="row"><label for="gshoping_branch_id">Store</label></th>
-          <td>
-            <select name="branch_id" id="gshoping_branch_id" required>
-              <% branches.forEach(b => { %>
-                <option value="<%= b.id %>"><%= b.name %> (<%= b.code %>)</option>
-              <% }) %>
-            </select>
-          </td>
-        </tr>
-        <tr>
-          <th scope="row"><label for="gshoping_product_id">Product</label></th>
-          <td>
-            <select name="product_id" id="gshoping_product_id" required>
-              <option value="">Select product</option>
-              <% products.forEach(p => { %>
-                <option value="<%= p.id %>"><%= p.name %> (<%= p.sku %>)</option>
-              <% }) %>
-            </select>
-          </td>
-        </tr>
-        <tr>
-          <th scope="row"><label for="gshoping_movement_type">Movement type</label></th>
-          <td>
-            <select name="movement_type" id="gshoping_movement_type" required>
-              <option value="opening">Opening stock</option>
-              <option value="adjustment_in">Adjustment in</option>
-              <option value="adjustment_out">Adjustment out</option>
-              <option value="damaged">Damaged stock</option>
-              <option value="expired">Expired stock</option>
-            </select>
-          </td>
-        </tr>
-        <tr>
-          <th scope="row"><label for="gshoping_quantity">Quantity</label></th>
-          <td><input type="number" min="0.000001" step="0.000001" name="quantity" id="gshoping_quantity" required></td>
-        </tr>
-        <tr>
-          <th scope="row"><label for="gshoping_note">Reason / note</label></th>
-          <td><textarea name="note" id="gshoping_note" rows="2" required></textarea></td>
-        </tr>
-      </tbody>
-    </table>
-    <button type="submit" class="button button-primary">Record stock movement</button>
-  </form>
-
-  <h2>Current stock balance</h2>
-  <form method="get" action="/inventory" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <select name="branch_id" required>
-      <option value="">Select store</option>
-      <% branches.forEach(b => { %>
-        <option value="<%= b.id %>" <%= selectedBranch === b.id ? 'selected' : '' %>><%= b.name %></option>
-      <% }) %>
-    </select>
-    <select name="product_id" required>
-      <option value="">Select product</option>
-      <% products.forEach(p => { %>
-        <option value="<%= p.id %>" <%= selectedProduct === p.id ? 'selected' : '' %>><%= p.name %></option>
-      <% }) %>
-    </select>
-    <button type="submit" class="button">View balance</button>
-    <a class="button" href="/inventory">Reset filter</a>
-  </form>
-  <% if (selectedBalance !== null) { %>
-    <p><strong><%= selectedBalance %></strong> units available in the selected store.</p>
-  <% } %>
-
-  <h2>Stock on hand</h2>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
-    <form method="post" action="/api/inventory/export-csv">
+<div class="page-head">
+  <div>
+    <h1>Inventory</h1>
+    <p>Stock-on-hand balances, low-stock alerts, weighted-average valuation, and movement ledger.</p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <form method="post" action="/api/inventory/export-csv" style="margin:0">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="report_type" value="stock_on_hand">
       <input type="hidden" name="branch_id" value="<%= selectedBranch %>">
-      <button type="submit" class="button">Export stock-on-hand CSV</button>
+      <button type="submit" class="btn">Export CSV</button>
     </form>
-    <a class="button" href="/inventory/print?report_type=stock_on_hand&branch_id=<%= selectedBranch %>" target="_blank" rel="noopener">Print / Save stock-on-hand PDF</a>
+    <a class="btn" href="/inventory/print?report_type=stock_on_hand&branch_id=<%= selectedBranch %>" target="_blank" rel="noopener">Print PDF</a>
   </div>
-  <% if (stockOnHand.truncated) { %>
-    <div class="notice notice-warning"><p>Showing the first <%= stockOnHand.items.length %> of <%= stockOnHand.balance_count %> balance rows. Filter by store to narrow results.</p></div>
-  <% } %>
-  <p><strong>Displayed balance quantity total:</strong> <%= stockOnHand.total_quantity.toFixed(6) %> | <strong>Balance rows:</strong> <%= stockOnHand.balance_count %></p>
-  <table class="widefat striped">
-    <thead><tr><th>Store</th><th>Product / variation</th><th>Quantity on hand</th><th>Unit</th></tr></thead>
-    <tbody>
-      <% if (!stockOnHand.items.length) { %>
-        <tr><td colspan="4">No stock balance rows found for this store.</td></tr>
-      <% } else { %>
-        <% stockOnHand.items.forEach(item => { %>
-          <tr>
-            <td><%= item.branch_name %></td>
-            <td><%= item.product_name %></td>
-            <td><%= item.quantity.toFixed(6) %></td>
-            <td><%= item.unit || '—' %></td>
-          </tr>
-        <% }) %>
-      <% } %>
-    </tbody>
-  </table>
+</div>
 
-  <h2>Low stock alerts</h2>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
-    <form method="post" action="/api/inventory/export-csv">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <input type="hidden" name="report_type" value="low_stock">
-      <input type="hidden" name="branch_id" value="<%= selectedBranch %>">
-      <button type="submit" class="button">Export low-stock CSV</button>
-    </form>
-    <a class="button" href="/inventory/print?report_type=low_stock&branch_id=<%= selectedBranch %>" target="_blank" rel="noopener">Print / Save low-stock PDF</a>
+<% if (result === 'success') { %>
+  <div class="notice notice-success"><p>Stock movement recorded.</p></div>
+<% } else if (result === 'error') { %>
+  <div class="notice notice-error"><p><%= errorMsg || 'Stock movement could not be recorded.' %></p></div>
+<% } %>
+
+<div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+  <div class="kpi-card">
+    <p class="kpi-card__label">Valued stock total</p>
+    <p class="kpi-card__value"><%= money(stockValuation.total) %></p>
   </div>
-  <table class="widefat striped">
-    <thead><tr><th>Store ID</th><th>Product</th><th>Current stock</th><th>Low-stock threshold</th><th>Unit</th></tr></thead>
-    <tbody>
-      <% if (!lowStockItems.length) { %>
-        <tr><td colspan="5">No low-stock items were found in the inspected ledger balances.</td></tr>
-      <% } else { %>
-        <% lowStockItems.forEach(item => { %>
-          <tr>
-            <td><%= item.branch_id %></td>
-            <td><%= item.product_name %></td>
-            <td><%= item.quantity %></td>
-            <td><%= item.threshold %></td>
-            <td><%= item.unit || '—' %></td>
-          </tr>
+  <div class="kpi-card">
+    <p class="kpi-card__label">Total units on hand</p>
+    <p class="kpi-card__value"><%= stockOnHand.total_quantity.toFixed(2) %></p>
+    <p class="kpi-card__meta"><%= stockOnHand.balance_count %> balance rows</p>
+  </div>
+  <div class="kpi-card">
+    <p class="kpi-card__label">Low-stock alerts</p>
+    <p class="kpi-card__value <%= lowStockItems.length ? 'status-warn' : '' %>"><%= lowStockItems.length %></p>
+  </div>
+</div>
+
+<div class="split-grid">
+  <form class="form-panel" method="post" action="/api/inventory/movements">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 style="margin:0 0 16px;font-size:18px">Record stock movement</h2>
+    <div class="field" style="margin-bottom:12px">
+      <label for="gshoping_branch_id">Store</label>
+      <select class="select" name="branch_id" id="gshoping_branch_id" required>
+        <% branches.forEach(b => { %>
+          <option value="<%= b.id %>"><%= b.name %> (<%= b.code %>)</option>
         <% }) %>
-      <% } %>
-    </tbody>
-  </table>
+      </select>
+    </div>
+    <div class="field" style="margin-bottom:12px">
+      <label for="gshoping_product_id">Product</label>
+      <select class="select" name="product_id" id="gshoping_product_id" required>
+        <option value="">Select product</option>
+        <% products.forEach(p => { %>
+          <option value="<%= p.id %>"><%= p.name %> (<%= p.sku %>)</option>
+        <% }) %>
+      </select>
+    </div>
+    <div class="form-grid" style="margin-bottom:12px">
+      <div class="field">
+        <label for="gshoping_movement_type">Type</label>
+        <select class="select" name="movement_type" id="gshoping_movement_type" required>
+          <option value="opening">Opening stock</option>
+          <option value="adjustment_in">Adjustment in</option>
+          <option value="adjustment_out">Adjustment out</option>
+          <option value="damaged">Damaged stock</option>
+          <option value="expired">Expired stock</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="gshoping_quantity">Quantity</label>
+        <input class="input num" type="number" min="0.000001" step="0.000001" name="quantity" id="gshoping_quantity" required>
+      </div>
+    </div>
+    <div class="field" style="margin-bottom:16px">
+      <label for="gshoping_note">Reason / note</label>
+      <textarea class="textarea" name="note" id="gshoping_note" rows="2" required></textarea>
+    </div>
+    <button type="submit" class="btn btn-primary">Record Movement</button>
+  </form>
 
-  <h2>Stock valuation (weighted-average cost)</h2>
-  <% if (stockValuation.unvalued_count > 0) { %>
-    <div class="notice notice-warning"><p><%= stockValuation.unvalued_count %> product balance(s) have incomplete cost records (qty: <%= stockValuation.unvalued_quantity %>) and are excluded from the valued total.</p></div>
-  <% } %>
-  <% if (stockValuation.truncated) { %>
-    <div class="notice notice-warning"><p>Valuation list truncated to display limit.</p></div>
-  <% } %>
-  <p><strong>Total valued stock:</strong> <%= money(stockValuation.total) %></p>
-  <table class="widefat striped">
-    <thead><tr><th>Store ID</th><th>Product</th><th>Quantity</th><th>Unit cost</th><th>Stock value</th></tr></thead>
-    <tbody>
-      <% stockValuation.items.forEach(item => { %>
-        <tr>
-          <td><%= item.branch_id %></td>
-          <td><%= item.product_name %></td>
-          <td><%= item.quantity %></td>
-          <td><%= money(item.unit_cost) %></td>
-          <td><%= money(item.stock_value) %></td>
-        </tr>
-      <% }) %>
-    </tbody>
-  </table>
-
-  <h2>Recent stock movements</h2>
-  <table class="widefat striped">
-    <thead><tr><th>ID</th><th>Store</th><th>Product</th><th>Type</th><th>Qty</th><th>Note</th><th>Date</th><th>Action</th></tr></thead>
-    <tbody>
-      <% recentMovements.forEach(m => { %>
-        <tr>
-          <td><%= m.id %></td>
-          <td><%= m.branch_name %></td>
-          <td><%= m.product_name %></td>
-          <td><code><%= m.movement_type %></code></td>
-          <td><%= m.quantity %></td>
-          <td><%= m.note %></td>
-          <td><%= m.created_at %></td>
-          <td>
-            <% if (!m.reversed && ['opening','adjustment_in','adjustment_out','damaged','expired'].includes(m.movement_type)) { %>
-              <form method="post" action="/api/inventory/reverse">
-                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                <input type="hidden" name="movement_id" value="<%= m.id %>">
-                <button type="submit" class="button">Reverse</button>
-              </form>
+  <div>
+    <% if (stockOnHand.truncated) { %>
+      <div class="notice notice-warning"><p>Showing first <%= stockOnHand.items.length %> of <%= stockOnHand.balance_count %> balance rows.</p></div>
+    <% } %>
+    <div class="table-card">
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th>Store</th><th>Product</th><th class="text-right">Qty</th><th>Unit</th></tr></thead>
+          <tbody>
+            <% if (!stockOnHand.items.length) { %>
+              <tr><td colspan="4" class="empty-cell">No stock balance rows found.</td></tr>
             <% } else { %>
-              <%= m.reversed ? 'Reversed' : '—' %>
+              <% stockOnHand.items.forEach(item => { %>
+                <tr>
+                  <td><%= item.branch_name %></td>
+                  <td style="font-weight:500"><%= item.product_name %></td>
+                  <td class="text-right num"><%= item.quantity.toFixed(2) %></td>
+                  <td><%= item.unit || '—' %></td>
+                </tr>
+              <% }) %>
             <% } %>
-          </td>
-        </tr>
-      <% }) %>
-    </tbody>
-  </table>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2 class="section-title">Low stock alerts</h2>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+  <form method="post" action="/api/inventory/export-csv" style="margin:0">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="report_type" value="low_stock">
+    <input type="hidden" name="branch_id" value="<%= selectedBranch %>">
+    <button type="submit" class="btn btn-sm">Export Low-Stock CSV</button>
+  </form>
+  <a class="btn btn-sm" href="/inventory/print?report_type=low_stock&branch_id=<%= selectedBranch %>" target="_blank" rel="noopener">Print Low-Stock</a>
+</div>
+<div class="table-card">
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th>Product</th><th class="text-right">Current stock</th><th class="text-right">Threshold</th><th>Unit</th></tr></thead>
+      <tbody>
+        <% if (!lowStockItems.length) { %>
+          <tr><td colspan="4" class="empty-cell">All products are above their low-stock thresholds.</td></tr>
+        <% } else { %>
+          <% lowStockItems.forEach(item => { %>
+            <tr>
+              <td style="font-weight:500"><%= item.product_name %></td>
+              <td class="text-right num status-warn"><%= item.quantity %></td>
+              <td class="text-right num"><%= item.threshold %></td>
+              <td><%= item.unit || '—' %></td>
+            </tr>
+          <% }) %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<% if (stockValuation.unvalued_count > 0) { %>
+  <div class="notice notice-warning" style="margin-top:20px"><p><%= stockValuation.unvalued_count %> balance(s) have incomplete cost records (qty: <%= stockValuation.unvalued_quantity %>) and are excluded from the valued total.</p></div>
+<% } %>
+
+<h2 class="section-title">Recent stock movements</h2>
+<div class="table-card">
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th>ID</th><th>Product</th><th>Type</th><th class="text-right">Qty</th><th>Note</th><th>Date</th><th></th></tr></thead>
+      <tbody>
+        <% recentMovements.forEach(m => { %>
+          <tr>
+            <td class="mono"><%= m.id %></td>
+            <td><%= m.product_name %></td>
+            <td class="mono"><%= m.movement_type %></td>
+            <td class="text-right num"><%= m.quantity %></td>
+            <td class="text-secondary"><%= m.note %></td>
+            <td class="mono text-muted" style="font-size:12px"><%= m.created_at %></td>
+            <td class="text-right">
+              <% if (!m.reversed && ['opening','adjustment_in','adjustment_out','damaged','expired'].includes(m.movement_type)) { %>
+                <form method="post" action="/api/inventory/reverse" style="margin:0">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <input type="hidden" name="movement_id" value="<%= m.id %>">
+                  <button type="submit" class="btn btn-sm">Reverse</button>
+                </form>
+              <% } else { %>
+                <span class="meta-line"><%= m.reversed ? 'Reversed' : '—' %></span>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
 </div>
 <%- include('partials/footer') %>

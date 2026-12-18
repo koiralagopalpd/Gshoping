@@ -1,0 +1,87 @@
+<%- include('partials/header') %>
+<div class="page-head">
+  <div>
+    <h1>Receive Stock (GRN)</h1>
+    <p>Receiving an ordered purchase order adds items into stock and posts the matching Inventory / Accounts Payable journal entry.</p>
+  </div>
+  <a class="btn" href="/purchases">Purchase Orders</a>
+</div>
+
+<% if (result === 'received') { %>
+  <div class="notice notice-success"><p>Goods received. Inventory stock and accounting ledger updated.</p></div>
+<% } else if (result === 'error') { %>
+  <div class="notice notice-error"><p><%= errorMsg || 'Receiving failed.' %></p></div>
+<% } %>
+
+<h2 class="section-title" style="margin-top:0">Awaiting delivery</h2>
+<div class="table-card">
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>PO #</th>
+          <th>Supplier</th>
+          <th>Items</th>
+          <th class="text-right">Subtotal</th>
+          <th>Receive into store</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!orderedOrders.length) { %>
+          <tr><td colspan="5" class="empty-cell">No ordered purchase orders awaiting delivery. Mark a draft PO as ordered first.</td></tr>
+        <% } else { %>
+          <% orderedOrders.forEach(po => { %>
+            <tr>
+              <td class="mono" style="font-weight:600"><%= po.order_number %></td>
+              <td><%= po.supplier_name %></td>
+              <td>
+                <% po.items.forEach(i => { %>
+                  <div><%= i.product_name %> &times; <span class="num"><%= i.quantity %></span> @ <span class="num"><%= money(i.unit_cost) %></span></div>
+                <% }) %>
+              </td>
+              <td class="text-right num"><%= money(po.subtotal) %></td>
+              <td>
+                <form method="post" action="/api/receiving" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <input type="hidden" name="order_id" value="<%= po.id %>">
+                  <select class="select" name="branch_id" style="width:auto;min-height:34px;padding:4px 8px">
+                    <% branches.forEach(b => { %>
+                      <option value="<%= b.id %>"><%= b.name %></option>
+                    <% }) %>
+                  </select>
+                  <input class="input" name="received_date" type="date" value="<%= today %>" style="width:auto;min-height:34px;padding:4px 8px">
+                  <button type="submit" class="btn btn-primary btn-sm">Receive Goods</button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<% if (receivedOrders.length) { %>
+  <h2 class="section-title">Recently received</h2>
+  <div class="table-card">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr><th>PO #</th><th>Supplier</th><th>Received Date</th><th class="text-right">Value</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          <% receivedOrders.forEach(po => { %>
+            <tr>
+              <td class="mono" style="font-weight:600"><%= po.order_number %></td>
+              <td><%= po.supplier_name %></td>
+              <td class="mono"><%= po.received_date || po.order_date %></td>
+              <td class="text-right num"><%= money(po.subtotal) %></td>
+              <td><span class="status-text status-ok">received</span></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% } %>
+<%- include('partials/footer') %>

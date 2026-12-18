@@ -1,46 +1,47 @@
 <%- include('partials/header') %>
-<div class="wrap" style="max-width:480px">
-  <% if (needsBootstrap) { %>
-    <h1>Initial Shop Owner Setup</h1>
-    <p>Create the first Shop Owner account to protect your POS, inventory, accounting, and staff management tools.</p>
-  <% } else { %>
-    <h1>Staff Sign In</h1>
-    <p>Sign in with your staff account to access Gshoping management tools.</p>
-  <% } %>
-
-  <% if (errorMsg) { %>
-    <div class="notice notice-error"><p><%= errorMsg %></p></div>
-  <% } %>
-
-  <form method="post" action="<%= needsBootstrap ? '/bootstrap' : '/login' %>" style="background:#fff;border:1px solid #c3c4c7;padding:20px;border-radius:4px">
-    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <input type="hidden" name="next" value="<%= next %>">
-
+<div class="auth-wrap">
+  <div class="auth-card">
     <% if (needsBootstrap) { %>
-      <p>
-        <label for="setup_name"><strong>Full name</strong></label><br>
-        <input id="setup_name" name="name" type="text" required maxlength="120" autocomplete="name" style="width:100%;padding:8px;border:1px solid #8c8f94;border-radius:4px">
-      </p>
+      <h1>Set up Shop Owner</h1>
+      <p class="auth-card__lead">Create your primary owner login to unlock the POS, inventory, orders, and accounting workspace.</p>
+    <% } else { %>
+      <h1>Staff Sign In</h1>
+      <p class="auth-card__lead">Enter your staff email and password to open the Gshoping workspace.</p>
     <% } %>
 
-    <p>
-      <label for="auth_email"><strong>Email address</strong></label><br>
-      <input id="auth_email" name="email" type="email" required maxlength="190" autocomplete="email" value="<%= email || '' %>" style="width:100%;padding:8px;border:1px solid #8c8f94;border-radius:4px">
-    </p>
+    <% if (errorMsg) { %>
+      <div class="notice notice-error"><p><%= errorMsg %></p></div>
+    <% } %>
 
-    <p>
-      <label for="auth_password"><strong>Password</strong></label><br>
-      <input id="auth_password" name="password" type="password" required <%= needsBootstrap ? 'minlength="8"' : '' %> autocomplete="<%= needsBootstrap ? 'new-password' : 'current-password' %>" style="width:100%;padding:8px;border:1px solid #8c8f94;border-radius:4px">
+    <form method="post" action="<%= needsBootstrap ? '/bootstrap' : '/login' %>">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="next" value="<%= next %>">
+
       <% if (needsBootstrap) { %>
-        <span class="description" style="display:block">Minimum 8 characters. Keep this password safe.</span>
+        <div class="field" style="margin-bottom:14px">
+          <label for="setup_name">Full name</label>
+          <input class="input" id="setup_name" name="name" type="text" required maxlength="120" autocomplete="name">
+        </div>
       <% } %>
-    </p>
 
-    <button type="submit" class="button button-primary button-hero" style="width:100%">
-      <%= needsBootstrap ? 'Create Owner Account' : 'Sign In' %>
-    </button>
-  </form>
+      <div class="field" style="margin-bottom:14px">
+        <label for="auth_email">Email address</label>
+        <input class="input" id="auth_email" name="email" type="email" required maxlength="190" autocomplete="email" value="<%= email || '' %>">
+      </div>
 
-  <p style="margin-top:16px"><a href="/">&larr; Back to online storefront</a></p>
+      <div class="field" style="margin-bottom:20px">
+        <label for="auth_password">Password</label>
+        <input class="input" id="auth_password" name="password" type="password" required <%= needsBootstrap ? 'minlength="8"' : '' %> autocomplete="<%= needsBootstrap ? 'new-password' : 'current-password' %>">
+        <% if (needsBootstrap) { %>
+          <span class="field-hint">Use at least 8 characters.</span>
+        <% } %>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-lg" style="width:100%">
+        <%= needsBootstrap ? 'Create Owner Account' : 'Sign In' %>
+      </button>
+    </form>
+  </div>
+  <p style="text-align:center;margin-top:16px;font-size:13.5px"><a href="/">&larr; Return to online shop</a></p>
 </div>
 <%- include('partials/footer') %>

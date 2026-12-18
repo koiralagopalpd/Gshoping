@@ -1,0 +1,70 @@
+<%- include('partials/header') %>
+<div class="page-head">
+  <div>
+    <h1>Customers</h1>
+    <p>Automatically populated from online checkouts, or add walk-in regular customers manually.</p>
+  </div>
+</div>
+
+<% if (result === 'saved') { %>
+  <div class="notice notice-success"><p>Customer added.</p></div>
+<% } else if (result === 'error') { %>
+  <div class="notice notice-error"><p><%= errorMsg || 'Could not add customer.' %></p></div>
+<% } %>
+
+<div class="split-grid">
+  <form class="form-panel" method="post" action="/api/customers">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 style="margin:0 0 16px;font-size:18px">Add customer</h2>
+    <div class="field" style="margin-bottom:12px">
+      <label for="c_name">Full name</label>
+      <input class="input" id="c_name" name="name" type="text" required maxlength="120">
+    </div>
+    <div class="field" style="margin-bottom:12px">
+      <label for="c_phone">Phone</label>
+      <input class="input" id="c_phone" name="phone" type="tel" maxlength="40">
+    </div>
+    <div class="field" style="margin-bottom:12px">
+      <label for="c_email">Email (optional)</label>
+      <input class="input" id="c_email" name="email" type="email" maxlength="190">
+    </div>
+    <div class="field" style="margin-bottom:16px">
+      <label for="c_addr">Address</label>
+      <textarea class="textarea" id="c_addr" name="address" maxlength="250"></textarea>
+    </div>
+    <button type="submit" class="btn btn-primary">Save Customer</button>
+  </form>
+
+  <div class="table-card">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Customer</th>
+            <th>Contact</th>
+            <th class="text-right">Orders</th>
+            <th class="text-right">Total Spend</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (!customers.length) { %>
+            <tr><td colspan="4" class="empty-cell">No customer records yet. Customers are added automatically when online orders are placed.</td></tr>
+          <% } else { %>
+            <% customers.forEach(c => { %>
+              <tr>
+                <td>
+                  <div style="font-weight:600"><%= c.name %></div>
+                  <% if (c.address) { %><div class="meta-line"><%= c.address %></div><% } %>
+                </td>
+                <td class="meta-line"><%= [c.phone, c.email].filter(Boolean).join(' · ') || '—' %></td>
+                <td class="text-right num"><%= c.order_count %></td>
+                <td class="text-right num"><%= money(c.total_spent) %></td>
+              </tr>
+            <% }) %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

@@ -1,77 +1,96 @@
 <%- include('partials/header') %>
-<div class="wrap">
-  <h1>Purchase orders</h1>
-  <p>Create numbered draft purchase orders for active suppliers and mark them ordered.</p>
-  <% if (result === 'saved') { %>
-    <div class="notice notice-success"><p>Draft purchase order created.</p></div>
-  <% } else if (result === 'ordered') { %>
-    <div class="notice notice-success"><p>Purchase order marked as ordered.</p></div>
-  <% } else if (result === 'error') { %>
-    <div class="notice notice-error"><p><%= errorMsg %></p></div>
-  <% } %>
+<div class="page-head">
+  <div>
+    <h1>Purchase Orders</h1>
+    <p>Create draft orders for suppliers, mark them ordered, then receive stock in Receive Stock.</p>
+  </div>
+  <a class="btn" href="/receiving">Receive Stock</a>
+</div>
 
-  <h2>Create purchase order</h2>
-  <form method="post" action="/api/purchases">
+<% if (result === 'saved') { %>
+  <div class="notice notice-success"><p>Draft purchase order created.</p></div>
+<% } else if (result === 'ordered') { %>
+  <div class="notice notice-success"><p>Purchase order marked as ordered.</p></div>
+<% } else if (result === 'error') { %>
+  <div class="notice notice-error"><p><%= errorMsg %></p></div>
+<% } %>
+
+<div class="split-grid">
+  <form class="form-panel" method="post" action="/api/purchases">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <table class="form-table" role="presentation"><tbody>
-      <tr>
-        <th><label for="supplier_id">Supplier</label></th>
-        <td>
-          <select id="supplier_id" name="supplier_id" required>
-            <% suppliers.forEach(s => { %>
-              <option value="<%= s.id %>"><%= s.name %></option>
-            <% }) %>
-          </select>
-        </td>
-      </tr>
-      <tr><th><label for="order_date">Order date</label></th><td><input id="order_date" name="order_date" type="date" value="<%= today %>" required></td></tr>
-      <tr><th><label for="expected_date">Expected date</label></th><td><input id="expected_date" name="expected_date" type="date"></td></tr>
-      <tr>
-        <th><label for="product_id">Product</label></th>
-        <td>
-          <select id="product_id" name="product_id" required>
-            <% products.forEach(p => { %>
-              <option value="<%= p.id %>"><%= p.name %> (Cost: <%= p.cost_price %>)</option>
-            <% }) %>
-          </select>
-        </td>
-      </tr>
-      <tr><th><label for="quantity">Quantity</label></th><td><input id="quantity" name="quantity" type="number" min="0.001" step="0.001" value="10" required></td></tr>
-      <tr><th><label for="unit_cost">Unit cost (<%= storeConfig.currency %>)</label></th><td><input id="unit_cost" name="unit_cost" type="number" min="0" step="0.01" value="200.00" required></td></tr>
-      <tr><th><label for="notes">Notes</label></th><td><textarea id="notes" name="notes" rows="2"></textarea></td></tr>
-    </tbody></table>
-    <button type="submit" class="button button-primary">Create draft purchase order</button>
+    <h2 style="margin:0 0 16px;font-size:18px">Create draft order</h2>
+    <div class="form-grid" style="margin-bottom:14px">
+      <div class="field span-2">
+        <label for="supplier_id">Supplier</label>
+        <select class="select" id="supplier_id" name="supplier_id" required>
+          <% suppliers.forEach(s => { %>
+            <option value="<%= s.id %>"><%= s.name %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="field">
+        <label for="order_date">Order date</label>
+        <input class="input" id="order_date" name="order_date" type="date" value="<%= today %>" required>
+      </div>
+      <div class="field">
+        <label for="expected_date">Expected date</label>
+        <input class="input" id="expected_date" name="expected_date" type="date">
+      </div>
+      <div class="field span-2">
+        <label for="product_id">Product</label>
+        <select class="select" id="product_id" name="product_id" required>
+          <% products.forEach(p => { %>
+            <option value="<%= p.id %>"><%= p.name %> (Cost: <%= p.cost_price %>)</option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="field">
+        <label for="quantity">Quantity</label>
+        <input class="input num" id="quantity" name="quantity" type="number" min="0.001" step="0.001" value="10" required>
+      </div>
+      <div class="field">
+        <label for="unit_cost">Unit cost (<%= storeConfig.currency %>)</label>
+        <input class="input num" id="unit_cost" name="unit_cost" type="number" min="0" step="0.01" value="200.00" required>
+      </div>
+      <div class="field span-2">
+        <label for="notes">Notes</label>
+        <textarea class="textarea" id="notes" name="notes" rows="2"></textarea>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Create Draft PO</button>
   </form>
 
-  <h2>Purchase orders</h2>
-  <table class="widefat striped">
-    <thead><tr><th>Order #</th><th>Supplier</th><th>Order date</th><th>Status</th><th>Subtotal</th><th>Items</th><th>Action</th></tr></thead>
-    <tbody>
-      <% purchaseOrders.forEach(po => { %>
-        <tr>
-          <td><strong><%= po.order_number %></strong></td>
-          <td><%= po.supplier_name %></td>
-          <td><%= po.order_date %></td>
-          <td><code><%= po.status %></code></td>
-          <td><%= money(po.subtotal) %></td>
-          <td>
-            <% po.items.forEach(i => { %>
-              <div><%= i.product_name %> &times; <%= i.quantity %> @ <%= money(i.unit_cost) %></div>
-            <% }) %>
-          </td>
-          <td>
-            <% if (po.status === 'draft') { %>
-              <form method="post" action="/api/purchases/<%= po.id %>/order">
-                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                <button type="submit" class="button">Mark ordered</button>
-              </form>
-            <% } else { %>
-              Ordered
-            <% } %>
-          </td>
-        </tr>
-      <% }) %>
-    </tbody>
-  </table>
+  <div class="table-card">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead><tr><th>PO #</th><th>Supplier</th><th class="text-right">Subtotal</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <% purchaseOrders.forEach(po => { %>
+            <tr>
+              <td class="mono" style="font-weight:600"><%= po.order_number %></td>
+              <td>
+                <div style="font-weight:500"><%= po.supplier_name %></div>
+                <div class="meta-line"><%= po.order_date %> · <%= po.items.length %> line<%= po.items.length === 1 ? '' : 's' %></div>
+              </td>
+              <td class="text-right num"><%= money(po.subtotal) %></td>
+              <td><span class="status-text <%= po.status === 'received' ? 'status-ok' : (po.status === 'ordered' ? 'status-warn' : 'status-muted') %>"><%= po.status %></span></td>
+              <td class="text-right">
+                <% if (po.status === 'draft') { %>
+                  <form method="post" action="/api/purchases/<%= po.id %>/order" style="margin:0">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <button type="submit" class="btn btn-sm">Mark Ordered</button>
+                  </form>
+                <% } else if (po.status === 'ordered') { %>
+                  <a href="/receiving">Receive</a>
+                <% } else { %>
+                  —
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
 </div>
 <%- include('partials/footer') %>

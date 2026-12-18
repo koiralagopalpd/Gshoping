@@ -1,24 +1,25 @@
 <%- include('partials/header') %>
-<div class="wrap">
-  <h1>Store readiness</h1>
-  <p>Read-only diagnostics for the store configuration (currency, country, timezone, payments, tax, and persistence).</p>
-  <table class="widefat striped">
-    <thead>
-      <tr>
-        <th>Check</th>
-        <th>Status</th>
-        <th>Details</th>
-      </tr>
-    </thead>
-    <tbody>
-      <% checks.forEach(c => { %>
-        <tr>
-          <td><strong><%= c.label %></strong></td>
-          <td><%= c.status === 'good' ? 'OK' : 'Review required' %></td>
-          <td><%= c.detail %></td>
-        </tr>
-      <% }) %>
-    </tbody>
-  </table>
+<div class="page-head">
+  <div>
+    <h1>Store Readiness</h1>
+    <p>Configuration checklist before opening Gshoping to live customers.</p>
+  </div>
+</div>
+
+<div class="table-card">
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th>Check</th><th>Status</th><th>Details</th></tr></thead>
+      <tbody>
+        <% checks.forEach(c => { %>
+          <tr>
+            <td style="font-weight:600"><%= c.label %></td>
+            <td><span class="status-text <%= c.status === 'good' ? 'status-ok' : 'status-warn' %>"><%= c.status === 'good' ? 'OK' : 'Review' %></span></td>
+            <td class="text-secondary"><%= c.detail %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
 </div>
 <%- include('partials/footer') %>

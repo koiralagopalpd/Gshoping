@@ -58,6 +58,8 @@ export const brands = [
   { id: 4, name: 'Sagarmatha Tech' },
 ];
 
+export const HERO_IMAGE_URL = '/src/assets/images/hero_gshoping_store_1797619335978.jpg';
+
 export const products = new Map([
   [
     101,
@@ -73,6 +75,8 @@ export const products = new Map([
       category_id: 2,
       brand_id: 2,
       low_stock_threshold: 5,
+      is_active: 1,
+      image_url: '/src/assets/images/product_ilam_tea_1797619336152.jpg',
       short_description: 'Single-origin orthodox black tea harvested from Ilam hills.',
       description: 'Hand-rolled Ilam orthodox tea leaves with a floral aroma and crisp finish. Ideal for daily brewing.',
       created_at: '2026-12-01 09:00:00',
@@ -92,6 +96,8 @@ export const products = new Map([
       category_id: 1,
       brand_id: 1,
       low_stock_threshold: 8,
+      is_active: 1,
+      image_url: '/src/assets/images/product_buckwheat_flour_1797619336767.jpg',
       short_description: 'Stone-ground organic buckwheat flour from Mustang.',
       description: 'Naturally gluten-free Phapar ko Pitho sourced directly from high-altitude farms in Mustang.',
       created_at: '2026-12-02 10:30:00',
@@ -111,6 +117,8 @@ export const products = new Map([
       category_id: 1,
       brand_id: 1,
       low_stock_threshold: 6,
+      is_active: 1,
+      image_url: '/src/assets/images/product_marsi_rice_1797619336060.jpg',
       short_description: 'Aromatic heirloom red rice cultivated in Jumla.',
       description: 'Traditional cold-climate Jumli Marsi rice prized for its nutty flavor and rich mineral profile.',
       created_at: '2026-12-03 11:15:00',
@@ -130,6 +138,8 @@ export const products = new Map([
       category_id: 1,
       brand_id: 1,
       low_stock_threshold: 10,
+      is_active: 1,
+      image_url: '',
       short_description: 'Coarse mineral-rich pink rock salt in reusable grinder.',
       description: 'Pure unrefined Himalayan rock salt packed in a convenient ceramic-burr tabletop grinder.',
       created_at: '2026-12-04 14:00:00',
@@ -149,6 +159,8 @@ export const products = new Map([
       category_id: 3,
       brand_id: 3,
       low_stock_threshold: 10,
+      is_active: 1,
+      image_url: '/src/assets/images/product_chiuri_soap_1797619337554.jpg',
       short_description: 'Cold-processed moisturizing bar with wild Nepal chiuri butter.',
       description: 'Gentle everyday bath soap blended with wild-harvested Nepali chiuri butter and lemongrass oil.',
       created_at: '2026-12-05 16:45:00',
@@ -168,6 +180,8 @@ export const products = new Map([
       category_id: 4,
       brand_id: 4,
       low_stock_threshold: 4,
+      is_active: 1,
+      image_url: '/src/assets/images/product_usbc_charger_1797619338037.jpg',
       short_description: 'Compact 30W PD charger compatible with Nepal Type-C/D sockets.',
       description: 'Surge-protected 30W USB-C Power Delivery wall adapter designed for phones and tablets.',
       created_at: '2026-12-06 12:20:00',
@@ -187,6 +201,8 @@ export const products = new Map([
       category_id: 2,
       brand_id: 2,
       low_stock_threshold: 6,
+      is_active: 1,
+      image_url: '',
       short_description: 'Cardamom, cinnamon, ginger and clove masala tea blend.',
       description: 'Balanced Nepali chiya spice mix blended with black CTC tea for rich milk tea.',
       created_at: '2026-12-07 08:50:00',
@@ -206,12 +222,17 @@ export const products = new Map([
       category_id: 4,
       brand_id: 4,
       low_stock_threshold: 5,
+      is_active: 1,
+      image_url: '',
       short_description: 'Durable nylon-braided 60W USB-C to USB-C cable.',
       description: 'Reinforced strain-relief cable supporting fast charging and high-speed data transfer.',
       created_at: '2026-12-08 13:10:00',
     },
   ],
 ]);
+let nextProductId = 109;
+let nextCustomerId = 1;
+export const customers = [];
 
 // Keyed by `${branch_id}:${product_id}:${variation_id}`
 export const stockBalances = new Map([
@@ -445,11 +466,16 @@ export function removeFromCart(cartId, rawProductId) {
   if (cart && productId) cart.delete(productId);
 }
 
-export function checkoutCart(cartId, rawCustomerName) {
+export function checkoutCart(cartId, rawCustomerName, details = {}) {
   const cart = storefrontCarts.get(cartId);
   if (!cart || cart.size === 0) return { error: 'Cart is empty.' };
   const customerName = cleanText(rawCustomerName, 120);
   if (!customerName) return { error: 'Enter your name to place the order.' };
+  const phone = cleanText(details?.phone, 40);
+  const address = cleanText(details?.address, 250);
+  const paymentMethod = ['cod', 'bank_transfer'].includes(details?.payment_method)
+    ? details.payment_method
+    : 'cod';
 
   // Validate all lines atomically before mutating stock
   const lines = [];
@@ -526,7 +552,12 @@ export function checkoutCart(cartId, rawCustomerName) {
   const order = {
     id: orderId,
     order_number: orderNumber,
+    channel: 'online',
+    status: 'pending',
     customer_name: customerName,
+    phone,
+    address,
+    payment_method: paymentMethod,
     items: lines.map((l) => ({
       product_id: l.product.id,
       name: l.product.name,
@@ -534,16 +565,44 @@ export function checkoutCart(cartId, rawCustomerName) {
       total: centsToNumber(l.lineCents),
     })),
     total: centsToString(totalCents),
+    total_cents: totalCents,
     currency: storeConfig.currency,
     created_at: nowKathmandu(),
   };
   onlineOrders.set(orderId, order);
+
+  // Upsert customer record for CRM directory
+  const existingCustomer = customers.find(
+    (c) => (phone && c.phone === phone) || c.name.toLowerCase() === customerName.toLowerCase()
+  );
+  if (existingCustomer) {
+    existingCustomer.order_count += 1;
+    existingCustomer.total_spent_cents += totalCents;
+    existingCustomer.total_spent = centsToNumber(existingCustomer.total_spent_cents);
+    if (phone && !existingCustomer.phone) existingCustomer.phone = phone;
+    if (address && !existingCustomer.address) existingCustomer.address = address;
+    existingCustomer.last_order_at = order.created_at;
+  } else {
+    customers.unshift({
+      id: nextCustomerId++,
+      name: customerName,
+      phone,
+      email: '',
+      address,
+      order_count: 1,
+      total_spent_cents: totalCents,
+      total_spent: centsToNumber(totalCents),
+      last_order_at: order.created_at,
+      created_at: order.created_at,
+    });
+  }
+
   cart.clear();
   recordAudit(
     'online_order_placed',
     'online_order',
     orderId,
-    { order_number: orderNumber, customer: customerName, total: order.total },
+    { order_number: orderNumber, customer: customerName, total: order.total, payment_method: paymentMethod },
     { name: customerName, role: 'customer' }
   );
   return { order };
@@ -1482,4 +1541,369 @@ export function markPurchaseOrderOrdered(rawOrderId, actor = null) {
   po.status = 'ordered';
   recordAudit('purchase_order_ordered', 'purchase_order', po.id, { order_number: po.order_number }, actor);
   return { order: po };
+}
+
+// --- Product Catalogue Management (Unified Storefront + POS + Inventory) ---
+
+export function saveProduct(input, rawProductId = 0, actor = null) {
+  const name = cleanText(input?.name, 160);
+  const sku = cleanText(input?.sku, 60).toUpperCase();
+  const barcode = cleanText(input?.barcode, 60);
+  const unit = cleanText(input?.unit, 20) || 'pcs';
+  const priceCents = parseMoneyToCents(input?.price, { allowZero: false });
+  const costCents = parseMoneyToCents(input?.cost_price ?? '0', { allowZero: true });
+  const categoryId = parsePositiveInt(input?.category_id);
+  const brandId = parsePositiveInt(input?.brand_id);
+  const lowThreshold = Number.isFinite(Number(input?.low_stock_threshold))
+    ? Math.max(0, Math.min(100000, Math.floor(Number(input.low_stock_threshold))))
+    : storeConfig.lowStockThreshold;
+  const shortDescription = cleanText(input?.short_description, 240);
+  const description = cleanText(input?.description, 1000);
+  const isActive = input?.is_active === undefined || input?.is_active === '1' || input?.is_active === 1 || input?.is_active === true ? 1 : 0;
+
+  if (!name) return { error: 'Enter a product name.' };
+  if (!sku) return { error: 'Enter a unique SKU.' };
+  if (priceCents === null) return { error: 'Enter a valid selling price greater than 0.' };
+  if (costCents === null) return { error: 'Enter a valid non-negative cost price.' };
+  if (!categoryId || !categories.some((c) => c.id === categoryId)) {
+    return { error: 'Select a valid product category.' };
+  }
+  if (!brandId || !brands.some((b) => b.id === brandId)) {
+    return { error: 'Select a valid brand.' };
+  }
+
+  const productId = rawProductId ? parsePositiveInt(rawProductId) : 0;
+  for (const existing of products.values()) {
+    if (existing.id === productId) continue;
+    if (existing.sku.toLowerCase() === sku.toLowerCase()) {
+      return { error: `SKU "${sku}" is already used by ${existing.name}.` };
+    }
+    if (barcode && existing.barcode && existing.barcode.toLowerCase() === barcode.toLowerCase()) {
+      return { error: `Barcode "${barcode}" is already used by ${existing.name}.` };
+    }
+  }
+
+  if (productId) {
+    const existing = products.get(productId);
+    if (!existing) return { error: 'Product not found.' };
+    existing.name = name;
+    existing.sku = sku;
+    existing.barcode = barcode || existing.barcode;
+    existing.price = centsToNumber(priceCents);
+    existing.cost_price = centsToNumber(costCents);
+    existing.unit = unit;
+    existing.category_id = categoryId;
+    existing.brand_id = brandId;
+    existing.low_stock_threshold = lowThreshold;
+    existing.short_description = shortDescription;
+    existing.description = description;
+    existing.is_active = isActive;
+    recordAudit('product_updated', 'product', existing.id, { sku, price: centsToString(priceCents), active: Boolean(isActive) }, actor);
+    return { product: existing };
+  }
+
+  const newId = nextProductId++;
+  const product = {
+    id: newId,
+    variation_id: 0,
+    name,
+    sku,
+    barcode: barcode || `89010010${String(newId).padStart(4, '0')}`,
+    price: centsToNumber(priceCents),
+    cost_price: centsToNumber(costCents),
+    unit,
+    category_id: categoryId,
+    brand_id: brandId,
+    low_stock_threshold: lowThreshold,
+    is_active: isActive,
+    image_url: '',
+    short_description: shortDescription || name,
+    description: description || shortDescription || name,
+    created_at: nowKathmandu(),
+  };
+  products.set(newId, product);
+
+  // Ensure initial balance row exists for Main Store
+  const key = `1:${newId}:0`;
+  if (!stockBalances.has(key)) {
+    stockBalances.set(key, {
+      branch_id: 1,
+      product_id: newId,
+      variation_id: 0,
+      quantity: 0,
+      inventory_value_cents: 0,
+      cost_complete: 1,
+      updated_at: nowKathmandu(),
+    });
+  }
+
+  // Optional opening stock on product creation
+  const openingQtyRaw = String(input?.opening_stock ?? '').trim();
+  if (openingQtyRaw !== '' && Number(openingQtyRaw) > 0) {
+    const movRes = recordStockMovement({
+      branch_id: 1,
+      product_id: newId,
+      movement_type: 'opening',
+      quantity: openingQtyRaw,
+      unit_cost: centsToString(costCents),
+      note: 'Opening stock at product creation',
+      allowInternal: true,
+      actor,
+    });
+    if (movRes.error) {
+      products.delete(newId);
+      stockBalances.delete(key);
+      return movRes;
+    }
+  }
+
+  recordAudit('product_created', 'product', newId, { sku, price: centsToString(priceCents) }, actor);
+  return { product };
+}
+
+// --- Unified Orders, Status Transitions & Goods Receiving (GRN) ---
+
+export const ONLINE_ORDER_STATUSES = ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'];
+
+export function listUnifiedOrders() {
+  const rows = [];
+  for (const o of onlineOrders.values()) {
+    rows.push({
+      id: o.id,
+      order_number: o.order_number,
+      channel: 'online',
+      customer_name: o.customer_name,
+      phone: o.phone || '',
+      address: o.address || '',
+      payment_method: o.payment_method || 'cod',
+      status: o.status || 'pending',
+      item_count: o.items.reduce((acc, i) => acc + Number(i.quantity || 0), 0),
+      total: o.total,
+      currency: o.currency,
+      receipt_url: '',
+      created_at: o.created_at,
+    });
+  }
+  for (const o of posOrders.values()) {
+    rows.push({
+      id: o.id,
+      order_number: o.order_number,
+      channel: 'pos',
+      customer_name: 'Walk-in Store Customer',
+      phone: '',
+      address: 'Main Store Counter',
+      payment_method: o.payment_method,
+      status: 'completed',
+      item_count: o.items.reduce((acc, i) => acc + Number(i.quantity || 0), 0),
+      total: o.total,
+      currency: o.currency,
+      receipt_url: o.receipt_url,
+      created_at: o.created_at,
+    });
+  }
+  rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return rows;
+}
+
+export function updateOnlineOrderStatus(rawOrderId, nextStatus, actor = null) {
+  const orderId = parsePositiveInt(rawOrderId);
+  const order = orderId ? onlineOrders.get(orderId) : null;
+  if (!order) return { error: 'Online order not found.' };
+  const cleanStatus = String(nextStatus || '').trim();
+  if (!ONLINE_ORDER_STATUSES.includes(cleanStatus)) {
+    return { error: 'Select a valid order status.' };
+  }
+  if (order.status === 'cancelled') {
+    return { error: 'Cancelled orders cannot be reopened.' };
+  }
+  if (order.status === 'delivered' && cleanStatus !== 'delivered') {
+    return { error: 'Delivered orders cannot be changed back.' };
+  }
+  if (order.status === cleanStatus) return { order };
+
+  if (cleanStatus === 'cancelled') {
+    // Restore inventory atomically
+    const applied = [];
+    let restoredCostCents = 0;
+    for (const item of order.items) {
+      const prod = products.get(item.product_id);
+      const snap = snapshotBalance(1, item.product_id, 0);
+      const mov = recordStockMovement({
+        branch_id: 1,
+        product_id: item.product_id,
+        variation_id: 0,
+        movement_type: 'sale_return',
+        quantity: item.quantity,
+        unit_cost: prod ? Number(prod.cost_price || 0).toFixed(2) : '0.00',
+        reference_type: 'online_order_cancel',
+        reference_id: order.id,
+        note: `Cancelled online order ${order.order_number}`,
+        allowInternal: true,
+        actor,
+      });
+      if (mov.error) {
+        rollbackMovements(applied);
+        return mov;
+      }
+      applied.push({ snap, movementId: mov.id });
+      restoredCostCents += mov.movement.total_cost_cents;
+    }
+
+    const arAcct = accounts.find((a) => a.account_code === '1100');
+    const returnsAcct = accounts.find((a) => a.account_code === '4100');
+    const invAcct = accounts.find((a) => a.account_code === '1200');
+    const cogsAcct = accounts.find((a) => a.account_code === '5000');
+    const totalCents = order.total_cents !== undefined ? order.total_cents : parseMoneyToCents(order.total, { allowZero: true }) || 0;
+    if (arAcct && returnsAcct && totalCents > 0) {
+      const lines = [
+        { account_id: returnsAcct.id, debit_cents: totalCents, credit_cents: 0, memo: `Cancel ${order.order_number}` },
+        { account_id: arAcct.id, debit_cents: 0, credit_cents: totalCents, memo: `Reverse AR ${order.order_number}` },
+      ];
+      if (invAcct && cogsAcct && restoredCostCents > 0) {
+        lines.push({ account_id: invAcct.id, debit_cents: restoredCostCents, credit_cents: 0, memo: `Restock ${order.order_number}` });
+        lines.push({ account_id: cogsAcct.id, debit_cents: 0, credit_cents: restoredCostCents, memo: `Reverse COGS ${order.order_number}` });
+      }
+      const jeRes = postJournalEntry({
+        entry_date: todayKathmandu(),
+        description: `Cancelled Online Order ${order.order_number}`,
+        source_type: 'online_order_cancel',
+        request_key: `online-cancel-${order.id}`,
+        lines,
+        actor,
+      });
+      if (jeRes.error) {
+        rollbackMovements(applied);
+        return jeRes;
+      }
+    }
+  }
+
+  order.status = cleanStatus;
+  recordAudit('online_order_status_updated', 'online_order', order.id, { order_number: order.order_number, status: cleanStatus }, actor);
+  return { order };
+}
+
+export function receivePurchaseOrder({ order_id, branch_id = 1, received_date = '', note = '', actor = null }) {
+  const poId = parsePositiveInt(order_id);
+  const branchId = parsePositiveInt(branch_id);
+  if (!poId) return { error: 'Select a valid purchase order.' };
+  if (!branchId || !isActiveBranch(branchId)) return { error: 'Select an active store branch.' };
+  const po = purchaseOrders.find((p) => p.id === poId);
+  if (!po) return { error: 'Purchase order not found.' };
+  if (po.status !== 'ordered') return { error: 'Only ordered purchase orders can be received.' };
+
+  const cleanDate = received_date ? cleanText(received_date, 20) : todayKathmandu();
+  if (!isValidCalendarDate(cleanDate)) {
+    return { error: 'Enter a valid receiving date (YYYY-MM-DD).' };
+  }
+
+  const applied = [];
+  let totalCostCents = 0;
+  for (const item of po.items) {
+    const snap = snapshotBalance(branchId, item.product_id, item.variation_id || 0);
+    const mov = recordStockMovement({
+      branch_id: branchId,
+      product_id: item.product_id,
+      variation_id: item.variation_id || 0,
+      movement_type: 'purchase',
+      quantity: item.quantity,
+      unit_cost: Number(item.unit_cost).toFixed(2),
+      reference_type: 'purchase_order',
+      reference_id: po.id,
+      note: cleanText(note, 250) || `Goods received for ${po.order_number}`,
+      allowInternal: true,
+      actor,
+    });
+    if (mov.error) {
+      rollbackMovements(applied);
+      return mov;
+    }
+    applied.push({ snap, movementId: mov.id });
+    totalCostCents += mov.movement.total_cost_cents;
+  }
+
+  const invAcct = accounts.find((a) => a.account_code === '1200');
+  const apAcct = accounts.find((a) => a.account_code === '2000');
+  if (invAcct && apAcct && totalCostCents > 0) {
+    const jeRes = postJournalEntry({
+      entry_date: cleanDate,
+      description: `Goods Received (${po.order_number} — ${po.supplier_name})`,
+      source_type: 'purchase_receive',
+      request_key: `po-receive-${po.id}`,
+      lines: [
+        { account_id: invAcct.id, debit_cents: totalCostCents, credit_cents: 0, memo: `Received ${po.order_number}` },
+        { account_id: apAcct.id, debit_cents: 0, credit_cents: totalCostCents, memo: `Payable ${po.supplier_name}` },
+      ],
+      actor,
+    });
+    if (jeRes.error) {
+      rollbackMovements(applied);
+      return jeRes;
+    }
+  }
+
+  po.status = 'received';
+  po.received_date = cleanDate;
+  recordAudit('purchase_order_received', 'purchase_order', po.id, { order_number: po.order_number, total: centsToString(totalCostCents) }, actor);
+  return { order: po };
+}
+
+// --- Customers Directory & Dashboard Metrics ---
+
+export function saveCustomer(input, actor = null) {
+  const name = cleanText(input?.name, 120);
+  const phone = cleanText(input?.phone, 40);
+  const email = cleanText(input?.email, 190);
+  const address = cleanText(input?.address, 250);
+  if (!name) return { error: 'Enter the customer name.' };
+  if (email && !isValidEmail(email)) return { error: 'Enter a valid email address.' };
+
+  const created = {
+    id: nextCustomerId++,
+    name,
+    phone,
+    email,
+    address,
+    order_count: 0,
+    total_spent_cents: 0,
+    total_spent: 0,
+    last_order_at: '',
+    created_at: nowKathmandu(),
+  };
+  customers.unshift(created);
+  recordAudit('customer_created', 'customer', created.id, { name }, actor);
+  return { customer: created };
+}
+
+export function getDashboardSummary() {
+  const today = todayKathmandu();
+  let todaySalesCents = 0;
+  let onlinePendingCount = 0;
+  for (const o of onlineOrders.values()) {
+    if (o.status !== 'cancelled' && o.created_at.startsWith(today)) {
+      todaySalesCents += o.total_cents !== undefined ? o.total_cents : Math.round(Number(o.total || 0) * 100);
+    }
+    if (o.status === 'pending' || o.status === 'confirmed' || o.status === 'packed') {
+      onlinePendingCount += 1;
+    }
+  }
+  for (const o of posOrders.values()) {
+    if (o.created_at.startsWith(today)) {
+      todaySalesCents += Math.round(Number(o.total || 0) * 100);
+    }
+  }
+  const valuation = getStockValuation(500);
+  const orderedPoCount = purchaseOrders.filter((p) => p.status === 'ordered').length;
+  return {
+    today_sales: centsToNumber(todaySalesCents),
+    online_pending_count: onlinePendingCount,
+    total_orders: onlineOrders.size + posOrders.size,
+    inventory_value: valuation.total,
+    low_stock_count: getLowStockItems(500, 0).length,
+    product_count: products.size,
+    branch_count: branches.filter((b) => b.is_active === 1).length,
+    ordered_po_count: orderedPoCount,
+    customer_count: customers.length,
+    recent_orders: listUnifiedOrders().slice(0, 6),
+  };
 }

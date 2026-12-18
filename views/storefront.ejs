@@ -1,115 +1,124 @@
 <%- include('partials/header') %>
-<style>
-  .gshoping-storefront{max-width:1200px;margin:0 auto;padding:24px 16px;color:#202124}
-  .gshoping-storefront__header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
-  .gshoping-storefront__title{margin:0;font-size:clamp(1.6rem,4vw,2.4rem)}
-  .gshoping-storefront__search{display:flex;gap:8px;max-width:100%;width:420px}
-  .gshoping-storefront__search input{min-width:0;flex:1;padding:11px;border:1px solid #c9cdd2;border-radius:8px}
-  .gshoping-storefront__search button,.gshoping-storefront__button{display:inline-block;padding:10px 14px;border:0;border-radius:8px;background:#1769aa;color:#fff;text-decoration:none;cursor:pointer;font-size:14px}
-  .gshoping-storefront__filters{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 22px}
-  .gshoping-storefront__filters select{min-width:150px;max-width:100%;padding:10px;border:1px solid #c9cdd2;border-radius:8px;background:#fff}
-  .gshoping-storefront__pagination{display:flex;justify-content:center;gap:8px;margin:24px 0}
-  .gshoping-storefront__pagination a,.gshoping-storefront__pagination span{padding:8px 12px;border:1px solid #d8dce1;border-radius:7px;text-decoration:none;color:inherit}
-  .gshoping-storefront__pagination .current{background:#1769aa;color:#fff;border-color:#1769aa}
-  .gshoping-storefront__categories{display:flex;gap:10px;overflow-x:auto;padding:4px 0 18px;margin:0 0 18px;list-style:none}
-  .gshoping-storefront__categories a{display:block;white-space:nowrap;padding:9px 14px;border:1px solid #d8dce1;border-radius:20px;text-decoration:none;color:inherit}
-  .gshoping-storefront__categories a.is-selected{background:#1769aa;color:#fff;border-color:#1769aa}
-  .gshoping-storefront__grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
-  .gshoping-storefront__card{min-width:0;border:1px solid #e1e4e8;border-radius:12px;padding:12px;background:#fff;display:flex;flex-direction:column}
-  .gshoping-storefront__image{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;overflow:hidden;background:#f5f6f7;border-radius:8px;color:#646970;text-decoration:none;font-size:12px;text-align:center;padding:12px}
-  .gshoping-storefront__name{font-size:1rem;line-height:1.4;margin:12px 0 6px}
-  .gshoping-storefront__name a{text-decoration:none;color:inherit}
-  .gshoping-storefront__meta{font-size:12px;color:#646970;margin-bottom:6px}
-  .gshoping-storefront__price{display:block;margin-bottom:12px;font-weight:600}
-  .gshoping-storefront__empty{padding:24px;border:1px dashed #c9cdd2;border-radius:10px}
-  @media(max-width:900px){.gshoping-storefront__grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-  @media(max-width:600px){.gshoping-storefront{padding:16px 10px}.gshoping-storefront__grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.gshoping-storefront__card{padding:8px}.gshoping-storefront__search{width:100%}}
-</style>
+<div class="store-shell">
+  <% if (!search && !categoryId && !brandId && page === 1) { %>
+    <section class="store-hero" aria-label="Featured store">
+      <div class="store-hero__copy">
+        <p class="store-hero__kicker">New Road, Kathmandu · In-Store &amp; Online</p>
+        <h1 class="store-hero__title">Everyday Nepali goods, stocked live from our counter.</h1>
+        <p class="store-hero__lead">Order groceries, Ilam tea, natural personal care, and essentials online with Cash on Delivery or pick up directly at our main store.</p>
+        <div class="store-hero__actions">
+          <a class="btn btn-primary btn-lg" href="#catalog">Browse Products</a>
+          <a class="btn btn-lg" href="/cart">View Cart (<%= cartCount %>)</a>
+        </div>
+      </div>
+      <div class="store-hero__media">
+        <img src="<%= heroImageUrl %>" alt="Gshoping retail store interior in Kathmandu" referrerpolicy="no-referrer" loading="eager">
+      </div>
+    </section>
+  <% } %>
 
-<section class="gshoping-storefront" aria-label="Online shop">
-  <header class="gshoping-storefront__header">
-    <h1 class="gshoping-storefront__title"><%= storeConfig.shopName %></h1>
-    <form class="gshoping-storefront__search" method="get" action="/">
-      <label class="screen-reader-text" for="gshoping-storefront-search">Search products</label>
-      <input id="gshoping-storefront-search" type="search" name="gshoping_search" value="<%= search %>" placeholder="Search products, SKU or barcode…">
-      <button type="submit">Search</button>
-    </form>
-  </header>
-
-  <nav aria-label="Product categories">
-    <ul class="gshoping-storefront__categories">
-      <li><a href="/" class="<%= !categoryId ? 'is-selected' : '' %>">All products</a></li>
-      <% categories.forEach(cat => { %>
-        <li><a href="/?gshoping_category=<%= cat.id %>" class="<%= categoryId === cat.id ? 'is-selected' : '' %>"><%= cat.name %></a></li>
-      <% }) %>
-    </ul>
-  </nav>
-
-  <form class="gshoping-storefront__filters" method="get" action="/">
-    <% if (search) { %>
-      <input type="hidden" name="gshoping_search" value="<%= search %>">
-    <% } %>
-    <% if (categoryId) { %>
-      <input type="hidden" name="gshoping_category" value="<%= categoryId %>">
-    <% } %>
-    <label class="screen-reader-text" for="gshoping-storefront-brand">Filter by brand</label>
-    <select id="gshoping-storefront-brand" name="gshoping_brand" onchange="this.form.submit()">
-      <option value="">All brands</option>
-      <% brands.forEach(b => { %>
-        <option value="<%= b.id %>" <%= brandId === b.id ? 'selected' : '' %>><%= b.name %></option>
-      <% }) %>
-    </select>
-
-    <label class="screen-reader-text" for="gshoping-storefront-sort">Sort products</label>
-    <select id="gshoping-storefront-sort" name="gshoping_sort" onchange="this.form.submit()">
-      <option value="newest" <%= sort === 'newest' ? 'selected' : '' %>>Newest first</option>
-      <option value="price_low" <%= sort === 'price_low' ? 'selected' : '' %>>Price: low to high</option>
-      <option value="price_high" <%= sort === 'price_high' ? 'selected' : '' %>>Price: high to low</option>
-      <option value="name" <%= sort === 'name' ? 'selected' : '' %>>Name: A to Z</option>
-    </select>
-  </form>
-
-  <h2><%= activeCategory ? activeCategory.name : (activeBrand ? activeBrand.name : (search ? 'Search results' : 'Latest products')) %></h2>
-
-  <% if (!products.length) { %>
-    <p class="gshoping-storefront__empty">No products are available for this selection yet.</p>
-  <% } else { %>
-    <div class="gshoping-storefront__grid">
-      <% products.forEach(product => { %>
-        <article class="gshoping-storefront__card">
-          <a class="gshoping-storefront__image" href="/product/<%= product.id %>">
-            <div>
-              <strong><%= product.sku %></strong><br>
-              <span><%= product.category %></span>
-            </div>
-          </a>
-          <h3 class="gshoping-storefront__name"><a href="/product/<%= product.id %>"><%= product.name %></a></h3>
-          <div class="gshoping-storefront__meta"><%= product.brand %> · Stock: <%= product.stock %> <%= product.unit %></div>
-          <span class="gshoping-storefront__price"><%= money(product.price) %></span>
-          <form method="post" action="/cart/add" style="margin-top:auto">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <input type="hidden" name="product_id" value="<%= product.id %>">
-            <input type="hidden" name="quantity" value="1">
-            <input type="hidden" name="redirect" value="cart">
-            <button type="submit" class="gshoping-storefront__button" <%= product.stock <= 0 ? 'disabled' : '' %>>
-              <%= product.stock > 0 ? 'Add to cart' : 'Out of stock' %>
-            </button>
-          </form>
-        </article>
-      <% }) %>
+  <section class="store-section" id="catalog" aria-label="Product catalog">
+    <div class="store-section__head">
+      <h2 class="store-section__title">
+        <%= activeCategory ? activeCategory.name : (activeBrand ? activeBrand.name : (search ? `Results for "${search}"` : 'Shop the collection')) %>
+      </h2>
+      <span class="meta-line"><%= products.length %> item<%= products.length === 1 ? '' : 's' %> shown</span>
     </div>
-  <% } %>
 
-  <% if (totalPages > 1) { %>
-    <nav class="gshoping-storefront__pagination" aria-label="Product pages">
-      <% for (let p = 1; p <= totalPages; p++) { %>
-        <% if (p === page) { %>
-          <span class="current"><%= p %></span>
-        <% } else { %>
-          <a href="/?gshoping_page=<%= p %>&gshoping_search=<%= encodeURIComponent(search) %>&gshoping_category=<%= categoryId || '' %>&gshoping_brand=<%= brandId || '' %>&gshoping_sort=<%= sort %>"><%= p %></a>
+    <div class="store-toolbar">
+      <nav class="filter-tabs" aria-label="Filter by category">
+        <a href="/#catalog" class="<%= !categoryId ? 'is-selected' : '' %>">All</a>
+        <% categories.forEach(cat => { %>
+          <a href="/?gshoping_category=<%= cat.id %>#catalog" class="<%= categoryId === cat.id ? 'is-selected' : '' %>"><%= cat.name %></a>
+        <% }) %>
+      </nav>
+
+      <form class="store-search-bar" method="get" action="/#catalog">
+        <% if (categoryId) { %>
+          <input type="hidden" name="gshoping_category" value="<%= categoryId %>">
         <% } %>
-      <% } %>
-    </nav>
-  <% } %>
-</section>
+        <label class="sr-only" for="gshoping-storefront-search">Search products</label>
+        <input class="input" id="gshoping-storefront-search" type="search" name="gshoping_search" value="<%= search %>" placeholder="Search name, SKU or barcode">
+        <label class="sr-only" for="gshoping-storefront-brand">Brand</label>
+        <select class="select" id="gshoping-storefront-brand" name="gshoping_brand" onchange="this.form.submit()">
+          <option value="">All brands</option>
+          <% brands.forEach(b => { %>
+            <option value="<%= b.id %>" <%= brandId === b.id ? 'selected' : '' %>><%= b.name %></option>
+          <% }) %>
+        </select>
+        <label class="sr-only" for="gshoping-storefront-sort">Sort</label>
+        <select class="select" id="gshoping-storefront-sort" name="gshoping_sort" onchange="this.form.submit()">
+          <option value="newest" <%= sort === 'newest' ? 'selected' : '' %>>Newest</option>
+          <option value="price_low" <%= sort === 'price_low' ? 'selected' : '' %>>Price: Low–High</option>
+          <option value="price_high" <%= sort === 'price_high' ? 'selected' : '' %>>Price: High–Low</option>
+          <option value="name" <%= sort === 'name' ? 'selected' : '' %>>Name: A–Z</option>
+        </select>
+        <button type="submit" class="btn">Filter</button>
+      </form>
+    </div>
+
+    <% if (!products.length) { %>
+      <div class="notice notice-info">
+        <p>No products match your current filter. <a href="/">View all products</a>.</p>
+      </div>
+    <% } else { %>
+      <div class="product-grid">
+        <% products.forEach(product => { %>
+          <article class="product-card">
+            <a class="product-media" href="/product/<%= product.id %>" aria-label="<%= product.name %>">
+              <%- include('partials/product-media', { product }) %>
+            </a>
+            <div class="product-card__body">
+              <div class="product-card__meta">
+                <%= product.brand || product.category %> · <%= product.stock > 0 ? `${product.stock} ${product.unit} left` : 'Out of stock' %>
+              </div>
+              <h3 class="product-card__title">
+                <a href="/product/<%= product.id %>"><%= product.name %></a>
+              </h3>
+              <div class="product-card__footer">
+                <span class="product-card__price"><%= money(product.price) %></span>
+                <form method="post" action="/cart/add" style="margin:0">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <input type="hidden" name="product_id" value="<%= product.id %>">
+                  <input type="hidden" name="quantity" value="1">
+                  <input type="hidden" name="redirect" value="cart">
+                  <button type="submit" class="btn btn-sm <%= product.stock > 0 ? 'btn-primary' : '' %>" <%= product.stock <= 0 ? 'disabled' : '' %>>
+                    <%= product.stock > 0 ? 'Add' : 'Sold out' %>
+                  </button>
+                </form>
+              </div>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+
+    <% if (totalPages > 1) { %>
+      <nav class="pagination" aria-label="Product pages">
+        <% for (let p = 1; p <= totalPages; p++) { %>
+          <% if (p === page) { %>
+            <span class="current"><%= p %></span>
+          <% } else { %>
+            <a href="/?gshoping_page=<%= p %>&gshoping_search=<%= encodeURIComponent(search) %>&gshoping_category=<%= categoryId || '' %>&gshoping_brand=<%= brandId || '' %>&gshoping_sort=<%= sort %>#catalog"><%= p %></a>
+          <% } %>
+        <% } %>
+      </nav>
+    <% } %>
+  </section>
+
+  <section class="store-values" aria-label="Store promise">
+    <div>
+      <h3>Shared live inventory</h3>
+      <p>Every online order and walk-in counter sale draws from the same stock ledger, so availability stays accurate.</p>
+    </div>
+    <div>
+      <h3>Cash on Delivery &amp; QR</h3>
+      <p>Pay conveniently when your order arrives inside Kathmandu Valley or confirm bank transfer at pickup.</p>
+    </div>
+    <div>
+      <h3>Fast counter pickup</h3>
+      <p>Order online before visiting New Road and pick up your packed bag with zero waiting.</p>
+    </div>
+  </section>
+</div>
 <%- include('partials/footer') %>

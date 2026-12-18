@@ -1,88 +1,117 @@
-<!doctype html>
+<%
+  const isPublicLayout =
+    currentPath === '/' ||
+    currentPath.startsWith('/product') ||
+    currentPath.startsWith('/cart') ||
+    currentPath === '/login' ||
+    currentPath === '/bootstrap' ||
+    !currentUser;
+%><!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %></title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif; font-size: 14px; line-height: 1.5; color: #1d2327; background: <%= currentPath === '/' || currentPath.startsWith('/product') || currentPath.startsWith('/cart') ? '#ffffff' : '#f0f0f1' %>; }
-    .gshoping-topbar { background: #1d2327; color: #f0f0f1; padding: 0 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 44px; gap: 10px; }
-    .gshoping-topbar__brand { font-weight: 600; color: #fff; text-decoration: none; font-size: 15px; padding: 10px 0; }
-    .gshoping-topbar__nav { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-    .gshoping-topbar__nav a { color: #c3c4c7; text-decoration: none; padding: 10px 10px; font-size: 13px; border-radius: 3px; }
-    .gshoping-topbar__nav a:hover, .gshoping-topbar__nav a.is-active { color: #fff; background: #2c3338; }
-    .wrap { max-width: 1240px; margin: 20px auto; padding: 0 20px 40px; }
-    .wrap h1 { font-size: 23px; font-weight: 400; margin: 0 0 12px; color: #1d2327; }
-    .wrap h2 { font-size: 18px; font-weight: 600; margin: 24px 0 10px; }
-    .notice { background: #fff; border: 1px solid #c3c4c7; border-left-width: 4px; padding: 10px 14px; margin: 12px 0; }
-    .notice-info { border-left-color: #72aee6; }
-    .notice-success { border-left-color: #00a32a; }
-    .notice-warning { border-left-color: #dba617; }
-    .notice-error { border-left-color: #d63638; }
-    .widefat { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #c3c4c7; margin: 12px 0; }
-    .widefat th, .widefat td { padding: 8px 10px; text-align: left; border-bottom: 1px solid #e2e4e7; vertical-align: top; }
-    .widefat thead th { background: #f6f7f7; font-weight: 600; border-bottom: 1px solid #c3c4c7; }
-    .widefat.striped tbody tr:nth-child(odd) { background: #f6f7f7; }
-    .form-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #c3c4c7; margin: 12px 0; }
-    .form-table th { width: 220px; padding: 12px 14px; text-align: left; vertical-align: top; font-weight: 600; }
-    .form-table td { padding: 10px 14px; }
-    .form-table input[type="text"], .form-table input[type="email"], .form-table input[type="password"], .form-table input[type="number"], .form-table input[type="date"], .form-table select, .form-table textarea { padding: 6px 8px; border: 1px solid #8c8f94; border-radius: 4px; min-width: 240px; max-width: 100%; font-family: inherit; }
-    .button { display: inline-block; text-decoration: none; font-size: 13px; line-height: 2.15384615; min-height: 30px; margin: 0; padding: 0 12px; cursor: pointer; border: 1px solid #2271b1; border-radius: 3px; background: #f6f7f7; color: #2271b1; }
-    .button:hover { background: #f0f0f1; border-color: #0a4b78; color: #0a4b78; }
-    .button-primary { background: #2271b1; border-color: #2271b1; color: #fff; }
-    .button-primary:hover { background: #135e96; border-color: #135e96; color: #fff; }
-    .button-hero { font-size: 14px; min-height: 44px; line-height: 3; padding: 0 24px; }
-    .button-link-delete { background: none; border: 0; color: #b32d2e; cursor: pointer; text-decoration: underline; padding: 0; }
-    .gshoping-topbar__user { color: #dcdcde; font-size: 12px; padding: 0 6px; }
-    .gshoping-topbar__logout { display: inline; margin: 0; }
-    .gshoping-topbar__logout button { background: #3c434a; color: #fff; border: 1px solid #50575e; border-radius: 3px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
-    .gshoping-topbar__logout button:hover { background: #50575e; }
-    .description { color: #646970; font-size: 13px; margin: 4px 0 8px; }
-    .screen-reader-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
-    @media (max-width: 720px) {
-      .form-table th, .form-table td { display: block; width: 100%; padding: 6px 12px; }
-      .wrap { padding: 0 12px 32px; }
-    }
-  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/public/styles.css">
 </head>
-<body>
-  <header class="gshoping-topbar">
-    <a class="gshoping-topbar__brand" href="/">Gshoping — NRMS</a>
-    <nav class="gshoping-topbar__nav" aria-label="Main navigation">
-      <a href="/" class="<%= currentPath === '/' ? 'is-active' : '' %>">Storefront</a>
-      <a href="/cart" class="<%= currentPath === '/cart' ? 'is-active' : '' %>">Cart (<%= cartCount %>)</a>
-      <% if (currentUser) { %>
+<body class="<%= isPublicLayout ? 'is-storefront' : 'is-workspace' %>">
+<% if (isPublicLayout) { %>
+  <header class="store-header">
+    <div class="store-header__inner">
+      <a class="store-brand" href="/">Gshoping</a>
+      <nav class="store-nav" aria-label="Main navigation">
+        <a href="/" class="<%= currentPath === '/' ? 'is-active' : '' %>">Shop</a>
+        <a href="/?gshoping_category=1">Groceries</a>
+        <a href="/?gshoping_category=2">Beverages</a>
+        <a href="/?gshoping_category=4">Electronics</a>
+        <% if (currentUser) { %>
+          <a href="<%= hasCap('view_dashboard') ? '/admin' : (hasCap('use_pos') ? '/pos' : '/inventory') %>">Workspace</a>
+        <% } else { %>
+          <a href="/login" class="<%= currentPath === '/login' ? 'is-active' : '' %>">Staff</a>
+        <% } %>
+      </nav>
+      <div class="store-header__action">
+        <a class="btn btn-primary btn-sm" href="/cart">Cart (<%= cartCount %>)</a>
+      </div>
+    </div>
+  </header>
+  <main>
+<% } else { %>
+  <div class="workspace">
+    <div class="sidebar-backdrop" id="gs-sidebar-backdrop"></div>
+    <aside class="sidebar" id="gs-sidebar" aria-label="Workspace navigation">
+      <a class="sidebar__brand" href="/">Gshoping</a>
+
+      <div class="sidebar__group">
+        <div class="sidebar__label">Store</div>
         <% if (hasCap('view_dashboard')) { %>
-          <a href="/admin" class="<%= currentPath === '/admin' ? 'is-active' : '' %>">Dashboard</a>
+          <a class="sidebar__link <%= currentPath === '/admin' ? 'is-active' : '' %>" href="/admin">Overview</a>
         <% } %>
         <% if (hasCap('use_pos')) { %>
-          <a href="/pos" class="<%= currentPath === '/pos' ? 'is-active' : '' %>">Point of Sale</a>
+          <a class="sidebar__link <%= currentPath === '/pos' ? 'is-active' : '' %>" href="/pos">Point of Sale</a>
         <% } %>
-        <% if (hasCap('manage_inventory')) { %>
-          <a href="/inventory" class="<%= currentPath === '/inventory' ? 'is-active' : '' %>">Inventory</a>
+        <% if (hasCap('manage_orders')) { %>
+          <a class="sidebar__link <%= currentPath === '/admin/orders' ? 'is-active' : '' %>" href="/admin/orders">Orders</a>
         <% } %>
-        <% if (hasCap('manage_accounting')) { %>
-          <a href="/accounting" class="<%= currentPath === '/accounting' ? 'is-active' : '' %>">Accounting</a>
+        <% if (hasCap('view_dashboard')) { %>
+          <a class="sidebar__link <%= currentPath === '/customers' ? 'is-active' : '' %>" href="/customers">Customers</a>
         <% } %>
-        <% if (hasCap('manage_purchases')) { %>
-          <a href="/suppliers" class="<%= currentPath === '/suppliers' ? 'is-active' : '' %>">Suppliers</a>
-          <a href="/purchases" class="<%= currentPath === '/purchases' ? 'is-active' : '' %>">Purchase orders</a>
-        <% } %>
-        <% if (hasCap('manage_users')) { %>
-          <a href="/admin/users" class="<%= currentPath === '/admin/users' ? 'is-active' : '' %>">Staff</a>
-        <% } %>
-        <% if (hasCap('manage_settings')) { %>
-          <a href="/admin/readiness" class="<%= currentPath === '/admin/readiness' ? 'is-active' : '' %>">Readiness</a>
-          <a href="/admin/audit" class="<%= currentPath === '/admin/audit' ? 'is-active' : '' %>">Audit log</a>
-        <% } %>
-        <span class="gshoping-topbar__user"><%= currentUser.name %> (<%= currentUser.role_label %>)</span>
-        <form class="gshoping-topbar__logout" method="post" action="/logout">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button type="submit">Sign out</button>
-        </form>
-      <% } else { %>
-        <a href="/login" class="<%= currentPath === '/login' ? 'is-active' : '' %>">Staff Sign In</a>
+      </div>
+
+      <% if (hasCap('manage_inventory') || hasCap('manage_purchases')) { %>
+        <div class="sidebar__group">
+          <div class="sidebar__label">Catalogue &amp; Stock</div>
+          <% if (hasCap('manage_inventory')) { %>
+            <a class="sidebar__link <%= currentPath === '/admin/products' ? 'is-active' : '' %>" href="/admin/products">Products</a>
+            <a class="sidebar__link <%= currentPath === '/inventory' ? 'is-active' : '' %>" href="/inventory">Inventory</a>
+          <% } %>
+          <% if (hasCap('manage_purchases')) { %>
+            <a class="sidebar__link <%= currentPath === '/suppliers' ? 'is-active' : '' %>" href="/suppliers">Suppliers</a>
+            <a class="sidebar__link <%= currentPath === '/purchases' ? 'is-active' : '' %>" href="/purchases">Purchase Orders</a>
+            <a class="sidebar__link <%= currentPath === '/receiving' ? 'is-active' : '' %>" href="/receiving">Receive Stock</a>
+          <% } %>
+        </div>
       <% } %>
-    </nav>
-  </header>
+
+      <% if (hasCap('manage_accounting') || hasCap('manage_users') || hasCap('manage_settings')) { %>
+        <div class="sidebar__group">
+          <div class="sidebar__label">Finance &amp; Admin</div>
+          <% if (hasCap('manage_accounting')) { %>
+            <a class="sidebar__link <%= currentPath === '/accounting' ? 'is-active' : '' %>" href="/accounting">Accounting</a>
+          <% } %>
+          <% if (hasCap('manage_users')) { %>
+            <a class="sidebar__link <%= currentPath === '/admin/users' ? 'is-active' : '' %>" href="/admin/users">Staff Accounts</a>
+          <% } %>
+          <% if (hasCap('manage_settings')) { %>
+            <a class="sidebar__link <%= currentPath === '/admin/readiness' ? 'is-active' : '' %>" href="/admin/readiness">Readiness</a>
+            <a class="sidebar__link <%= currentPath === '/admin/audit' ? 'is-active' : '' %>" href="/admin/audit">Audit Log</a>
+          <% } %>
+        </div>
+      <% } %>
+
+      <div class="sidebar__footer">
+        <a class="sidebar__link" href="/">View Online Shop</a>
+      </div>
+    </aside>
+
+    <div class="workspace__body">
+      <header class="workspace__topbar">
+        <div class="workspace__crumb">
+          <button type="button" class="btn btn-sm workspace__menu-btn" id="gs-menu-btn" aria-label="Toggle menu">Menu</button>
+          <span>Gshoping</span>
+          <span aria-hidden="true">/</span>
+          <strong><%= title %></strong>
+        </div>
+        <div class="workspace__user">
+          <span><%= currentUser.name %> · <%= currentUser.role_label %></span>
+          <form method="post" action="/logout" style="margin:0">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit" class="btn btn-sm">Sign out</button>
+          </form>
+        </div>
+      </header>
+      <main class="workspace__main">
+<% } %>

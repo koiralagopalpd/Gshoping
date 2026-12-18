@@ -1,0 +1,145 @@
+<%- include('partials/header') %>
+<div class="page-head">
+  <div>
+    <h1>Products</h1>
+    <p>Changes update your online shop, POS scanner, and stock ledger immediately.</p>
+  </div>
+  <% if (editId) { %>
+    <a class="btn" href="/admin/products">New Product</a>
+  <% } %>
+</div>
+
+<% if (result === 'saved') { %>
+  <div class="notice notice-success"><p>Product saved across storefront, POS, and inventory.</p></div>
+<% } else if (result === 'error') { %>
+  <div class="notice notice-error"><p><%= errorMsg || 'Could not save product. Check required fields.' %></p></div>
+<% } %>
+
+<div class="split-grid">
+  <form class="form-panel" method="post" action="/api/products">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="product_id" value="<%= editId %>">
+    <h2 style="margin:0 0 16px;font-size:18px"><%= editId ? 'Edit product' : 'Add product' %></h2>
+
+    <div class="form-grid">
+      <div class="field span-2">
+        <label for="p_name">Product name</label>
+        <input class="input" id="p_name" name="name" type="text" required maxlength="160" value="<%= product.name || '' %>">
+      </div>
+
+      <div class="field">
+        <label for="p_sku">SKU</label>
+        <input class="input mono" id="p_sku" name="sku" type="text" required maxlength="60" value="<%= product.sku || '' %>" placeholder="TEA-NEW-100">
+      </div>
+
+      <div class="field">
+        <label for="p_barcode">Barcode (optional)</label>
+        <input class="input mono" id="p_barcode" name="barcode" type="text" maxlength="60" value="<%= product.barcode || '' %>" placeholder="Auto-generated if blank">
+      </div>
+
+      <div class="field">
+        <label for="p_price">Selling price (<%= storeConfig.currency %>)</label>
+        <input class="input num" id="p_price" name="price" type="number" min="0.01" step="0.01" required value="<%= product.price !== undefined ? product.price : '' %>">
+      </div>
+
+      <div class="field">
+        <label for="p_cost">Cost price (<%= storeConfig.currency %>)</label>
+        <input class="input num" id="p_cost" name="cost_price" type="number" min="0" step="0.01" value="<%= product.cost_price !== undefined ? product.cost_price : '0' %>">
+      </div>
+
+      <div class="field">
+        <label for="p_cat">Category</label>
+        <select class="select" id="p_cat" name="category_id" required>
+          <% categories.forEach(c => { %>
+            <option value="<%= c.id %>" <%= product.category_id === c.id ? 'selected' : '' %>><%= c.name %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="p_brand">Brand</label>
+        <select class="select" id="p_brand" name="brand_id" required>
+          <% brands.forEach(b => { %>
+            <option value="<%= b.id %>" <%= product.brand_id === b.id ? 'selected' : '' %>><%= b.name %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="p_unit">Unit</label>
+        <input class="input" id="p_unit" name="unit" type="text" maxlength="20" value="<%= product.unit || 'pcs' %>" placeholder="pcs / kg / pack">
+      </div>
+
+      <div class="field">
+        <label for="p_threshold">Low-stock alert at</label>
+        <input class="input num" id="p_threshold" name="low_stock_threshold" type="number" min="0" step="1" value="<%= product.low_stock_threshold !== undefined ? product.low_stock_threshold : 5 %>">
+      </div>
+
+      <% if (!editId) { %>
+        <div class="field span-2">
+          <label for="p_opening">Opening stock in Main Store (optional)</label>
+          <input class="input num" id="p_opening" name="opening_stock" type="number" min="0" step="0.001" value="0">
+        </div>
+      <% } %>
+
+      <div class="field span-2">
+        <label for="p_short">Short description</label>
+        <input class="input" id="p_short" name="short_description" type="text" maxlength="240" value="<%= product.short_description || '' %>">
+      </div>
+
+      <div class="field span-2">
+        <label for="p_desc">Full description</label>
+        <textarea class="textarea" id="p_desc" name="description" maxlength="1000"><%= product.description || '' %></textarea>
+      </div>
+
+      <div class="field span-2">
+        <label style="display:flex;align-items:center;gap:8px;font-weight:500">
+          <input type="checkbox" name="is_active" value="1" <%= product.is_active === undefined || product.is_active ? 'checked' : '' %>>
+          Visible on online storefront
+        </label>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary"><%= editId ? 'Save Changes' : 'Add Product' %></button>
+      <% if (editId) { %><a class="btn" href="/admin/products">Cancel</a><% } %>
+    </div>
+  </form>
+
+  <div class="table-card">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>SKU</th>
+            <th class="text-right">Price</th>
+            <th class="text-right">Stock</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% products.forEach(p => { %>
+            <tr>
+              <td>
+                <div style="font-weight:600"><%= p.name %></div>
+                <div class="meta-line"><%= p.category %> · <%= p.brand %></div>
+              </td>
+              <td class="mono"><%= p.sku %></td>
+              <td class="text-right num"><%= money(p.price) %></td>
+              <td class="text-right num <%= p.stock <= p.low_stock_threshold ? 'status-warn' : '' %>"><%= p.stock %> <%= p.unit %></td>
+              <td>
+                <span class="status-text <%= p.is_active ? 'status-ok' : 'status-muted' %>">
+                  <%= p.is_active ? 'Active' : 'Hidden' %>
+                </span>
+              </td>
+              <td class="text-right"><a href="/admin/products?edit_product=<%= p.id %>">Edit</a></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<%- include('partials/footer') %>

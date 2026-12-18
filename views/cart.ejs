@@ -1,7 +1,8 @@
 <%- include('partials/header') %>
-<div class="wrap">
-  <h1>Shopping Cart</h1>
-  <p><a href="/">&larr; Continue shopping</a></p>
+<div class="cart-layout">
+  <a href="/" class="text-secondary" style="font-size:13.5px">&larr; Continue shopping</a>
+  <h1 style="font-size:28px;margin:10px 0 20px">Your Shopping Cart</h1>
+
   <% if (message) { %>
     <div class="notice notice-success"><p><%= message %></p></div>
   <% } %>
@@ -10,48 +11,92 @@
   <% } %>
 
   <% if (!items.length) { %>
-    <div class="notice notice-info"><p>Your cart is empty.</p></div>
+    <div class="form-panel" style="text-align:center;padding:48px 24px">
+      <h2 style="margin:0 0 8px;font-size:20px">Your cart is empty</h2>
+      <p class="text-secondary" style="margin:0 0 20px">Browse our Kathmandu store catalog to add items for delivery or pickup.</p>
+      <a class="btn btn-primary btn-lg" href="/">Browse Products</a>
+    </div>
   <% } else { %>
-    <table class="widefat striped">
-      <thead>
-        <tr>
-          <th>Product</th>
-          <th>SKU</th>
-          <th>Qty</th>
-          <th>Price</th>
-          <th>Subtotal</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% items.forEach(item => { %>
-          <tr>
-            <td><a href="/product/<%= item.product.id %>"><%= item.product.name %></a></td>
-            <td><%= item.product.sku %></td>
-            <td><%= item.quantity %> <%= item.product.unit %></td>
-            <td><%= money(item.product.price) %></td>
-            <td><%= money(item.lineTotal) %></td>
-            <td>
-              <form method="post" action="/cart/remove">
-                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                <input type="hidden" name="product_id" value="<%= item.product.id %>">
-                <button type="submit" class="button-link-delete">Remove</button>
-              </form>
-            </td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
-    <p style="font-size:18px"><strong>Order total:</strong> <%= money(total) %></p>
-    <form method="post" action="/cart/checkout" style="max-width:460px;background:#fff;border:1px solid #c3c4c7;padding:16px">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <h2 style="margin-top:0">Checkout (Shared Inventory Ledger)</h2>
-      <p>
-        <label for="customer_name"><strong>Customer name</strong></label><br>
-        <input id="customer_name" name="customer_name" type="text" required value="Walk-in Online Customer" style="width:100%;padding:8px;border:1px solid #8c8f94;border-radius:4px">
-      </p>
-      <button type="submit" class="button button-primary button-hero">Place order</button>
-    </form>
+    <div class="cart-grid">
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th class="text-right">Price</th>
+                <th class="text-right">Qty</th>
+                <th class="text-right">Total</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <% items.forEach(item => { %>
+                <tr>
+                  <td>
+                    <a href="/product/<%= item.product.id %>" style="font-weight:600;color:var(--ink)"><%= item.product.name %></a>
+                    <div class="meta-line mono"><%= item.product.sku %> · <%= item.stock %> available</div>
+                  </td>
+                  <td class="text-right num"><%= money(item.product.price) %></td>
+                  <td class="text-right num"><%= item.quantity %> <%= item.product.unit %></td>
+                  <td class="text-right num" style="font-weight:600"><%= money(item.lineTotal) %></td>
+                  <td class="text-right">
+                    <form method="post" action="/cart/remove" style="margin:0">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <input type="hidden" name="product_id" value="<%= item.product.id %>">
+                      <button type="submit" class="btn-link">Remove</button>
+                    </form>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+            <tfoot>
+              <tr>
+                <th colspan="3" class="text-right">Order total</th>
+                <th class="text-right num"><%= money(total) %></th>
+                <th></th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <form class="form-panel" method="post" action="/cart/checkout">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <h2 style="margin:0 0 6px;font-size:19px">Delivery &amp; Order Details</h2>
+        <p class="text-secondary" style="margin:0 0 18px;font-size:13.5px">Stock is reserved immediately from Main Store when you confirm.</p>
+
+        <div class="field" style="margin-bottom:14px">
+          <label for="customer_name">Full name</label>
+          <input class="input" id="customer_name" name="customer_name" type="text" required maxlength="120" placeholder="e.g. Ramesh Shrestha">
+        </div>
+
+        <div class="field" style="margin-bottom:14px">
+          <label for="customer_phone">Phone number</label>
+          <input class="input" id="customer_phone" name="phone" type="tel" maxlength="40" placeholder="e.g. 98XXXXXXXX">
+        </div>
+
+        <div class="field" style="margin-bottom:14px">
+          <label for="customer_address">Delivery address / pickup note</label>
+          <textarea class="textarea" id="customer_address" name="address" maxlength="250" placeholder="Ward, street, city or 'Store Pickup'"></textarea>
+        </div>
+
+        <div class="field" style="margin-bottom:20px">
+          <label for="payment_method">Payment method</label>
+          <select class="select" id="payment_method" name="payment_method">
+            <option value="cod">Cash on Delivery (COD)</option>
+            <option value="bank_transfer">Bank Transfer / QR on Delivery</option>
+          </select>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:baseline;padding:12px 0;border-top:1px solid var(--border);margin-bottom:16px">
+          <span style="font-weight:600">Total payable</span>
+          <span class="num" style="font-size:20px;font-weight:600"><%= money(total) %></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg" style="width:100%">Confirm Order</button>
+      </form>
+    </div>
   <% } %>
 </div>
 <%- include('partials/footer') %>

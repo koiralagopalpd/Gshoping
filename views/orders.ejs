@@ -1,0 +1,73 @@
+<%- include('partials/header') %>
+<div class="page-head">
+  <div>
+    <h1>Orders</h1>
+    <p>Unified view of online orders and in-store POS sales. Cancelling an online order restores stock and reverses the ledger entry.</p>
+  </div>
+  <a class="btn btn-primary" href="/pos">New POS Sale</a>
+</div>
+
+<% if (result === 'updated') { %>
+  <div class="notice notice-success"><p>Order status updated.</p></div>
+<% } else if (result === 'error') { %>
+  <div class="notice notice-error"><p><%= errorMsg || 'Order could not be updated.' %></p></div>
+<% } %>
+
+<div class="table-card">
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Order #</th>
+          <th>Channel</th>
+          <th>Customer</th>
+          <th>Payment</th>
+          <th class="text-right">Items</th>
+          <th class="text-right">Total</th>
+          <th>Status / Action</th>
+          <th>Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (!orders.length) { %>
+          <tr><td colspan="8" class="empty-cell">No orders yet. Completed POS sales and online checkouts will appear here.</td></tr>
+        <% } else { %>
+          <% orders.forEach(o => { %>
+            <tr>
+              <td class="mono" style="font-weight:600"><%= o.order_number %></td>
+              <td><%= o.channel === 'pos' ? 'POS Counter' : 'Online' %></td>
+              <td>
+                <div><%= o.customer_name %></div>
+                <% if (o.phone || o.address) { %>
+                  <div class="meta-line"><%= [o.phone, o.address].filter(Boolean).join(' · ') %></div>
+                <% } %>
+              </td>
+              <td><%= o.payment_method %></td>
+              <td class="text-right num"><%= o.item_count %></td>
+              <td class="text-right num" style="font-weight:600"><%= o.currency %> <%= o.total %></td>
+              <td>
+                <% if (o.channel === 'online' && o.status !== 'cancelled' && o.status !== 'delivered') { %>
+                  <form method="post" action="/api/orders/<%= o.id %>/status" style="display:flex;gap:6px;align-items:center;margin:0">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <select class="select" name="status" style="min-height:32px;padding:4px 8px;width:auto">
+                      <% statuses.forEach(st => { %>
+                        <option value="<%= st %>" <%= o.status === st ? 'selected' : '' %>><%= st %></option>
+                      <% }) %>
+                    </select>
+                    <button type="submit" class="btn btn-sm">Update</button>
+                  </form>
+                <% } else if (o.receipt_url) { %>
+                  <span class="status-text status-ok">completed</span> · <a href="<%= o.receipt_url %>" target="_blank" rel="noopener">Receipt</a>
+                <% } else { %>
+                  <span class="status-text <%= o.status === 'cancelled' ? 'status-danger' : 'status-ok' %>"><%= o.status %></span>
+                <% } %>
+              </td>
+              <td class="mono text-muted" style="font-size:12px"><%= o.created_at %></td>
+            </tr>
+          <% }) %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+<%- include('partials/footer') %>

@@ -1,2 +1,44 @@
+<%
+  const isPublicLayout =
+    currentPath === '/' ||
+    currentPath.startsWith('/product') ||
+    currentPath.startsWith('/cart') ||
+    currentPath === '/login' ||
+    currentPath === '/bootstrap' ||
+    !currentUser;
+%><% if (isPublicLayout) { %>
+  </main>
+  <footer class="store-footer">
+    <div class="store-footer__inner">
+      <span><%= storeConfig.shopName %> · New Road, Kathmandu · Prices in <%= storeConfig.currency %></span>
+      <nav class="store-footer__links" aria-label="Footer navigation">
+        <a href="/">Shop</a>
+        <a href="/cart">Cart</a>
+        <a href="/login">Staff Sign In</a>
+      </nav>
+    </div>
+  </footer>
+<% } else { %>
+      </main>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const btn = document.getElementById('gs-menu-btn');
+      const sidebar = document.getElementById('gs-sidebar');
+      const backdrop = document.getElementById('gs-sidebar-backdrop');
+      if (!btn || !sidebar || !backdrop) return;
+      function close() {
+        sidebar.classList.remove('is-open');
+        backdrop.classList.remove('is-open');
+      }
+      btn.addEventListener('click', function () {
+        sidebar.classList.toggle('is-open');
+        backdrop.classList.toggle('is-open');
+      });
+      backdrop.addEventListener('click', close);
+    })();
+  </script>
+<% } %>
 </body>
 </html>

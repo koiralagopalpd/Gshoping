@@ -23,6 +23,8 @@ import {
   requireCap,
 } from './src/middleware.js';
 import {
+  HERO_IMAGE_URL,
+  ONLINE_ORDER_STATUSES,
   accounts,
   addToCart,
   auditLogs,
@@ -32,9 +34,11 @@ import {
   checkoutCart,
   closePosSession,
   createPurchaseOrder,
+  customers,
   findProductByCode,
   getActivePosSession,
   getCartView,
+  getDashboardSummary,
   getLowStockItems,
   getStockBalance,
   getStockOnHandReport,
@@ -42,6 +46,7 @@ import {
   getTrialBalance,
   journalEntries,
   listParkedPosSales,
+  listUnifiedOrders,
   markPurchaseOrderOrdered,
   openPosSession,
   parkPosSale,
@@ -50,16 +55,20 @@ import {
   postJournalEntry,
   products,
   purchaseOrders,
+  receivePurchaseOrder,
   recordAudit,
   recordStockMovement,
   registerSessions,
   removeFromCart,
   resumeParkedPosSale,
   reverseStockMovement,
+  saveCustomer,
+  saveProduct,
   saveSupplier,
   stockMovements,
   storeConfig,
   suppliers,
+  updateOnlineOrderStatus,
 } from './src/store.js';
 import {
   clearAppCookie,
@@ -90,6 +99,10 @@ app.use(
     crossOriginEmbedderPolicy: false,
   })
 );
+
+// Static assets (unified stylesheet and generated product imagery)
+app.use('/public', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
+app.use('/src/assets/images', express.static(path.join(__dirname, 'src/assets/images'), { maxAge: '7d' }));
 
 // Strict body size limits
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
@@ -238,12 +251,14 @@ app.get('/', (req, res) => {
   const requestedPage = parsePositiveInt(req.query.gshoping_page) || 1;
   const limit = 12;
 
-  let list = Array.from(products.values()).map((p) => ({
-    ...p,
-    stock: getStockBalance(1, p.id, p.variation_id),
-    category: categories.find((c) => c.id === p.category_id)?.name || '',
-    brand: brands.find((b) => b.id === p.brand_id)?.name || '',
-  }));
+  let list = Array.from(products.values())
+    .filter((p) => p.is_active !== 0)
+    .map((p) => ({
+      ...p,
+      stock: getStockBalance(1, p.id, p.variation_id),
+      category: categories.find((c) => c.id === p.category_id)?.name || '',
+      brand: brands.find((b) => b.id === p.brand_id)?.name || '',
+    }));
 
   if (search) {
     const q = search.toLowerCase();
@@ -270,6 +285,7 @@ app.get('/', (req, res) => {
 
   res.render('storefront', {
     title: storeConfig.shopName,
+    heroImageUrl: HERO_IMAGE_URL,
     products: pagedProducts,
     categories,
     brands,
@@ -287,7 +303,7 @@ app.get('/', (req, res) => {
 app.get('/product/:id', (req, res) => {
   const id = parsePositiveInt(req.params.id);
   const product = id ? products.get(id) : null;
-  if (!product) {
+  if (!product || product.is_active === 0) {
     return res.status(404).render('error', {
       title: 'Product not found',
       statusCode: 404,
@@ -338,7 +354,11 @@ app.post('/cart/remove', (req, res) => {
 });
 
 app.post('/cart/checkout', apiLimiter, (req, res) => {
-  const result = checkoutCart(req.cartId, req.body.customer_name);
+  const result = checkoutCart(req.cartId, req.body.customer_name, {
+    phone: req.body.phone,
+    address: req.body.address,
+    payment_method: req.body.payment_method,
+  });
   if (result.error) {
     return res.redirect('/cart?error=' + encodeURIComponent(result.error));
   }
@@ -346,23 +366,115 @@ app.post('/cart/checkout', apiLimiter, (req, res) => {
   res.redirect(
     '/cart?message=' +
       encodeURIComponent(
-        `Order ${order.order_number} placed (${order.currency} ${order.total}). Stock ledger & accounting updated.`
+        `Order ${order.order_number} confirmed (${order.currency} ${order.total}). We will prepare it from Main Store.`
       )
   );
 });
 
 // ==========================================
-// 3. ADMIN DASHBOARD, USERS, READINESS & AUDIT
+// 3. ADMIN DASHBOARD, PRODUCTS, ORDERS, CUSTOMERS, USERS, READINESS & AUDIT
 // ==========================================
 
 app.get('/admin', requireCap('view_dashboard'), (req, res) => {
   res.render('admin-dashboard', {
-    title: 'Gshoping Retail Management',
-    branchCount: branches.filter((b) => b.is_active === 1).length,
-    productCount: products.size,
-    lowStockCount: getLowStockItems(500, 0).length,
+    title: 'Overview',
+    summary: getDashboardSummary(),
     activeSession: getActivePosSession(req.user.id),
   });
+});
+
+app.get('/admin/products', requireCap('manage_inventory'), (req, res) => {
+  const editId = parsePositiveInt(req.query.edit_product) || 0;
+  const editProduct = editId ? products.get(editId) || {} : {};
+  const list = Array.from(products.values())
+    .sort((a, b) => b.id - a.id)
+    .map((p) => ({
+      ...p,
+      stock: getStockBalance(1, p.id, p.variation_id),
+      category: categories.find((c) => c.id === p.category_id)?.name || '',
+      brand: brands.find((b) => b.id === p.brand_id)?.name || '',
+    }));
+  res.render('products', {
+    title: 'Products',
+    products: list,
+    categories,
+    brands,
+    product: editProduct,
+    editId,
+    result: String(req.query.result || ''),
+    errorMsg: String(req.query.error || ''),
+  });
+});
+
+app.post('/api/products', apiLimiter, requireCap('manage_inventory'), (req, res) => {
+  const productId = parsePositiveInt(req.body.product_id) || 0;
+  const result = saveProduct(req.body, productId, req.user);
+  if (result.error) {
+    const qs = productId ? `&edit_product=${productId}` : '';
+    return res.redirect(`/admin/products?result=error${qs}&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/admin/products?result=saved');
+});
+
+app.get('/admin/orders', requireCap('manage_orders'), (req, res) => {
+  res.render('orders', {
+    title: 'Orders',
+    orders: listUnifiedOrders(),
+    statuses: ONLINE_ORDER_STATUSES,
+    result: String(req.query.result || ''),
+    errorMsg: String(req.query.error || ''),
+  });
+});
+
+app.post('/api/orders/:id/status', apiLimiter, requireCap('manage_orders'), (req, res) => {
+  const result = updateOnlineOrderStatus(req.params.id, req.body.status, req.user);
+  if (result.error) {
+    return res.redirect(`/admin/orders?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/admin/orders?result=updated');
+});
+
+app.get('/customers', requireCap('view_dashboard'), (req, res) => {
+  res.render('customers', {
+    title: 'Customers',
+    customers,
+    result: String(req.query.result || ''),
+    errorMsg: String(req.query.error || ''),
+  });
+});
+
+app.post('/api/customers', apiLimiter, requireCap('view_dashboard'), (req, res) => {
+  const result = saveCustomer(req.body, req.user);
+  if (result.error) {
+    return res.redirect(`/customers?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/customers?result=saved');
+});
+
+app.get('/receiving', requireCap('manage_purchases'), (req, res) => {
+  res.render('receiving', {
+    title: 'Receive Stock',
+    branches: branches.filter((b) => b.is_active === 1),
+    orderedOrders: purchaseOrders.filter((po) => po.status === 'ordered'),
+    receivedOrders: purchaseOrders.filter((po) => po.status === 'received'),
+    today: todayKathmandu(),
+    result: String(req.query.result || ''),
+    errorMsg: String(req.query.error || ''),
+  });
+});
+
+app.post('/api/receiving', apiLimiter, requireCap('manage_purchases'), (req, res) => {
+  const result = receivePurchaseOrder({
+    order_id: req.body.order_id,
+    branch_id: req.body.branch_id,
+    received_date: req.body.received_date,
+    note: req.body.note,
+    actor: req.user,
+  });
+  if (result.error) {
+    return res.redirect(`/receiving?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/receiving?result=received');
 });
 
 app.get('/admin/users', requireCap('manage_users'), (req, res) => {
@@ -750,8 +862,6 @@ const stubNotMigrated = (req, res) => {
 app.all('/pos/returns', requireCap('use_pos'), stubNotMigrated);
 app.all('/accounting/periods', requireCap('manage_accounting'), stubNotMigrated);
 app.all('/accounting/bank-reconciliation', requireCap('manage_accounting'), stubNotMigrated);
-app.all('/customers', requireCap('view_dashboard'), stubNotMigrated);
-app.all('/receiving', requireCap('manage_purchases'), stubNotMigrated);
 app.all('/supplier-finance', requireCap('manage_purchases'), stubNotMigrated);
 app.all('/purchase-returns', requireCap('manage_purchases'), stubNotMigrated);
 app.all('/shipping', requireCap('manage_orders'), stubNotMigrated);
