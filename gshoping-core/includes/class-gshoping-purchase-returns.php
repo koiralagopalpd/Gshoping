@@ -321,6 +321,35 @@ final class Gshoping_Purchase_Returns {
 	 */
 	public static function settle_credit( $credit_id, $invoice_id, $amount, $request_key ) {
 		global $wpdb;
+		$invoice_id = absint( $invoice_id );
+		if ( ! $invoice_id ) {
+			return new WP_Error( 'gshoping_credit_invalid', __( 'Choose a valid supplier invoice.', 'gshoping' ) );
+		}
+		// Share the supplier-payment lock so credit applications cannot race with
+		// payment journal posting or its compensating rollback.
+		$lock_name = 'gshoping_suppay_' . substr( md5( (string) $invoice_id ), 0, 32 );
+		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
+		if ( '1' !== (string) $lock ) {
+			return new WP_Error( 'gshoping_credit_invoice_lock_failed', __( 'This supplier invoice is being updated. Try again.', 'gshoping' ) );
+		}
+		try {
+			return self::settle_credit_unlocked( $credit_id, $invoice_id, $amount, $request_key );
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		}
+	}
+
+	/**
+	 * Apply a supplier credit while holding the invoice-level advisory lock.
+	 *
+	 * @param int    $credit_id Credit record.
+	 * @param int    $invoice_id Supplier invoice.
+	 * @param string $amount Amount to apply.
+	 * @param string $request_key Unique request key.
+	 * @return int|WP_Error Application ID or error.
+	 */
+	private static function settle_credit_unlocked( $credit_id, $invoice_id, $amount, $request_key ) {
+		global $wpdb;
 
 		if ( ! current_user_can( 'gshoping_manage_purchases' ) || ! current_user_can( 'gshoping_manage_accounting' ) ) {
 			return new WP_Error( 'gshoping_credit_forbidden', __( 'You need purchasing and accounting permissions to apply supplier credits.', 'gshoping' ) );
