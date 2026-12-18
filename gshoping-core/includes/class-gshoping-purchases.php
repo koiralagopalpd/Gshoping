@@ -97,9 +97,15 @@ final class Gshoping_Purchases {
 		$order_date = isset( $input['order_date'] ) ? sanitize_text_field( wp_unslash( $input['order_date'] ) ) : current_time( 'Y-m-d' );
 		$expected_date = isset( $input['expected_date'] ) ? sanitize_text_field( wp_unslash( $input['expected_date'] ) ) : '';
 		foreach ( array( $order_date, $expected_date ) as $date ) {
-			if ( '' !== $date && ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) {
-				return new WP_Error( 'gshoping_purchase_date_invalid', __( 'Enter dates in YYYY-MM-DD format.', 'gshoping' ) );
+			if ( '' === $date ) {
+				continue;
 			}
+			if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $date, $date_parts ) || ! checkdate( (int) $date_parts[2], (int) $date_parts[3], (int) $date_parts[1] ) ) {
+				return new WP_Error( 'gshoping_purchase_date_invalid', __( 'Enter valid calendar dates in YYYY-MM-DD format.', 'gshoping' ) );
+			}
+		}
+		if ( '' === $order_date || ( '' !== $expected_date && $expected_date < $order_date ) ) {
+			return new WP_Error( 'gshoping_purchase_date_invalid', __( 'The order date is required and the expected date cannot be earlier than the order date.', 'gshoping' ) );
 		}
 		$notes = isset( $input['notes'] ) ? sanitize_textarea_field( wp_unslash( $input['notes'] ) ) : '';
 		$order_table = $wpdb->prefix . 'gshoping_purchase_orders';

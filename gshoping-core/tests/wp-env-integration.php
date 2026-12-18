@@ -2499,6 +2499,35 @@ $invalid_purchase = Gshoping_Purchases::create_order(
 	)
 );
 gshoping_integration_assert( is_wp_error( $invalid_purchase ) && 'gshoping_purchase_item_invalid' === $invalid_purchase->get_error_code(), 'Invalid purchase quantity is rejected' );
+$invalid_purchase_date = Gshoping_Purchases::create_order(
+	array(
+		'supplier_id' => $purchase_supplier_id,
+		'order_date' => '2026-02-30',
+		'items' => array(
+			array(
+				'product_id' => $product_id,
+				'quantity' => '1',
+				'unit_cost' => '20',
+			),
+		),
+	)
+);
+gshoping_integration_assert( is_wp_error( $invalid_purchase_date ) && 'gshoping_purchase_date_invalid' === $invalid_purchase_date->get_error_code(), 'Purchase orders reject impossible calendar dates' );
+$reversed_purchase_dates = Gshoping_Purchases::create_order(
+	array(
+		'supplier_id' => $purchase_supplier_id,
+		'order_date' => '2026-12-14',
+		'expected_date' => '2026-12-13',
+		'items' => array(
+			array(
+				'product_id' => $product_id,
+				'quantity' => '1',
+				'unit_cost' => '20',
+			),
+		),
+	)
+);
+gshoping_integration_assert( is_wp_error( $reversed_purchase_dates ) && 'gshoping_purchase_date_invalid' === $reversed_purchase_dates->get_error_code(), 'Purchase orders reject expected delivery dates before the order date' );
 $inactive_purchase = Gshoping_Purchases::create_order(
 	array(
 		'supplier_id' => $updated_supplier,
