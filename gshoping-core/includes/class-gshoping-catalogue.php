@@ -409,7 +409,8 @@ final class Gshoping_Catalogue {
 		if ( '' === $barcode ) {
 			return;
 		}
-		$lock_name = 'gshoping_barcode_' . substr( hash( 'sha256', $barcode ), 0, 40 );
+		$lock_value = strtolower( remove_accents( $barcode ) );
+		$lock_name = 'gshoping_barcode_' . substr( hash( 'sha256', $lock_value ), 0, 40 );
 		$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
 		if ( '1' !== (string) $locked ) {
 			self::restore_barcode_before_save( $product );
