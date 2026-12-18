@@ -57,7 +57,7 @@ final class Gshoping_Accounting_Periods {
 			return new WP_Error( 'gshoping_period_dates_invalid', __( 'Enter a valid start and end date for the accounting period.', 'gshoping' ) );
 		}
 
-		$lock_name = 'gshoping_period_' . md5( $wpdb->prefix );
+		$lock_name = self::lock_name();
 		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
 		if ( '1' !== (string) $lock ) {
 			return new WP_Error( 'gshoping_period_lock_failed', __( 'Another accounting period operation is in progress. Try again.', 'gshoping' ) );
@@ -201,4 +201,14 @@ final class Gshoping_Accounting_Periods {
 		</div>
 		<?php
 	}
+	/**
+	 * Shared lock used by journal posting and accounting-period closure.
+	 *
+	 * @return string
+	 */
+	public static function lock_name() {
+		global $wpdb;
+		return 'gshoping_period_' . md5( $wpdb->prefix );
+	}
+
 }

@@ -99,6 +99,24 @@ final class Gshoping_Supplier_Finance {
 	 */
 	public static function record_payment( $invoice_id, $amount, $method, $request_key ) {
 		global $wpdb;
+		$invoice_id = absint( $invoice_id );
+		if ( ! $invoice_id ) {
+			return new WP_Error( 'gshoping_payment_invalid', __( 'Choose a valid supplier invoice.', 'gshoping' ) );
+		}
+		$lock_name = 'gshoping_suppay_' . substr( md5( (string) $invoice_id ), 0, 32 );
+		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
+		if ( '1' !== (string) $lock ) {
+			return new WP_Error( 'gshoping_payment_lock_failed', __( 'Another payment for this supplier invoice is in progress. Try again.', 'gshoping' ) );
+		}
+		try {
+			return self::record_payment_unlocked( $invoice_id, $amount, $method, $request_key );
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		}
+	}
+
+	private static function record_payment_unlocked( $invoice_id, $amount, $method, $request_key ) {
+		global $wpdb;
 		if ( ! current_user_can( 'gshoping_manage_purchases' ) || ! current_user_can( 'gshoping_manage_accounting' ) ) {
 			return new WP_Error( 'gshoping_payment_forbidden', __( 'You need purchasing and accounting permissions to record payments.', 'gshoping' ) );
 		}

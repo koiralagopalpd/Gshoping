@@ -475,6 +475,20 @@ final class Gshoping_Accounting {
 	 */
 	private static function create_entry( $input, $system_post = false ) {
 		global $wpdb;
+		$lock_name = class_exists( 'Gshoping_Accounting_Periods' ) ? Gshoping_Accounting_Periods::lock_name() : 'gshoping_period_' . md5( $wpdb->prefix );
+		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
+		if ( '1' !== (string) $lock ) {
+			return new WP_Error( 'gshoping_journal_period_lock_failed', __( 'An accounting period operation is in progress. Try again.', 'gshoping' ) );
+		}
+		try {
+			return self::create_entry_unlocked( $input, $system_post );
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		}
+	}
+
+	private static function create_entry_unlocked( $input, $system_post = false ) {
+		global $wpdb;
 		if ( ! $system_post && ! current_user_can( 'gshoping_manage_accounting' ) ) {
 			return new WP_Error( 'gshoping_journal_forbidden', __( 'You do not have permission to post journal entries.', 'gshoping' ) );
 		}
