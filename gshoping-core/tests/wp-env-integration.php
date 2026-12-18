@@ -3175,6 +3175,13 @@ ob_start();
 Gshoping_Admin::render_inventory_page();
 $inventory_page_html = ob_get_clean();
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'gshoping_record_stock_movement' ), 'Inventory admin page renders the protected stock movement form' );
+gshoping_integration_assert(
+	false === strpos( $inventory_page_html, '<option value="purchase">' ) &&
+	false === strpos( $inventory_page_html, '<option value="purchase_return">' ) &&
+	false === strpos( $inventory_page_html, '<option value="transfer_in">' ) &&
+	false === strpos( $inventory_page_html, '<option value="transfer_out">' ),
+	'Manual inventory form does not offer purchase, supplier-return or transfer types that require dedicated workflows'
+);
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Recent stock movements' ) && false !== strpos( $inventory_page_html, 'Gshoping Integration Sample' ), 'Inventory admin page renders recent product movement history' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Low stock alerts' ), 'Inventory admin page renders the low-stock report' );
 gshoping_integration_assert( false !== strpos( $inventory_page_html, 'Stock valuation (weighted-average cost)' ) && false !== strpos( $inventory_page_html, 'Export stock-on-hand CSV' ) && false !== strpos( $inventory_page_html, 'Export low-stock CSV' ), 'Inventory admin page renders stock valuation for authorized managers' );

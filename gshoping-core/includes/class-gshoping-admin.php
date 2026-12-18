@@ -266,16 +266,14 @@ final class Gshoping_Admin {
 				'return'  => 'objects',
 			)
 		);
+		// Keep the manual form aligned with record_movement(); purchases, returns
+		// and transfers are recorded only by their dedicated source workflows.
 		$movement_types = array(
 			'opening'        => __( 'Opening stock', 'gshoping' ),
-			'purchase'       => __( 'Purchase received', 'gshoping' ),
-			'purchase_return' => __( 'Purchase return', 'gshoping' ),
 			'adjustment_in'  => __( 'Adjustment in', 'gshoping' ),
 			'adjustment_out' => __( 'Adjustment out', 'gshoping' ),
 			'damaged'        => __( 'Damaged stock', 'gshoping' ),
 			'expired'        => __( 'Expired stock', 'gshoping' ),
-			'transfer_in'    => __( 'Transfer in', 'gshoping' ),
-			'transfer_out'   => __( 'Transfer out', 'gshoping' ),
 		);
 		$selected_branch  = isset( $_GET['branch_id'] ) ? absint( $_GET['branch_id'] ) : 0;
 		$selected_product = isset( $_GET['product_id'] ) ? absint( $_GET['product_id'] ) : 0;
