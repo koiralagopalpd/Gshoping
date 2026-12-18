@@ -211,5 +211,4 @@ final class Gshoping_Accounting_Periods {
 		global $wpdb;
 		return 'gshoping_period_' . md5( $wpdb->prefix );
 	}
-
 }

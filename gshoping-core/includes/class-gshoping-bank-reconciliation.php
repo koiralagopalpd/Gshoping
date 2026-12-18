@@ -100,6 +100,7 @@ final class Gshoping_Bank_Reconciliation {
 	/**
 	 * Create a reconciliation while the account lock is held.
 	 *
+	 * @param array $input Statement fields.
 	 * @return int|array|bool|WP_Error
 	 */
 	private static function create_reconciliation_unlocked( $input ) {
@@ -257,6 +258,9 @@ final class Gshoping_Bank_Reconciliation {
 	/**
 	 * Import statement rows while the reconciliation lock is held.
 	 *
+	 * @param int    $reconciliation_id Reconciliation ID.
+	 * @param string $file_path Uploaded CSV path.
+	 * @param string $original_name Original uploaded filename.
 	 * @return int|array|bool|WP_Error
 	 */
 	private static function import_statement_csv_unlocked( $reconciliation_id, $file_path, $original_name = '' ) {
@@ -562,6 +566,9 @@ final class Gshoping_Bank_Reconciliation {
 	/**
 	 * Change a bank match while the reconciliation lock is held.
 	 *
+	 * @param int  $reconciliation_id Reconciliation ID.
+	 * @param int  $journal_line_id Ledger journal line ID.
+	 * @param bool $matched Whether the line should be matched.
 	 * @return int|array|bool|WP_Error
 	 */
 	private static function set_match_unlocked( $reconciliation_id, $journal_line_id, $matched ) {
@@ -649,6 +656,7 @@ final class Gshoping_Bank_Reconciliation {
 	/**
 	 * Finalize a bank reconciliation while its lock is held.
 	 *
+	 * @param int $reconciliation_id Reconciliation ID.
 	 * @return int|array|bool|WP_Error
 	 */
 	private static function finalize_unlocked( $reconciliation_id ) {
@@ -916,5 +924,4 @@ final class Gshoping_Bank_Reconciliation {
 		</div>
 		<?php
 	}
-
 }
