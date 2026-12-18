@@ -3921,6 +3921,28 @@ $period_fixture_entry = Gshoping_Accounting::post_entry(
 gshoping_integration_assert( is_int( $period_fixture_entry ) && $period_fixture_entry > 0, 'Accounting period fixture journal is balanced and posted before close' );
 $closed_period_id = Gshoping_Accounting_Periods::close_period( '2025-01-01', '2025-01-31' );
 gshoping_integration_assert( is_int( $closed_period_id ) && $closed_period_id > 0, 'Accounting period closes after journal integrity validation' );
+$period_replay_after_close = Gshoping_Accounting::post_entry(
+	array(
+		'entry_date' => '2025-01-15',
+		'description' => 'Accounting period close fixture',
+		'idempotency_key' => 'integration-period-close-fixture-001',
+		'source_type' => 'integration_test',
+		'source_id' => 202501,
+		'lines' => array(
+			array(
+				'account_id' => $bank_test_account,
+				'debit' => '15.00',
+				'credit' => '0',
+			),
+			array(
+				'account_id' => $bank_test_income,
+				'debit' => '0',
+				'credit' => '15.00',
+			),
+		),
+	)
+);
+gshoping_integration_assert( $period_fixture_entry === $period_replay_after_close, 'Identical journal retries still return the original entry after its accounting period is closed' );
 $blocked_period_entry = Gshoping_Accounting::post_entry(
 	array(
 		'entry_date' => '2025-01-20',
