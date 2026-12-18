@@ -103,25 +103,55 @@ final class Gshoping_Readiness {
 			admin_url( 'admin.php?page=wc-settings&tab=checkout' )
 		);
 
+		$shipping_zones   = array();
 		$shipping_methods = array();
 		if ( $woocommerce_active && class_exists( 'WC_Shipping_Zones' ) ) {
-			$zones = WC_Shipping_Zones::get_zones();
+			$zones   = WC_Shipping_Zones::get_zones();
 			$zones[] = array( 'zone_id' => 0 );
 			foreach ( $zones as $zone_data ) {
-				$zone = new WC_Shipping_Zone( isset( $zone_data['zone_id'] ) ? absint( $zone_data['zone_id'] ) : 0 );
-				foreach ( $zone->get_shipping_methods( true ) as $method ) {
-					if ( 'yes' === $method->enabled ) {
+				$zone_id = isset( $zone_data['zone_id'] ) ? absint( $zone_data['zone_id'] ) : 0;
+				$zone    = new WC_Shipping_Zone( $zone_id );
+				$locations = array();
+				foreach ( $zone->get_zone_locations() as $location ) {
+					$locations[] = sanitize_text_field( $location->type . ':' . $location->code );
+				}
+				$methods = array();
+				foreach ( $zone->get_shipping_methods( false ) as $method ) {
+					$enabled = 'yes' === $method->enabled;
+					$methods[] = $method->get_method_title() . ( $enabled ? ' (enabled)' : ' (disabled)' );
+					if ( $enabled ) {
 						$shipping_methods[] = $method->get_method_title();
 					}
 				}
+				$shipping_zones[] = array(
+					'name'      => $zone->get_zone_name(),
+					'locations' => $locations,
+					'methods'   => $methods,
+				);
 			}
 		}
 		$shipping_methods = array_unique( $shipping_methods );
+		$zone_summaries   = array();
+		foreach ( $shipping_zones as $zone_summary ) {
+			$zone_summaries[] = sprintf(
+				/* translators: 1: Shipping zone name, 2: Locations, 3: Shipping methods. */
+				__( 'Zone: %1$s | Locations: %2$s | Methods: %3$s', 'gshoping' ),
+				$zone_summary['name'],
+				! empty( $zone_summary['locations'] ) ? implode( ', ', $zone_summary['locations'] ) : __( 'Everywhere / no location rule', 'gshoping' ),
+				! empty( $zone_summary['methods'] ) ? implode( ', ', $zone_summary['methods'] ) : __( 'No methods', 'gshoping' )
+			);
+		}
 		$checks['shipping'] = self::check(
-			! empty( $shipping_methods ) ? 'good' : 'warning',
+			! empty( $shipping_methods ) ? 'warning' : 'critical',
 			__( 'Shipping zones and methods', 'gshoping' ),
-			/* translators: %s: Comma-separated names of enabled shipping methods. */
-			! empty( $shipping_methods ) ? sprintf( __( 'Enabled methods found: %s. Test destination coverage and actual delivery charges.', 'gshoping' ), implode( ', ', $shipping_methods ) ) : __( 'No enabled shipping method was found. Configure zones and rates for the areas the shop can serve.', 'gshoping' ),
+			! empty( $shipping_methods )
+				? sprintf(
+					/* translators: 1: Enabled shipping methods, 2: Zone-by-zone configuration. */
+					__( 'Enabled methods: %1$s. %2$s. Destination coverage, rates, free-shipping thresholds and remote-area charges still require owner testing before launch.', 'gshoping' ),
+					implode( ', ', $shipping_methods ),
+					implode( ' | ', $zone_summaries )
+				)
+				: ( ! empty( $zone_summaries ) ? implode( ' | ', $zone_summaries ) . '. ' : '' ) . __( 'No enabled shipping method was found. Configure zones and rates for the areas the shop can serve.', 'gshoping' ),
 			admin_url( 'admin.php?page=wc-settings&tab=shipping' )
 		);
 

@@ -84,6 +84,10 @@ gshoping_integration_assert( class_exists( 'Gshoping_Readiness' ), 'Store readin
 $readiness_checks = Gshoping_Readiness::get_checks();
 $required_readiness_checks = array( 'woocommerce', 'currency', 'country', 'timezone', 'cart_page', 'checkout_page', 'myaccount_page', 'terms_page', 'payments', 'shipping', 'tax', 'https', 'emails' );
 gshoping_integration_assert( empty( array_diff( $required_readiness_checks, array_keys( $readiness_checks ) ) ), 'Store readiness includes all required commerce configuration checks' );
+gshoping_integration_assert(
+	isset( $readiness_checks['shipping']['detail'] ) && false !== strpos( $readiness_checks['shipping']['detail'], 'Zone:' ) && 'warning' === $readiness_checks['shipping']['status'],
+	'Shipping readiness lists each WooCommerce zone, its location rules and enabled/disabled methods while retaining an owner-verification warning'
+);
 foreach ( $readiness_checks as $readiness_key => $readiness_check ) {
 	gshoping_integration_assert(
 		in_array( $readiness_check['status'], array( 'good', 'warning', 'critical' ), true ) && ! empty( $readiness_check['label'] ) && ! empty( $readiness_check['detail'] ) && wp_http_validate_url( $readiness_check['url'] ),
