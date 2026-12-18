@@ -161,7 +161,9 @@ final class Gshoping_POS {
 		if ( ! $branch_id ) {
 			return new WP_Error( 'gshoping_pos_no_store', __( 'No active Main Store is configured.', 'gshoping' ) );
 		}
-		$wpdb->query( 'START TRANSACTION' );
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return new WP_Error( 'gshoping_pos_transaction_failed', __( 'Could not start the register transaction. Try again.', 'gshoping' ) );
+		}
 		$wpdb->get_var(
 			$wpdb->prepare(
 				'SELECT ID FROM %i WHERE ID = %d FOR UPDATE',
@@ -189,7 +191,10 @@ final class Gshoping_POS {
 			return new WP_Error( 'gshoping_pos_session_open_failed', __( 'Could not open the register session.', 'gshoping' ) );
 		}
 		$session_id = (int) $wpdb->insert_id;
-		$wpdb->query( 'COMMIT' );
+		if ( false === $wpdb->query( 'COMMIT' ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_transaction_commit_failed', __( 'The register transaction could not be committed. Check the register before retrying.', 'gshoping' ) );
+		}
 		Gshoping_Audit::record( 'pos_register_opened', 'pos_register_session', $session_id, array( 'opening_cash' => $opening_cash ) );
 		return $session_id;
 	}
@@ -238,7 +243,9 @@ final class Gshoping_POS {
 		if ( 'none' !== $discount_type && (float) $discount_value > 0 && ! current_user_can( 'gshoping_manage_purchases' ) ) {
 			return new WP_Error( 'gshoping_pos_discount_forbidden', __( 'Only a shop manager can park a sale with a manual discount.', 'gshoping' ) );
 		}
-		$wpdb->query( 'START TRANSACTION' );
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return new WP_Error( 'gshoping_pos_transaction_failed', __( 'Could not start the register transaction. Try again.', 'gshoping' ) );
+		}
 		$locked_session = $wpdb->get_row(
 			$wpdb->prepare(
 				'SELECT id FROM %i WHERE id = %d AND user_id = %d AND status = %s FOR UPDATE',
@@ -272,7 +279,10 @@ final class Gshoping_POS {
 			return new WP_Error( 'gshoping_pos_park_failed', __( 'Could not park this sale.', 'gshoping' ) );
 		}
 		$parked_id = (int) $wpdb->insert_id;
-		$wpdb->query( 'COMMIT' );
+		if ( false === $wpdb->query( 'COMMIT' ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_transaction_commit_failed', __( 'The register transaction could not be committed. Check the register before retrying.', 'gshoping' ) );
+		}
 		Gshoping_Audit::record( 'pos_sale_parked', 'pos_parked_sale', $parked_id, array( 'session_id' => (int) $session->id ) );
 		return $parked_id;
 	}
@@ -312,7 +322,9 @@ final class Gshoping_POS {
 		if ( ! current_user_can( 'gshoping_use_pos' ) || ! $session ) {
 			return new WP_Error( 'gshoping_pos_session_required', __( 'Open your register before resuming a sale.', 'gshoping' ) );
 		}
-		$wpdb->query( 'START TRANSACTION' );
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return new WP_Error( 'gshoping_pos_transaction_failed', __( 'Could not start the register transaction. Try again.', 'gshoping' ) );
+		}
 		$locked_session = $wpdb->get_row(
 			$wpdb->prepare(
 				'SELECT id FROM %i WHERE id = %d AND user_id = %d AND status = %s FOR UPDATE',
@@ -375,7 +387,10 @@ final class Gshoping_POS {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_pos_parked_replay', __( 'This parked sale has already been resumed.', 'gshoping' ) );
 		}
-		$wpdb->query( 'COMMIT' );
+		if ( false === $wpdb->query( 'COMMIT' ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_transaction_commit_failed', __( 'The register transaction could not be committed. Check the register before retrying.', 'gshoping' ) );
+		}
 		Gshoping_Audit::record( 'pos_sale_resumed', 'pos_parked_sale', (int) $parked->id, array( 'session_id' => (int) $session->id ) );
 		return array(
 			'id'             => (int) $parked->id,
@@ -403,7 +418,9 @@ final class Gshoping_POS {
 		if ( ! is_numeric( $counted_cash ) || (float) $counted_cash < 0 ) {
 			return new WP_Error( 'gshoping_pos_invalid_counted_cash', __( 'Enter a valid counted cash amount.', 'gshoping' ) );
 		}
-		$wpdb->query( 'START TRANSACTION' );
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return new WP_Error( 'gshoping_pos_transaction_failed', __( 'Could not start the register transaction. Try again.', 'gshoping' ) );
+		}
 		$locked_session = $wpdb->get_row(
 			$wpdb->prepare(
 				'SELECT * FROM %i WHERE id = %d AND user_id = %d AND status = %s FOR UPDATE',
@@ -483,7 +500,10 @@ final class Gshoping_POS {
 			$wpdb->query( 'ROLLBACK' );
 			return new WP_Error( 'gshoping_pos_session_close_failed', __( 'Could not close the register session.', 'gshoping' ) );
 		}
-		$wpdb->query( 'COMMIT' );
+		if ( false === $wpdb->query( 'COMMIT' ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_pos_transaction_commit_failed', __( 'The register transaction could not be committed. Check the register before retrying.', 'gshoping' ) );
+		}
 		Gshoping_Audit::record(
 			'pos_register_closed',
 			'pos_register_session',
