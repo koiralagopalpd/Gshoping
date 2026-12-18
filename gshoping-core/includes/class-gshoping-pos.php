@@ -954,8 +954,8 @@ final class Gshoping_POS {
 		$order->update_meta_data( '_gshoping_pos_stock_recorded', 'yes' );
 		$order->save();
 
-		/* translators: %s: cashier payment method. */
 		$pos_order_id = $order->get_id();
+		/* translators: %s: cashier payment method. */
 		$order->update_status( 'processing', sprintf( __( 'POS sale completed. Payment: %s. Stock ledger updated.', 'gshoping' ), $method_titles[ $payment_method ] ), true );
 		$order = wc_get_order( $pos_order_id );
 		if ( ! $order || ! in_array( $order->get_status(), array( 'processing', 'completed' ), true ) ) {
