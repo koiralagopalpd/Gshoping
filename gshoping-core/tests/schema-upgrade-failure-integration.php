@@ -14,7 +14,7 @@ if ( ! class_exists( 'Gshoping_Installer' ) ) {
 }
 
 $table = $wpdb->prefix . 'gshoping_branches';
-$wpdb->query( "ALTER TABLE `{$table}` DROP COLUMN address" );
+$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i DROP COLUMN address', $table ) );
 if ( $wpdb->last_error ) {
 	WP_CLI::error( 'Could not prepare the schema-upgrade regression test: ' . $wpdb->last_error );
 }
