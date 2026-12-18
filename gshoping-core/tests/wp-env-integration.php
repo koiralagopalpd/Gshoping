@@ -1830,6 +1830,53 @@ foreach ( $receivables_after_payment['orders'] as $receivable_row ) {
 gshoping_integration_assert( null === $settled_order_receivable, 'Paid COD order no longer appears as an outstanding customer receivable' );
 gshoping_integration_assert( '0.00' === $receivables_after_payment['unallocated_difference'], 'Customer receivables ledger remains reconciled after payment settlement' );
 
+$refunded_cod_order = wc_create_order();
+$refunded_cod_order->set_payment_method( 'cod' );
+$refunded_cod_line = new WC_Order_Item_Product();
+$refunded_cod_line->set_product( wc_get_product( $order_product_id ) );
+$refunded_cod_line->set_quantity( 1 );
+$refunded_cod_line->set_subtotal( '10' );
+$refunded_cod_line->set_total( '10' );
+$refunded_cod_order->add_item( $refunded_cod_line );
+$refunded_cod_order->calculate_totals();
+$refunded_cod_order->set_total( '10' );
+$refunded_cod_order->save();
+$refunded_cod_order->update_status( 'processing' );
+Gshoping_WooCommerce::order_status_changed( $refunded_cod_order->get_id(), 'pending', 'processing', $refunded_cod_order );
+$pre_settlement_refund = wc_create_refund(
+	array(
+		'order_id'       => $refunded_cod_order->get_id(),
+		'amount'         => 3,
+		'reason'         => 'Partial COD refund before collection',
+		'refund_payment' => false,
+		'restock_items'  => false,
+	)
+);
+gshoping_integration_assert( $pre_settlement_refund instanceof WC_Order_Refund, 'Partial COD refund before collection is created' );
+Gshoping_Order_Returns::handle_refund( $refunded_cod_order->get_id(), $pre_settlement_refund->get_id() );
+$refunded_cod_order->update_status( 'on-hold' );
+$refunded_cod_order = wc_get_order( $refunded_cod_order->get_id() );
+$refunded_cod_order->payment_complete();
+$refunded_cod_order = wc_get_order( $refunded_cod_order->get_id() );
+$refunded_cod_settlement_id = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE source_type = %s AND source_id = %d',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'wc_payment_settlement',
+		$refunded_cod_order->get_id()
+	)
+);
+$refunded_cod_settlement = $refunded_cod_settlement_id ? Gshoping_Accounting::get_entry( $refunded_cod_settlement_id ) : false;
+gshoping_integration_assert(
+	$refunded_cod_settlement && '7.00' === $refunded_cod_settlement->total_debit && '7.00' === $refunded_cod_settlement->total_credit,
+	'COD settlement clears only the net receivable after a refund issued before payment collection'
+);
+$receivables_after_refunded_cod = Gshoping_Accounting::get_customer_receivables_reconciliation();
+gshoping_integration_assert(
+	'0.00' === $receivables_after_refunded_cod['unallocated_difference'],
+	'COD refund-before-payment settlement keeps the receivables control ledger reconciled'
+);
+
 wp_set_current_user( 1 );
 $manual_invoice_id = Gshoping_Customer_Finance::create_invoice(
 	array(

@@ -863,7 +863,6 @@ final class Gshoping_Accounting {
 			return $existing_journal_id;
 		}
 
-		global $wpdb;
 		$account_table = $wpdb->prefix . 'gshoping_accounts';
 		$account_codes = array(
 			'cash'          => '1000',
@@ -1527,6 +1526,60 @@ final class Gshoping_Accounting {
 				$receivable_amount += (float) $line->debit - (float) $line->credit;
 			}
 		}
+
+		global $wpdb;
+		foreach ( $order->get_refunds() as $refund ) {
+			if ( abs( (float) $refund->get_amount() ) <= 0.00001 ) {
+				continue;
+			}
+			$refund_journal_id = absint(
+				$wpdb->get_var(
+					$wpdb->prepare(
+						'SELECT id FROM %i WHERE source_type = %s AND source_id = %d AND status = %s LIMIT 1',
+						$wpdb->prefix . 'gshoping_journal_entries',
+						'wc_refund_revenue',
+						$refund->get_id(),
+						'posted'
+					)
+				)
+			);
+			if ( ! $refund_journal_id ) {
+				return new WP_Error( 'gshoping_wc_settlement_refund_pending', __( 'A WooCommerce refund revenue journal is still pending. Retry refund accounting before settling this payment.', 'gshoping' ) );
+			}
+			$refund_entry = self::get_entry( $refund_journal_id );
+			if ( ! $refund_entry || empty( $refund_entry->lines ) ) {
+				return new WP_Error( 'gshoping_wc_settlement_refund_missing', __( 'A WooCommerce refund revenue journal could not be read. Payment settlement was stopped.', 'gshoping' ) );
+			}
+			foreach ( $refund_entry->lines as $line ) {
+				if ( '1100' === $line->account_code ) {
+					$receivable_amount += (float) $line->debit - (float) $line->credit;
+				}
+			}
+		}
+
+		$cancellation_journal_id = absint(
+			$wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE source_type = %s AND source_id = %d AND status = %s LIMIT 1',
+					$wpdb->prefix . 'gshoping_journal_entries',
+					'wc_cancel_revenue',
+					$order->get_id(),
+					'posted'
+				)
+			)
+		);
+		if ( $cancellation_journal_id ) {
+			$cancellation_entry = self::get_entry( $cancellation_journal_id );
+			if ( ! $cancellation_entry || empty( $cancellation_entry->lines ) ) {
+				return new WP_Error( 'gshoping_wc_settlement_cancellation_missing', __( 'The WooCommerce cancellation revenue journal could not be read. Payment settlement was stopped.', 'gshoping' ) );
+			}
+			foreach ( $cancellation_entry->lines as $line ) {
+				if ( '1100' === $line->account_code ) {
+					$receivable_amount += (float) $line->debit - (float) $line->credit;
+				}
+			}
+		}
+
 		$receivable_amount = round( $receivable_amount, 2 );
 		$payment_code = self::get_woocommerce_payment_account_code( $order );
 		if ( $receivable_amount <= 0 || '1100' === $payment_code ) {
