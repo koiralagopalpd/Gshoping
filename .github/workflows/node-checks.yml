@@ -1,0 +1,59 @@
+name: Node.js CI Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Syntax, Templates & Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Check JavaScript syntax
+        run: npm run lint
+
+      - name: Verify EJS templates compile
+        run: |
+          node --input-type=module -e "
+            import fs from 'node:fs';
+            import path from 'node:path';
+            import ejs from 'ejs';
+            const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+              const full = path.join(dir, entry.name);
+              return entry.isDirectory() ? walk(full) : full.endsWith('.ejs') ? [full] : [];
+            });
+            const templates = walk('views');
+            if (!templates.length) throw new Error('No EJS templates found');
+            for (const file of templates) {
+              ejs.compile(fs.readFileSync(file, 'utf8'), { filename: file });
+            }
+            console.log('Verified ' + templates.length + ' EJS templates.');
+          "
+
+      - name: Run automated tests
+        run: npm test
