@@ -1548,6 +1548,7 @@ final class Gshoping_POS {
 			findButton.addEventListener('click',lookup);
 			input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();lookup()}});
 			paymentMethod.addEventListener('change',()=>{cashReceived.disabled=paymentMethod.value!=='cash'&&paymentMethod.value!=='split';if(paymentMethod.value!=='cash'&&paymentMethod.value!=='split')cashReceived.value='';splitOne.disabled=paymentMethod.value!=='split';splitTwo.disabled=paymentMethod.value!=='split'});
+			let pendingCheckoutRequest=null;
 			checkoutButton.addEventListener('click',async()=>{
 				if(!cart.size){showMessage('Add at least one product before checkout.',true);return}
 				checkoutButton.disabled=true;showMessage('Completing sale…',false);receipt.textContent='';
@@ -1555,14 +1556,17 @@ final class Gshoping_POS {
 				const splitPayments=paymentMethod.value==='split'?[{method:splitMethodOne.value,amount:splitOne.value},{method:splitMethodTwo.value,amount:splitTwo.value}]:[];
 				const checkoutPayload={items:JSON.stringify(items),payment_method:paymentMethod.value,cash_received:cashReceived.value,discount_type:discountType.value,discount_value:discountValue.value,split_payments:JSON.stringify(splitPayments)};
 				const checkoutFingerprint=JSON.stringify(checkoutPayload);
-				let checkoutRequest={};
-				try{checkoutRequest=JSON.parse(sessionStorage.getItem('gshoping-pos-checkout-request')||'{}')}catch(error){checkoutRequest={}}
+				let checkoutRequest=pendingCheckoutRequest||{};
+				if(!checkoutRequest.key){
+					try{checkoutRequest=JSON.parse(sessionStorage.getItem('gshoping-pos-checkout-request')||'{}')}catch(error){checkoutRequest={}}
+				}
 				if(checkoutRequest.fingerprint!==checkoutFingerprint||!checkoutRequest.key){
 					checkoutRequest={fingerprint:checkoutFingerprint,key:(window.crypto&&crypto.randomUUID?crypto.randomUUID():'pos-'+Date.now()+'-'+Math.random().toString(36).slice(2))};
-					sessionStorage.setItem('gshoping-pos-checkout-request',JSON.stringify(checkoutRequest));
 				}
+				pendingCheckoutRequest=checkoutRequest;
+				try{sessionStorage.setItem('gshoping-pos-checkout-request',JSON.stringify(checkoutRequest))}catch(error){}
 				const body=new URLSearchParams({action:'gshoping_pos_checkout',nonce:nonce,...checkoutPayload,request_key:checkoutRequest.key});
-				try{const response=await fetch(ajaxUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Checkout failed.');const sale=payload.data;sessionStorage.removeItem('gshoping-pos-checkout-request');cart.clear();renderCart();resultBox.hidden=true;cashReceived.value='';discountType.value='none';discountValue.value='';splitOne.value='';splitTwo.value='';receipt.textContent='Sale #'+sale.order_number+' · Total: '+sale.total+' '+sale.currency+' · Tax: '+sale.tax+' · Change: '+sale.change+' · Discount: '+sale.discount+' · Payment: '+sale.payment_method+' ';
+				try{const response=await fetch(ajaxUrl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});const payload=await response.json();if(!response.ok||!payload.success)throw new Error(payload.data&&payload.data.message?payload.data.message:'Checkout failed.');const sale=payload.data;pendingCheckoutRequest=null;try{sessionStorage.removeItem('gshoping-pos-checkout-request')}catch(error){}cart.clear();renderCart();resultBox.hidden=true;cashReceived.value='';discountType.value='none';discountValue.value='';splitOne.value='';splitTwo.value='';receipt.textContent='Sale #'+sale.order_number+' · Total: '+sale.total+' '+sale.currency+' · Tax: '+sale.tax+' · Change: '+sale.change+' · Discount: '+sale.discount+' · Payment: '+sale.payment_method+' ';
 					const printLink=document.createElement('a');printLink.href=sale.receipt_url;printLink.target='_blank';printLink.rel='noopener';printLink.className='button button-secondary';printLink.textContent='Print receipt';receipt.append(printLink);showMessage('Sale completed successfully. Stock ledger updated.',false);input.focus()}catch(error){showMessage(error.message,true)}finally{checkoutButton.disabled=false}
 			});
 			input.focus();
