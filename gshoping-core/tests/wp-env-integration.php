@@ -1070,6 +1070,45 @@ wp_delete_post( $storefront_other_id, true );
 wp_delete_term( (int) $storefront_brand['term_id'], 'product_brand' );
 wp_delete_term( (int) $storefront_other_brand['term_id'], 'product_brand' );
 
+// Match WooCommerce catalog visibility rules in the custom storefront query.
+$catalog_only_product = new WC_Product_Simple();
+$catalog_only_product->set_name( 'Storefront Catalog Only Search Fixture' );
+$catalog_only_product->set_status( 'publish' );
+$catalog_only_product->set_catalog_visibility( 'catalog' );
+$catalog_only_product->set_regular_price( '15.00' );
+$catalog_only_product_id = $catalog_only_product->save();
+$catalog_html = do_shortcode( '[gshoping_storefront products="12"]' );
+gshoping_integration_assert(
+	false !== strpos( $catalog_html, 'Storefront Catalog Only Search Fixture' ),
+	'Catalog-only products remain visible in the storefront catalogue'
+);
+$_GET['gshoping_search'] = 'Storefront Catalog Only Search Fixture';
+$catalog_search_html = do_shortcode( '[gshoping_storefront products="12"]' );
+gshoping_integration_assert(
+	false === strpos( $catalog_search_html, 'Storefront Catalog Only Search Fixture' ),
+	'Products excluded from search are not exposed by storefront search'
+);
+unset( $_GET['gshoping_search'] );
+wp_delete_post( $catalog_only_product_id, true );
+
+// Respect WooCommerce setting to hide out-of-stock products from the catalog.
+$original_hide_out_of_stock = get_option( 'woocommerce_hide_out_of_stock_items', 'no' );
+update_option( 'woocommerce_hide_out_of_stock_items', 'yes' );
+$out_of_stock_product = new WC_Product_Simple();
+$out_of_stock_product->set_name( 'Storefront Hidden Out Of Stock Fixture' );
+$out_of_stock_product->set_status( 'publish' );
+$out_of_stock_product->set_regular_price( '20.00' );
+$out_of_stock_product->set_manage_stock( true );
+$out_of_stock_product->set_stock_quantity( 0 );
+$out_of_stock_product_id = $out_of_stock_product->save();
+$out_of_stock_html = do_shortcode( '[gshoping_storefront products="12"]' );
+gshoping_integration_assert(
+	false === strpos( $out_of_stock_html, 'Storefront Hidden Out Of Stock Fixture' ),
+	'Storefront hides out-of-stock products when WooCommerce catalog setting requires it'
+);
+wp_delete_post( $out_of_stock_product_id, true );
+update_option( 'woocommerce_hide_out_of_stock_items', $original_hide_out_of_stock );
+
 $_POST = array(
 	'_gshoping_barcode'      => 'INT-TEST-1001',
 	'_gshoping_unit'         => 'kg',

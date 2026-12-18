@@ -231,11 +231,19 @@ final class Gshoping_Storefront {
 			$brand = false;
 		}
 
+		$excluded_visibility = array( 'exclude-from-catalog' );
+		if ( '' !== $search ) {
+			$excluded_visibility[] = 'exclude-from-search';
+		}
+		if ( 'yes' === get_option( 'woocommerce_hide_out_of_stock_items' ) ) {
+			$excluded_visibility[] = 'outofstock';
+		}
+
 		$tax_query = array( 'relation' => 'AND' );
 		$tax_query[] = array(
 			'taxonomy' => 'product_visibility',
 			'field'    => 'name',
-			'terms'    => array( 'exclude-from-catalog' ),
+			'terms'    => $excluded_visibility,
 			'operator' => 'NOT IN',
 		);
 		if ( $category instanceof WP_Term ) {
