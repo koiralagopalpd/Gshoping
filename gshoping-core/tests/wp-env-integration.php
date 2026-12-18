@@ -2262,6 +2262,9 @@ $recovery_batch = Gshoping_Inventory::record_sale_batch(
 );
 gshoping_integration_assert( is_array( $recovery_batch ) && 1 === count( $recovery_batch ), 'POS recovery fixture commits its original stock batch' );
 gshoping_integration_assert( 3.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $recovery_product_id ), 'POS recovery fixture deducts the original sale quantity' );
+$recovery_product = wc_get_product( $recovery_product_id );
+$recovery_product->update_meta_data( '_gshoping_cost_price', '9.00' );
+$recovery_product->save();
 $recovery_movement = Gshoping_Inventory::record_pos_recovery_movement(
 	$recovery_order->get_id(),
 	$main_branch_id,

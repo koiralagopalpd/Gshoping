@@ -164,11 +164,15 @@ final class Gshoping_Inventory {
 			return new WP_Error( 'gshoping_pos_recovery_busy', __( 'This POS sale is already being recovered. Try again.', 'gshoping' ) );
 		}
 		try {
-			$sold_quantity = (float) $wpdb->get_var(
+			$sold = $wpdb->get_row(
 				$wpdb->prepare(
-					'SELECT COALESCE(SUM(quantity), 0) FROM %i
+					'SELECT COALESCE(SUM(quantity), 0) AS quantity,
+						COALESCE(SUM(total_cost), 0) AS total_cost,
+						SUM(CASE WHEN cost_status = %s THEN 0 ELSE 1 END) AS unknown_cost_rows
+					FROM %i
 					WHERE reference_type = %s AND reference_id = %d AND branch_id = %d
 						AND product_id = %d AND variation_id = %d AND movement_type = %s',
+					'known',
 					$movement_table,
 					'pos_order',
 					$order_id,
@@ -178,6 +182,10 @@ final class Gshoping_Inventory {
 					'sale'
 				)
 			);
+			$sold_quantity = $sold ? (float) $sold->quantity : 0.0;
+			$recovery_unit_cost = $sold && 0 === (int) $sold->unknown_cost_rows && $sold_quantity > 0
+				? wc_format_decimal( (float) $sold->total_cost / $sold_quantity, 6 )
+				: '';
 			$recovered_quantity = (float) $wpdb->get_var(
 				$wpdb->prepare(
 					'SELECT COALESCE(SUM(quantity), 0) FROM %i
@@ -202,6 +210,7 @@ final class Gshoping_Inventory {
 					'variation_id' => $variation_id,
 					'movement_type' => 'sale_return',
 					'quantity' => $quantity,
+					'unit_cost' => $recovery_unit_cost,
 					'reference_type' => 'pos_recovery',
 					'reference_id' => $order_id,
 					'note' => __( 'Automatic stock recovery after POS order status failure.', 'gshoping' ),
@@ -276,7 +285,7 @@ final class Gshoping_Inventory {
 			$cost_product = $variation;
 		}
 		$unit_cost_input = wc_format_decimal( $args['unit_cost'], 6 );
-		if ( '' === $unit_cost_input ) {
+		if ( '' === $unit_cost_input && ! $pos_recovery ) {
 			$unit_cost_input = $cost_product->get_meta( '_gshoping_cost_price', true );
 			if ( '' === $unit_cost_input && $variation_id ) {
 				$unit_cost_input = $product->get_meta( '_gshoping_cost_price', true );
