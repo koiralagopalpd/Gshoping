@@ -463,6 +463,37 @@ $custom_account_id = Gshoping_Accounting::create_account(
 	)
 );
 gshoping_integration_assert( is_int( $custom_account_id ) && $custom_account_id > 0, 'Accountant can create a custom chart account' );
+
+// Account edits and journal posting must serialize on the same account lock.
+// A second database connection holds the lock while the application request is attempted.
+$account_lock_name = 'gshoping_acct_' . substr( hash( 'sha256', $wpdb->prefix . ':' . $custom_account_id ), 0, 40 );
+$lock_connection = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+$account_lock_held = '1' === (string) $lock_connection->get_var( $lock_connection->prepare( 'SELECT GET_LOCK(%s, 0)', $account_lock_name ) );
+gshoping_integration_assert( $account_lock_held, 'Independent database connection can hold the account serialization lock' );
+if ( $account_lock_held ) {
+	$blocked_account_update = Gshoping_Accounting::update_account( $custom_account_id, array( 'name' => 'Must Not Race' ) );
+	gshoping_integration_assert(
+		is_wp_error( $blocked_account_update ) && 'gshoping_account_lock_failed' === $blocked_account_update->get_error_code(),
+		'Account edits wait for an in-flight journal and fail safely on lock timeout'
+	);
+	$blocked_journal = Gshoping_Accounting::post_entry(
+		array(
+			'entry_date'      => '2026-12-15',
+			'description'     => 'Account lock concurrency test',
+			'idempotency_key' => 'integration-account-lock-001',
+			'lines'           => array(
+				array( 'account_id' => $custom_account_id, 'debit' => '1.00', 'credit' => '0' ),
+				array( 'account_id' => $cash_account_id, 'debit' => '0', 'credit' => '1.00' ),
+			),
+		)
+	);
+	gshoping_integration_assert(
+		is_wp_error( $blocked_journal ) && 'gshoping_account_lock_failed' === $blocked_journal->get_error_code(),
+		'Journal posting cannot race an account edit'
+	);
+	$lock_connection->get_var( $lock_connection->prepare( 'SELECT RELEASE_LOCK(%s)', $account_lock_name ) );
+}
+$lock_connection->close();
 $duplicate_account = Gshoping_Accounting::create_account(
 	array(
 		'account_code'   => '7000',

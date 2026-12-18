@@ -125,6 +125,26 @@ final class Gshoping_Accounting {
 	 */
 	public static function update_account( $account_id, $input ) {
 		global $wpdb;
+		$lock_name = self::account_lock_name( $account_id );
+		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) ) ) {
+			return new WP_Error( 'gshoping_account_lock_failed', __( 'This account is being updated or used by a journal. Try again.', 'gshoping' ) );
+		}
+		try {
+			return self::update_account_unlocked( $account_id, $input );
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		}
+	}
+
+	/**
+	 * Update a custom account while holding its shared journal lock.
+	 *
+	 * @param int   $account_id Account ID.
+	 * @param array $input Updated account fields.
+	 * @return bool|WP_Error
+	 */
+	private static function update_account_unlocked( $account_id, $input ) {
+		global $wpdb;
 		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
 			return new WP_Error( 'gshoping_account_forbidden', __( 'You do not have permission to manage accounts.', 'gshoping' ) );
 		}
@@ -475,14 +495,79 @@ final class Gshoping_Accounting {
 	 */
 	private static function create_entry( $input, $system_post = false ) {
 		global $wpdb;
+		$account_ids = array();
+		if ( is_array( $input ) && isset( $input['lines'] ) && is_array( $input['lines'] ) ) {
+			foreach ( $input['lines'] as $line ) {
+				if ( is_array( $line ) && isset( $line['account_id'] ) ) {
+					$account_id = absint( $line['account_id'] );
+					if ( $account_id ) {
+						$account_ids[] = $account_id;
+					}
+				}
+			}
+		}
+		$account_locks = self::acquire_account_locks( $account_ids );
+		if ( is_wp_error( $account_locks ) ) {
+			return $account_locks;
+		}
 		$lock_name = class_exists( 'Gshoping_Accounting_Periods' ) ? Gshoping_Accounting_Periods::lock_name() : 'gshoping_period_' . md5( $wpdb->prefix );
 		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
 		if ( '1' !== (string) $lock ) {
+			self::release_account_locks( $account_locks );
 			return new WP_Error( 'gshoping_journal_period_lock_failed', __( 'An accounting period operation is in progress. Try again.', 'gshoping' ) );
 		}
 		try {
 			return self::create_entry_unlocked( $input, $system_post );
 		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+			self::release_account_locks( $account_locks );
+		}
+	}
+
+	/**
+	 * Build a connection-scoped lock shared by journal posting and account edits.
+	 *
+	 * @param int $account_id Account ID.
+	 * @return string
+	 */
+	private static function account_lock_name( $account_id ) {
+		global $wpdb;
+		return 'gshoping_acct_' . substr( hash( 'sha256', $wpdb->prefix . ':' . absint( $account_id ) ), 0, 40 );
+	}
+
+	/**
+	 * Acquire account locks in stable numeric order to prevent multi-line deadlocks.
+	 *
+	 * @param array $account_ids Account IDs.
+	 * @return array|WP_Error Acquired lock names.
+	 */
+	private static function acquire_account_locks( $account_ids ) {
+		global $wpdb;
+		$account_ids = array_values( array_unique( array_map( 'absint', $account_ids ) ) );
+		sort( $account_ids, SORT_NUMERIC );
+		$locks = array();
+		foreach ( $account_ids as $account_id ) {
+			if ( ! $account_id ) {
+				continue;
+			}
+			$lock_name = self::account_lock_name( $account_id );
+			if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) ) ) {
+				self::release_account_locks( $locks );
+				return new WP_Error( 'gshoping_account_lock_failed', __( 'A journal account is being updated. Try again.', 'gshoping' ) );
+			}
+			$locks[] = $lock_name;
+		}
+		return $locks;
+	}
+
+	/**
+	 * Release acquired account locks in reverse order.
+	 *
+	 * @param array $locks Acquired lock names.
+	 */
+	private static function release_account_locks( $locks ) {
+		global $wpdb;
+		foreach ( array_reverse( $locks ) as $lock_name ) {
 			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
 		}
 	}
