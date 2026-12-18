@@ -160,6 +160,7 @@ POS cash refunds and store-credit returns with linked, idempotent journal entrie
 **Phase 12 manual gate:** `docs/RELEASE-ACCEPTANCE.md` contains the complete single-store owner acceptance procedure for store settings, products/stock, purchasing, POS, online orders, accounting, permissions, mobile hardware and full backup/restore. These checks require the owner's real shop configuration, devices, provider accounts and sign-off; they cannot be truthfully marked complete by automated CI.
 
 ### Phase 13 — Hosting and deployment (after software is ready)
+- [x] Document host-neutral staging/production deployment gates, migration verification, monitoring, backup/restore and rollback sequence in `docs/DEPLOYMENT-RUNBOOK.md`; choosing a host and executing deployment remain owner decisions.
 - [ ] Compare development/staging and production hosting requirements.
 - [ ] Choose hosting based on WordPress compatibility, reliability, security, backups and applicable Nepal compliance.
 - [ ] Deploy staging and run full acceptance tests.
