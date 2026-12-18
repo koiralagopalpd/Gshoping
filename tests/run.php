@@ -38,6 +38,26 @@ class TestDB {
 		}
 		return 0;
 	}
+	public function get_col( $query, $column_offset = 0 ) {
+		unset( $column_offset );
+		if ( false === strpos( $query, 'SHOW COLUMNS FROM' ) || empty( $this->args[0] ) ) {
+			return array();
+		}
+		$table = $this->args[0];
+		foreach ( $GLOBALS['deltas'] as $schema ) {
+			$pattern = '/CREATE TABLE\\s+' . preg_quote( $table, '/' ) . '\\s*\\((.*)\\)\\s*(?:ENGINE|DEFAULT|$)/is';
+			if ( ! preg_match( $pattern, $schema, $schema_match ) ) {
+				continue;
+			}
+			preg_match_all(
+				'/^\\s*([a-zA-Z0-9_]+)\\s+(?:bigint|int|tinyint|varchar|char|text|longtext|mediumtext|decimal|date|datetime|timestamp|float|double|mediumint|smallint|blob|longblob|enum)\\b/im',
+				$schema_match[1],
+				$column_matches
+			);
+			return isset( $column_matches[1] ) ? $column_matches[1] : array();
+		}
+		return array();
+	}
 	public function insert( $table, $data, $formats = array() ) { $this->inserts[] = array( $table, $data, $formats ); return 1; }
 }
 $GLOBALS['wpdb'] = new TestDB();
