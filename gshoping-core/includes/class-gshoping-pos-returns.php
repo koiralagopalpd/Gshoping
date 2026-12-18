@@ -30,6 +30,35 @@ final class Gshoping_POS_Returns {
 	 */
 	public static function record_return( $order_id, $items, $refund_method, $request_key ) {
 		global $wpdb;
+		$order_id = absint( $order_id );
+		if ( ! $order_id ) {
+			return new WP_Error( 'gshoping_pos_return_order_invalid', __( 'Enter a valid completed Gshoping POS sale number.', 'gshoping' ) );
+		}
+		// WooCommerce HPOS stores orders outside wp_posts. A per-order advisory
+		// lock serializes returns consistently with both HPOS and legacy storage.
+		$lock_name = 'gshoping_posret_' . substr( md5( (string) $order_id ), 0, 32 );
+		$lock = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) );
+		if ( '1' !== (string) $lock ) {
+			return new WP_Error( 'gshoping_pos_return_busy', __( 'This sale is being returned by another request. Try again.', 'gshoping' ) );
+		}
+		try {
+			return self::record_return_unlocked( $order_id, $items, $refund_method, $request_key );
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		}
+	}
+
+	/**
+	 * Record a POS return while holding the original-sale advisory lock.
+	 *
+	 * @param int    $order_id Original POS order.
+	 * @param array  $items Returned order lines.
+	 * @param string $refund_method Cash or store credit.
+	 * @param string $request_key Unique request key.
+	 * @return int|WP_Error Return ID or error.
+	 */
+	private static function record_return_unlocked( $order_id, $items, $refund_method, $request_key ) {
+		global $wpdb;
 
 		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
 			return new WP_Error( 'gshoping_pos_return_forbidden', __( 'You are not allowed to record POS returns.', 'gshoping' ) );
@@ -83,8 +112,6 @@ final class Gshoping_POS_Returns {
 		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 			return new WP_Error( 'gshoping_pos_return_transaction', __( 'Could not start the return transaction.', 'gshoping' ) );
 		}
-		$wpdb->get_var( $wpdb->prepare( 'SELECT ID FROM %i WHERE ID = %d FOR UPDATE', $wpdb->posts, $order->get_id() ) );
-
 		// A retry must return the original credit note without restoring stock twice.
 		$existing_return = $wpdb->get_row(
 			$wpdb->prepare(
