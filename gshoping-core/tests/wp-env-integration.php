@@ -1225,18 +1225,28 @@ gshoping_integration_assert(
 	'POS checkout cannot create a sale after its register has been closed'
 );
 
-$sale_movement_id = Gshoping_Inventory::record_movement(
+$untrusted_sale = Gshoping_Inventory::record_movement(
 	array(
 		'branch_id'     => $main_branch_id,
 		'product_id'    => $product_id,
 		'movement_type' => 'sale',
 		'quantity'      => '3.5',
-		'reference_type' => 'integration_test',
-		'reference_id'  => $product_id,
 	)
 );
-gshoping_integration_assert( is_int( $sale_movement_id ) && $sale_movement_id > 0, 'POS sale movement is recorded in the ledger' );
-gshoping_integration_assert( 6.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Sale movement atomically reduces the stock balance' );
+gshoping_integration_assert(
+	is_wp_error( $untrusted_sale ) && 'gshoping_movement_requires_source_workflow' === $untrusted_sale->get_error_code(),
+	'Generic stock movement API rejects sales that bypass POS and online-order workflows'
+);
+gshoping_integration_assert( 10.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Rejected direct sale leaves stock unchanged' );
+$sale_batch = Gshoping_Inventory::record_sale_batch(
+	$main_branch_id,
+	array( array( 'product_id' => $product_id, 'quantity' => '3.5' ) ),
+	'integration-direct-sale-001',
+	'pos_sale',
+	1001
+);
+gshoping_integration_assert( is_array( $sale_batch ) && 1 === count( $sale_batch ), 'A sale is recorded through the atomic idempotent sale workflow' );
+gshoping_integration_assert( 6.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Atomic sale workflow reduces the stock balance' );
 
 // Atomic multi-line sale: every line commits together, and a stable key prevents replay.
 $second_batch_product = new WC_Product_Simple();
@@ -1360,15 +1370,14 @@ $retried_batch_duplicate = Gshoping_Inventory::record_sale_batch(
 gshoping_integration_assert( is_wp_error( $retried_batch_duplicate ) && 'gshoping_duplicate_sale_batch' === $retried_batch_duplicate->get_error_code(), 'A successful retry permanently claims its key and rejects subsequent replays' );
 gshoping_integration_assert( 3.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ) && 1.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $second_batch_product_id ), 'Replaying the successfully retried batch leaves every line balance unchanged' );
 
-$oversell = Gshoping_Inventory::record_movement(
-	array(
-		'branch_id'     => $main_branch_id,
-		'product_id'    => $product_id,
-		'movement_type' => 'sale',
-		'quantity'      => '7',
-	)
+$oversell = Gshoping_Inventory::record_sale_batch(
+	$main_branch_id,
+	array( array( 'product_id' => $product_id, 'quantity' => '7' ) ),
+	'integration-oversell-001',
+	'pos_sale',
+	1003
 );
-gshoping_integration_assert( is_wp_error( $oversell ) && 'gshoping_insufficient_stock' === $oversell->get_error_code(), 'Insufficient stock sale is rejected' );
+gshoping_integration_assert( is_wp_error( $oversell ) && 'gshoping_insufficient_stock' === $oversell->get_error_code(), 'Insufficient stock sale is rejected by the atomic sale workflow' );
 gshoping_integration_assert( 3.5 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 'Rejected oversell leaves the balance unchanged after the successful batch retry' );
 
 $invalid_quantity = Gshoping_Inventory::record_movement(
@@ -1401,15 +1410,14 @@ $precision_in = Gshoping_Inventory::record_movement(
 		'note'          => 'Six decimal precision check',
 	)
 );
-$precision_out = Gshoping_Inventory::record_movement(
-	array(
-		'branch_id'     => $main_branch_id,
-		'product_id'    => $product_id,
-		'movement_type' => 'sale',
-		'quantity'      => '0.000001',
-	)
+$precision_out = Gshoping_Inventory::record_sale_batch(
+	$main_branch_id,
+	array( array( 'product_id' => $product_id, 'quantity' => '0.000001' ) ),
+	'integration-precision-sale-001',
+	'pos_sale',
+	1004
 );
-gshoping_integration_assert( is_int( $precision_in ) && is_int( $precision_out ), 'Stock ledger accepts exact six-decimal quantities' );
+gshoping_integration_assert( is_int( $precision_in ) && is_array( $precision_out ) && 1 === count( $precision_out ), 'Manual adjustments and atomic sales accept exact six-decimal quantities' );
 gshoping_integration_assert( number_format( Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id ), 6, '.', '' ) === $precision_before, 'Six-decimal inbound and outbound movements preserve the exact starting balance' );
 
 $reversal_balance_before = Gshoping_Inventory::get_stock_balance( $main_branch_id, $product_id );
@@ -2218,7 +2226,10 @@ $cashier_sale = Gshoping_Inventory::record_movement(
 		'quantity'      => '0.5',
 	)
 );
-gshoping_integration_assert( is_int( $cashier_sale ) && $cashier_sale > 0, 'Cashier with POS permission can record a sale movement' );
+gshoping_integration_assert(
+	is_wp_error( $cashier_sale ) && 'gshoping_movement_requires_source_workflow' === $cashier_sale->get_error_code(),
+	'Cashier cannot bypass register checkout through the generic stock movement API'
+);
 $cashier_adjustment = Gshoping_Inventory::record_movement(
 	array(
 		'branch_id'     => $main_branch_id,

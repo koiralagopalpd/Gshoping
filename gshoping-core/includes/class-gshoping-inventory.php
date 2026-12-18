@@ -101,8 +101,9 @@ final class Gshoping_Inventory {
 	/**
 	 * Record an immutable stock movement and update its balance atomically.
 	 *
-	 * Manual inventory movements require inventory permission. Sales and sale
-	 * returns may also be recorded by a cashier with POS permission.
+	 * This entry point is restricted to manual inventory adjustments. Sales,
+	 * returns, purchases and transfers must use their source workflows so their
+	 * business records, permissions and idempotency checks cannot be bypassed.
 	 *
 	 * @param array $args Movement details.
 	 * @return int|WP_Error New movement ID or a validation/database error.
@@ -134,16 +135,19 @@ final class Gshoping_Inventory {
 		if ( ! $branch_id || ! $product_id || ! is_numeric( $quantity ) || (float) $quantity <= 0 ) {
 			return new WP_Error( 'gshoping_invalid_movement', __( 'A branch, product and positive quantity are required.', 'gshoping' ) );
 		}
+		$manual_types = array( 'opening', 'adjustment_in', 'adjustment_out', 'damaged', 'expired' );
+		if ( ! in_array( $movement_type, $manual_types, true ) ) {
+			return new WP_Error(
+				'gshoping_movement_requires_source_workflow',
+				__( 'Sales, returns, purchases and transfers must be recorded through their dedicated business workflow.', 'gshoping' )
+			);
+		}
 		$is_inbound  = in_array( $movement_type, self::INBOUND_TYPES, true );
 		$is_outbound = in_array( $movement_type, self::OUTBOUND_TYPES, true );
-		if ( ! $is_inbound && ! $is_outbound ) {
-			return new WP_Error( 'gshoping_invalid_movement_type', __( 'Unsupported stock movement type.', 'gshoping' ) );
-		}
 		if ( in_array( $movement_type, array( 'opening', 'adjustment_in', 'adjustment_out', 'damaged', 'expired' ), true ) && '' === trim( $note ) ) {
 			return new WP_Error( 'gshoping_movement_reason_required', __( 'A reason is required for opening stock, adjustments, damage and expiry movements.', 'gshoping' ) );
 		}
-		$required_capability = in_array( $movement_type, array( 'sale', 'sale_return' ), true ) ? 'gshoping_use_pos' : 'gshoping_manage_inventory';
-		if ( ! current_user_can( $required_capability ) ) {
+		if ( ! current_user_can( 'gshoping_manage_inventory' ) ) {
 			return new WP_Error( 'gshoping_forbidden_movement', __( 'You are not allowed to record this stock movement.', 'gshoping' ) );
 		}
 		$product = wc_get_product( $product_id );
