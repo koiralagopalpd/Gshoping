@@ -217,7 +217,10 @@ final class Gshoping_Supplier_Finance {
 					'supplier_payment_compensation_failed',
 					'supplier_payment',
 					$payment_id,
-					array( 'error_code' => $journal_id->get_error_code(), 'reason' => 'transaction_start_failed' )
+					array(
+						'error_code' => $journal_id->get_error_code(),
+						'reason'     => 'transaction_start_failed',
+					)
 				);
 				return new WP_Error( 'gshoping_payment_compensation_failed', __( 'The payment was saved but its accounting journal failed and automatic rollback could not start. Run the supplier journal repair and review this payment.', 'gshoping' ) );
 			}
@@ -241,7 +244,10 @@ final class Gshoping_Supplier_Finance {
 					'supplier_payment_compensation_failed',
 					'supplier_payment',
 					$payment_id,
-					array( 'error_code' => $journal_id->get_error_code(), 'reason' => 'source_rollback_failed' )
+					array(
+						'error_code' => $journal_id->get_error_code(),
+						'reason'     => 'source_rollback_failed',
+					)
 				);
 				return new WP_Error( 'gshoping_payment_compensation_failed', __( 'The payment journal failed and automatic source rollback was incomplete. Run the supplier journal repair and reconcile this payment.', 'gshoping' ) );
 			}
@@ -251,7 +257,10 @@ final class Gshoping_Supplier_Finance {
 					'supplier_payment_compensation_failed',
 					'supplier_payment',
 					$payment_id,
-					array( 'error_code' => $journal_id->get_error_code(), 'reason' => 'transaction_commit_failed' )
+					array(
+						'error_code' => $journal_id->get_error_code(),
+						'reason'     => 'transaction_commit_failed',
+					)
 				);
 				return new WP_Error( 'gshoping_payment_compensation_failed', __( 'The payment journal failed and its source rollback could not be committed. Run the supplier journal repair and reconcile this payment.', 'gshoping' ) );
 			}
