@@ -84,6 +84,10 @@ gshoping_integration_assert( class_exists( 'Gshoping_Readiness' ), 'Store readin
 $readiness_checks = Gshoping_Readiness::get_checks();
 $required_readiness_checks = array( 'woocommerce', 'currency', 'country', 'timezone', 'cart_page', 'checkout_page', 'myaccount_page', 'terms_page', 'payments', 'shipping', 'tax', 'https', 'emails' );
 gshoping_integration_assert( empty( array_diff( $required_readiness_checks, array_keys( $readiness_checks ) ) ), 'Store readiness includes all required commerce configuration checks' );
+gshoping_integration_assert( 'warning' === $readiness_checks['payments']['status'], 'Enabled payment methods remain review-only until a real provider transaction is verified' );
+gshoping_integration_assert( false !== strpos( $readiness_checks['payments']['detail'], 'test transaction' ), 'Payment readiness explains the required provider test transaction' );
+gshoping_integration_assert( 'warning' === $readiness_checks['emails']['status'], 'Transactional email remains review-only until delivery to a real mailbox is verified' );
+gshoping_integration_assert( false !== strpos( $readiness_checks['emails']['detail'], 'does not send test emails' ), 'Email readiness discloses that no test email is sent by the diagnostic' );
 gshoping_integration_assert(
 	isset( $readiness_checks['shipping']['detail'] ) && false !== strpos( $readiness_checks['shipping']['detail'], 'Zone:' ),
 	'Shipping readiness lists each WooCommerce zone and its location rules'

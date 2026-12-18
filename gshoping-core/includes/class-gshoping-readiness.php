@@ -96,7 +96,7 @@ final class Gshoping_Readiness {
 			}
 		}
 		$checks['payments'] = self::check(
-			! empty( $enabled_gateways ) ? 'good' : 'warning',
+			'warning',
 			__( 'Online payment methods', 'gshoping' ),
 			/* translators: %s: Comma-separated names of enabled payment gateways. */
 			! empty( $enabled_gateways ) ? sprintf( __( 'Enabled methods: %s. Verify live credentials and complete a provider-approved test transaction.', 'gshoping' ), implode( ', ', $enabled_gateways ) ) : __( 'No online payment gateway is enabled. Configure a provider only after verifying availability and fees in Nepal.', 'gshoping' ),
@@ -172,7 +172,7 @@ final class Gshoping_Readiness {
 		);
 
 		$checks['emails'] = self::check(
-			'good',
+			'warning',
 			__( 'Transactional email settings', 'gshoping' ),
 			__( 'Review WooCommerce email recipients, sender identity and delivery with a real mailbox; this diagnostic does not send test emails.', 'gshoping' ),
 			admin_url( 'admin.php?page=wc-settings&tab=email' )
