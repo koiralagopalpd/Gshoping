@@ -21,7 +21,7 @@ Gshoping Core is a WordPress + WooCommerce retail management plugin for a Nepal-
 2. Upload the `gshoping-core` folder or ZIP through WordPress Admin → Plugins → Add New → Upload Plugin.
 3. Activate **Gshoping Core**.
 4. Confirm the Gshoping, Inventory and Point of Sale administration pages are available to the assigned roles.
-5. Confirm the Main Store exists and the database schema option is version 23.
+5. Confirm the Main Store exists and the database schema option is version 24.
 6. Review the read-only Store readiness page and resolve owner-specific settings before testing.
 
 Activation creates the initial Main Store, schema tables and staff capabilities. Existing sites are upgraded additively when the stored schema version differs. Deactivation and uninstall preserve business records.
@@ -50,6 +50,6 @@ Activation creates the initial Main Store, schema tables and staff capabilities.
 
 == Development tests ==
 
-The repository CI runs PHP syntax, smoke and WordPress Coding Standards checks across PHP 7.4, 8.1, 8.2, 8.3 and 8.4. A disposable WordPress + WooCommerce integration environment checks migrations, business workflows, accounting and refunds. A separate concurrent-process test verifies that simultaneous sales cannot oversell the same stock balance. CI also exports and restores its disposable database and checks schema version 23.
+The repository CI runs PHP syntax, smoke and WordPress Coding Standards checks across PHP 7.4, 8.1, 8.2, 8.3 and 8.4. A disposable WordPress + WooCommerce integration environment checks migrations, business workflows, accounting and refunds. A separate concurrent-process test verifies that simultaneous sales cannot oversell the same stock balance. CI also exports and restores its disposable database and checks schema version 24.
 
 See `docs/STORE-OPERATIONS.md`, `docs/DEVELOPMENT.md` and `docs/backup-restore.md` for operating, development and recovery procedures.
