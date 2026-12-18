@@ -90,7 +90,7 @@ Status legend: `[ ]` Not started · `[~]` In progress · `[x]` Implemented · `[
 - [x] Customer order history is available through the WooCommerce account page; guest order tracking uses the native order number + billing email form (all six CI jobs passed in workflows #335–#337).
 - [x] Manual shipment fulfilment and customer tracking: order managers can record packed/dispatched/in-transit/delivered/issue states, carrier, tracking number, HTTP(S) tracking link and customer-visible notes; customer order details show current status and chronological progress history. WooCommerce CRUD metadata is used for HPOS compatibility, and dispatch requires a tracking number (all six CI jobs passed in workflow #355).
 - [ ] Configure and test WooCommerce delivery zones, shipping rates and destination coverage; live carrier API integrations remain future work. The read-only Store readiness page reports enabled shipping methods, but shop-specific delivery settings still require owner verification.
-- [ ] Coupons and promotions.
+- [x] Customer coupon discounts and sale pricing use WooCommerce's native coupon and sale-price engine; Gshoping cart/checkout shortcodes retain native coupon validation, restrictions, totals and order records. Real WordPress/WooCommerce CI verifies sale-price rendering, product-restricted percentage coupon application, recalculated cart discount and coupon controls. Campaign scheduling, loyalty points and bespoke promotion automation are not included.
 - [x] Online WooCommerce orders use the shared inventory ledger and idempotent refund/cancellation restoration, verified in workflows #156 and #169.
 
 ### Phase 6A — Store configuration and launch readiness

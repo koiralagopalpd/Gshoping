@@ -966,6 +966,49 @@ gshoping_integration_assert(
 	'Customer checkout page uses the native WooCommerce checkout flow'
 );
 
+/* Verify WooCommerce-native promotional pricing and coupon application end to end. */
+$original_coupon_setting = get_option( 'woocommerce_enable_coupons', 'yes' );
+update_option( 'woocommerce_enable_coupons', 'yes' );
+$product->set_sale_price( '110.00' );
+$product->save();
+$sale_product = wc_get_product( $product_id );
+gshoping_integration_assert(
+	$sale_product && $sale_product->is_on_sale() && false !== strpos( $sale_product->get_price_html(), '<del' ) && false !== strpos( $sale_product->get_price_html(), '<ins' ),
+	'WooCommerce sale pricing displays regular and promotional prices'
+);
+$product->set_sale_price( '' );
+$product->save();
+
+$integration_coupon = new WC_Coupon();
+$integration_coupon->set_code( 'gshoping-integration-10' );
+$integration_coupon->set_discount_type( 'percent' );
+$integration_coupon->set_amount( 10 );
+$integration_coupon->set_product_ids( array( $product_id ) );
+$integration_coupon->set_individual_use( true );
+$integration_coupon_id = $integration_coupon->save();
+$integration_cart = WC()->cart;
+$integration_cart->empty_cart();
+$integration_cart->add_to_cart( $product_id, 1 );
+$integration_coupon_applied = $integration_cart->apply_coupon( 'gshoping-integration-10' );
+$integration_cart->calculate_totals();
+gshoping_integration_assert(
+	$integration_coupon_id > 0 && $integration_coupon_applied && $integration_cart->has_discount( 'gshoping-integration-10' ),
+	'Customer can apply a valid WooCommerce product-restricted percentage coupon in the shared cart'
+);
+gshoping_integration_assert(
+	(float) $integration_cart->get_discount_total() > 0 && (float) $integration_cart->get_discount_total() < (float) $integration_cart->get_subtotal(),
+	'WooCommerce coupon recalculates a bounded cart discount'
+);
+$discounted_cart_html = do_shortcode( '[gshoping_cart]' );
+gshoping_integration_assert(
+	false !== strpos( $discounted_cart_html, 'coupon' ) && false !== strpos( $discounted_cart_html, 'gshoping-commerce-page--cart' ),
+	'Gshoping cart exposes WooCommerce coupon controls and discounted native cart'
+);
+$integration_cart->empty_cart();
+wp_delete_post( $integration_coupon_id, true );
+update_option( 'woocommerce_enable_coupons', $original_coupon_setting );
+
+
 gshoping_integration_assert( shortcode_exists( 'gshoping_account' ), 'Customer account and order-history shortcode is registered' );
 $account_page_html = do_shortcode( '[gshoping_account]' );
 gshoping_integration_assert(
