@@ -1515,7 +1515,15 @@ gshoping_integration_assert( $ledger_quantity_for_valuation === $reconciliation_
 gshoping_integration_assert( ( $ledger_quantity_for_valuation - 8.0 ) === $reconciliation_row['difference'] && ! $reconciliation_row['matches'], 'Stock reconciliation reports a precise mismatch without changing stock' );
 
 $movement_history = Gshoping_Inventory::get_movement_history( $main_branch_id, $product_id );
-gshoping_integration_assert( 6 === count( $movement_history ) && 'sale' === $movement_history[0]->movement_type && (int) $movement_history[0]->id > (int) $movement_history[1]->id, 'Stock movement history returns all six ledger entries in newest-first order' );
+gshoping_integration_assert(
+	7 === count( $movement_history ) &&
+	'adjustment_in' === $movement_history[0]->movement_type &&
+	'adjustment_out' === $movement_history[1]->movement_type &&
+	'movement_reversal' === $movement_history[0]->reference_type &&
+	(int) $movement_history[0]->reference_id === (int) $movement_history[1]->id &&
+	(int) $movement_history[0]->id > (int) $movement_history[1]->id,
+	'Stock movement history includes the linked reversal and original movement in newest-first order'
+);
 $branch_movements = Gshoping_Inventory::get_recent_movements( 100, $main_branch_id );
 gshoping_integration_assert( ! empty( $branch_movements ) && $main_branch_id === (int) $branch_movements[0]->branch_id, 'Recent stock movement report filters to the selected branch' );
 
