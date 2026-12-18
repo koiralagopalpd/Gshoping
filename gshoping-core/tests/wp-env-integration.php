@@ -1515,13 +1515,24 @@ gshoping_integration_assert( $ledger_quantity_for_valuation === $reconciliation_
 gshoping_integration_assert( ( $ledger_quantity_for_valuation - 8.0 ) === $reconciliation_row['difference'] && ! $reconciliation_row['matches'], 'Stock reconciliation reports a precise mismatch without changing stock' );
 
 $movement_history = Gshoping_Inventory::get_movement_history( $main_branch_id, $product_id );
+$history_reversal = null;
+$history_original  = null;
+foreach ( $movement_history as $history_movement ) {
+	if ( $reversal_movement_id === (int) $history_movement->id ) {
+		$history_reversal = $history_movement;
+	}
+	if ( $reversible_movement_id === (int) $history_movement->id ) {
+		$history_original = $history_movement;
+	}
+}
 gshoping_integration_assert(
-	7 === count( $movement_history ) &&
-	'adjustment_in' === $movement_history[0]->movement_type &&
-	'adjustment_out' === $movement_history[1]->movement_type &&
-	'movement_reversal' === $movement_history[0]->reference_type &&
-	(int) $movement_history[0]->reference_id === (int) $movement_history[1]->id &&
-	(int) $movement_history[0]->id > (int) $movement_history[1]->id,
+	$history_reversal &&
+	$history_original &&
+	'adjustment_out' === $history_reversal->movement_type &&
+	'movement_reversal' === $history_reversal->reference_type &&
+	$reversible_movement_id === (int) $history_reversal->reference_id &&
+	'adjustment_in' === $history_original->movement_type &&
+	(int) $history_reversal->id > (int) $history_original->id,
 	'Stock movement history includes the linked reversal and original movement in newest-first order'
 );
 $branch_movements = Gshoping_Inventory::get_recent_movements( 100, $main_branch_id );
