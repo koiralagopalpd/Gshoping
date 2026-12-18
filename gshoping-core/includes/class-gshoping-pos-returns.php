@@ -64,7 +64,7 @@ final class Gshoping_POS_Returns {
 			return new WP_Error( 'gshoping_pos_return_forbidden', __( 'You are not allowed to record POS returns.', 'gshoping' ) );
 		}
 		$order = wc_get_order( absint( $order_id ) );
-		if ( ! $order instanceof WC_Order || 'gshoping_pos' !== $order->get_created_via() || 'yes' !== $order->get_meta( '_gshoping_pos_stock_recorded', true ) ) {
+		if ( ! $order instanceof WC_Order || 'gshoping_pos' !== $order->get_created_via() || 'yes' !== $order->get_meta( '_gshoping_pos_stock_recorded', true ) || ! in_array( $order->get_status(), array( 'processing', 'completed' ), true ) ) {
 			return new WP_Error( 'gshoping_pos_return_order_invalid', __( 'Enter a valid completed Gshoping POS sale number.', 'gshoping' ) );
 		}
 		$original_session_id = absint( $order->get_meta( '_gshoping_pos_register_session_id', true ) );
