@@ -26,6 +26,18 @@ gshoping_integration_assert( class_exists( 'WooCommerce' ), 'WooCommerce is acti
 gshoping_integration_assert( class_exists( 'Gshoping_Installer' ), 'Gshoping plugin is loaded' );
 gshoping_integration_assert( class_exists( 'Gshoping_Privacy' ), 'Gshoping privacy integration is loaded' );
 global $wpdb;
+$engine_test_table = $wpdb->prefix . 'gshoping_audit_logs';
+$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ENGINE=MyISAM', $engine_test_table ) );
+$engine_before_upgrade = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS WHERE Name = %s', $engine_test_table ) );
+gshoping_integration_assert( $engine_before_upgrade && 'MyISAM' === $engine_before_upgrade->Engine, 'Integration fixture can reproduce a legacy non-transactional Gshoping table' );
+Gshoping_Installer::install();
+$engine_after_upgrade = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS WHERE Name = %s', $engine_test_table ) );
+$branch_engine_after_upgrade = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS WHERE Name = %s', $wpdb->prefix . 'gshoping_branches' ) );
+gshoping_integration_assert(
+	$engine_after_upgrade && 'InnoDB' === $engine_after_upgrade->Engine &&
+	$branch_engine_after_upgrade && 'InnoDB' === $branch_engine_after_upgrade->Engine,
+	'Schema upgrade converts legacy Gshoping tables to InnoDB for transactions and row-level locks'
+);
 $privacy_test_email = 'gshoping-privacy-test@example.com';
 $wpdb->insert(
 	$wpdb->prefix . 'gshoping_customer_invoices',

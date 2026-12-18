@@ -34,7 +34,7 @@ final class Gshoping_Installer {
 			PRIMARY KEY  (id),
 			UNIQUE KEY code (code),
 			KEY is_active (is_active)
-		) {$charset};";
+		) ENGINE=InnoDB {$charset};";
 
 		$tables[] = "CREATE TABLE {$prefix}stock_movements (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -565,10 +565,33 @@ final class Gshoping_Installer {
 			KEY user_action (user_id, action),
 			KEY object_lookup (object_type, object_id),
 			KEY created_at (created_at)
-		) {$charset};";
+		) ENGINE=InnoDB {$charset};";
 
 		foreach ( $tables as $sql ) {
 			dbDelta( $sql );
+		}
+
+		// Every ledger table must support transactions and row-level locks. Older
+		// WordPress installations may default new tables to MyISAM, so convert
+		// any pre-existing non-InnoDB Gshoping table before accepting the schema.
+		foreach ( $tables as $sql ) {
+			if ( ! preg_match( '/CREATE TABLE\\s+([a-zA-Z0-9_]+)/i', $sql, $table_match ) ) {
+				return;
+			}
+			$table_name = $table_match[1];
+			$table_status = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS WHERE Name = %s', $table_name ) );
+			if ( ! $table_status ) {
+				return;
+			}
+			if ( 'innodb' !== strtolower( (string) $table_status->Engine ) ) {
+				if ( false === $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ENGINE=InnoDB', $table_name ) ) ) {
+					return;
+				}
+				$table_status = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS WHERE Name = %s', $table_name ) );
+				if ( ! $table_status || 'innodb' !== strtolower( (string) $table_status->Engine ) ) {
+					return;
+				}
+			}
 		}
 
 		// Do not mark an upgrade complete unless every declared table column exists.
