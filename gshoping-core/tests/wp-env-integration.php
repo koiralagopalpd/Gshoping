@@ -811,6 +811,7 @@ $quick_expense_replay = Gshoping_Accounting::post_expense_or_income(
 		'amount'              => '1250.50',
 		'category_account_id' => $custom_account_id,
 		'payment_account_id'  => $cash_account_id,
+		'memo'                => 'December utility payment',
 		'idempotency_key'     => 'integration-quick-expense-001',
 	)
 );
