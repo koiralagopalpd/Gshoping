@@ -28,24 +28,24 @@ This checklist is the final manual acceptance gate for the single-store release.
 Use at least three products: a normal item, a variable product and a barcode-labelled item. Include a fractional unit if the shop sells by weight or length.
 
 1. Create/edit products, variations, SKU, barcode, unit, selling price and internal cost. Verify permissions prevent cashier access to internal cost.
-3. Import and export a small CSV containing Unicode Nepali text, barcode and supported product fields. Confirm no duplicate barcode is silently accepted and no formula-like text becomes an executable spreadsheet formula.
-4. Enter opening stock with a reason. Verify the stock balance and movement history.
-5. Create a supplier and purchase order; receive part of the order, then the remainder. Verify stock increases only on receiving, not on creating/ordering the purchase order.
-6. Attempt over-receipt and duplicate receipt submission. Both must be rejected without changing stock.
-7. Record a supplier invoice, partial payment, purchase return and supplier credit application. Verify supplier due and accounting reconciliation.
-8. Make an adjustment with a reason and confirm the audit/movement record identifies the actor and time.
-9. Compare WooCommerce-managed stock with the Gshoping ledger. Any difference must be visible and investigated; never force a reconciliation by silently editing balances.
+2. Import and export a small CSV containing Unicode Nepali text, barcode and supported product fields. Confirm no duplicate barcode is silently accepted and no formula-like text becomes an executable spreadsheet formula.
+3. Enter opening stock with a reason. Verify the stock balance and movement history.
+4. Create a supplier and purchase order; receive part of the order, then the remainder. Verify stock increases only on receiving, not on creating/ordering the purchase order.
+5. Attempt over-receipt and duplicate receipt submission. Both must be rejected without changing stock.
+6. Record a supplier invoice, partial payment, purchase return and supplier credit application. Verify supplier due and accounting reconciliation.
+7. Make an adjustment with a reason and confirm the audit/movement record identifies the actor and time.
+8. Compare WooCommerce-managed stock with the Gshoping ledger. Any difference must be visible and investigated; never force a reconciliation by silently editing balances.
 
 ## 4. POS and cashier gate
 
 1. Open a register with a known opening float. Verify cashier and opening amount.
-3. Attempt a second open register for the same cashier/session; it must be rejected.
-4. Scan/search products and complete cash, card/bank and split-tender sales. Check discounts, tax calculation, cash received, change and receipt totals.
-5. Park a cart, list it, resume it and verify exact quantities. A resumed cart cannot be resumed twice.
-6. Try to close a register while a cart is parked; closure must be blocked.
-7. Close the register with a counted cash amount. Verify expected cash, counted cash and variance.
-8. Try to create a sale after closure; it must be rejected.
-9. Test a return and cash refund in a currently open register. Verify stock, credit note, cash drawer and accounting entries.
+2. Attempt a second open register for the same cashier/session; it must be rejected.
+3. Scan/search products and complete cash, card/bank and split-tender sales. Check discounts, tax calculation, cash received, change and receipt totals.
+4. Park a cart, list it, resume it and verify exact quantities. A resumed cart cannot be resumed twice.
+5. Try to close a register while a cart is parked; closure must be blocked.
+6. Close the register with a counted cash amount. Verify expected cash, counted cash and variance.
+7. Try to create a sale after closure; it must be rejected.
+8. Test a return and cash refund in a currently open register. Verify stock, credit note, cash drawer and accounting entries.
 9. Retry the same refund request. It must return the original result without a second stock movement or journal.
 10. Attempt a new cash refund after the paying register is closed; it must be blocked until a valid register is open.
 
@@ -54,7 +54,7 @@ Record the expected and actual cash amounts and retain the printed or PDF receip
 ## 5. Online storefront and order gate
 
 1. Browse the storefront on a phone and desktop. Test search, category/brand filters, sorting, pagination, product gallery and variable options.
-3. Configure a test sale price and product-restricted percentage/fixed coupon in WooCommerce. Apply the coupon in the cart, verify the discount and order totals, then test invalid, expired and non-applicable coupons.
+2. Configure a test sale price and product-restricted percentage/fixed coupon in WooCommerce. Apply the coupon in the cart, verify the discount and order totals, then test invalid, expired and non-applicable coupons.
 3. Place a staging order as a guest and as a registered customer. Verify order history and guest tracking.
 4. Verify stock is deducted once when an order enters the supported processing/completed state.
 5. Repeat status transitions and webhook/retry events. Stock must not be deducted twice.
