@@ -2288,6 +2288,46 @@ $refund_cogs_retry_id = (int) $wpdb->get_var(
 );
 gshoping_integration_assert( $refund_cogs_retry_id > 0, 'Duplicate refund callback retries a missing COGS journal' );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Replayed refund does not restore stock twice' );
+
+$amount_only_refund = wc_create_refund(
+	array(
+		'order_id'       => $return_order->get_id(),
+		'amount'         => 2,
+		'reason'         => 'Financial-only adjustment',
+		'refund_payment' => false,
+		'restock_items'  => false,
+	)
+);
+gshoping_integration_assert( $amount_only_refund instanceof WC_Order_Refund, 'WooCommerce amount-only refund record is created' );
+Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $amount_only_refund->get_id() );
+$amount_only_revenue_id = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE source_type = %s AND source_id = %d',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'wc_refund_revenue',
+		$amount_only_refund->get_id()
+	)
+);
+$amount_only_cogs_id = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE source_type = %s AND source_id = %d',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'wc_refund_cogs',
+		$amount_only_refund->get_id()
+	)
+);
+gshoping_integration_assert( $amount_only_revenue_id > 0 && ! $amount_only_cogs_id, 'Amount-only refunds reverse revenue without inventing a stock or COGS return' );
+gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Amount-only refund does not change stock quantities' );
+Gshoping_Order_Returns::handle_refund( $return_order->get_id(), $amount_only_refund->get_id() );
+$amount_only_revenue_count = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT COUNT(*) FROM %i WHERE source_type = %s AND source_id = %d',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'wc_refund_revenue',
+		$amount_only_refund->get_id()
+	)
+);
+gshoping_integration_assert( 1 === $amount_only_revenue_count, 'Replayed amount-only refund does not duplicate its revenue reversal' );
 $cancel_order = wc_create_order();
 $cancel_line = new WC_Order_Item_Product();
 $cancel_line->set_product( wc_get_product( $return_product_id ) );
@@ -2332,6 +2372,54 @@ $cancel_revenue_entry = $cancel_revenue_entry_id ? Gshoping_Accounting::get_entr
 gshoping_integration_assert( $cancel_revenue_entry && 2 === count( $cancel_revenue_entry->lines ), 'Online cancellation reverses remaining revenue against the receivable' );
 Gshoping_Order_Returns::handle_cancel( $cancel_order->get_id() );
 gshoping_integration_assert( 6.0 === Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ), 'Repeated cancellation callback does not restore stock twice' );
+
+$no_stock_cancel_order = wc_create_order();
+$no_stock_cancel_line = new WC_Order_Item_Product();
+$no_stock_cancel_line->set_product( wc_get_product( $return_product_id ) );
+$no_stock_cancel_line->set_quantity( 1 );
+$no_stock_cancel_line->set_subtotal( '10' );
+$no_stock_cancel_line->set_total( '10' );
+$no_stock_cancel_order->add_item( $no_stock_cancel_line );
+$no_stock_cancel_order->calculate_totals();
+$no_stock_cancel_order->save();
+$no_stock_cancel_order->update_status( 'processing' );
+$no_stock_cancel_refund = wc_create_refund(
+	array(
+		'order_id'       => $no_stock_cancel_order->get_id(),
+		'amount'         => 4,
+		'reason'         => 'Return item before order cancellation',
+		'line_items'     => array(
+			$no_stock_cancel_line->get_id() => array(
+				'qty'          => 1,
+				'refund_total' => 4,
+				'refund_tax'   => array(),
+			),
+		),
+		'refund_payment' => false,
+		'restock_items'  => false,
+	)
+);
+gshoping_integration_assert( $no_stock_cancel_refund instanceof WC_Order_Refund, 'Pre-cancellation refund record is created' );
+Gshoping_Order_Returns::handle_refund( $no_stock_cancel_order->get_id(), $no_stock_cancel_refund->get_id() );
+$balance_after_pre_cancel_refund = Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id );
+Gshoping_Order_Returns::handle_cancel( $no_stock_cancel_order->get_id() );
+$no_stock_cancel_revenue_id = (int) $wpdb->get_var(
+	$wpdb->prepare(
+		'SELECT id FROM %i WHERE source_type = %s AND source_id = %d',
+		$wpdb->prefix . 'gshoping_journal_entries',
+		'wc_cancel_revenue',
+		$no_stock_cancel_order->get_id()
+	)
+);
+$no_stock_cancel_revenue = $no_stock_cancel_revenue_id ? Gshoping_Accounting::get_entry( $no_stock_cancel_revenue_id ) : false;
+gshoping_integration_assert(
+	$no_stock_cancel_revenue && '6.00' === $no_stock_cancel_revenue->total_debit,
+	'Cancellation reverses remaining revenue even when a prior refund has already returned every stock item'
+);
+gshoping_integration_assert(
+	abs( $balance_after_pre_cancel_refund - Gshoping_Inventory::get_stock_balance( $main_branch_id, $return_product_id ) ) < 0.00001,
+	'Cancellation with no remaining stock does not restore stock twice'
+);
 wp_set_current_user( 1 );
 
 

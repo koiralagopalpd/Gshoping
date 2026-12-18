@@ -34,6 +34,7 @@ final class Gshoping_Order_Returns {
 		if ( ! $order instanceof WC_Order || ! $refund instanceof WC_Order_Refund || (int) $refund->get_parent_id() !== $order->get_id() ) {
 			return;
 		}
+
 		$items = array();
 		foreach ( $refund->get_items( 'line_item' ) as $item ) {
 			$quantity = abs( (float) $item->get_quantity() );
@@ -45,17 +46,23 @@ final class Gshoping_Order_Returns {
 				);
 			}
 		}
-		if ( empty( $items ) ) {
-			return;
+
+		$stock_return_succeeded = false;
+		if ( ! empty( $items ) ) {
+			$result = self::record_return( $order, $items, 'refund', $refund_id );
+			self::add_order_note( $order, $result, 'refund' );
+			$stock_return_succeeded = ! is_wp_error( $result ) || 'gshoping_duplicate_return' === $result->get_error_code();
 		}
-		$result = self::record_return( $order, $items, 'refund', $refund_id );
-		self::add_order_note( $order, $result, 'refund' );
-		if ( ! is_wp_error( $result ) || 'gshoping_duplicate_return' === $result->get_error_code() ) {
-			$revenue_journal = Gshoping_Accounting::post_woocommerce_return_revenue( $order->get_id(), 'refund', $refund_id );
-			if ( is_wp_error( $revenue_journal ) ) {
-				/* translators: %s: refund revenue reversal error. */
-				$order->add_order_note( sprintf( __( 'Gshoping refund revenue reversal needs review: %s', 'gshoping' ), $revenue_journal->get_error_message() ) );
-			}
+
+		// Financial refunds must reverse revenue even when no stock lines exist
+		// or the independent stock-return ledger needs manual review.
+		$revenue_journal = Gshoping_Accounting::post_woocommerce_return_revenue( $order->get_id(), 'refund', $refund_id );
+		if ( is_wp_error( $revenue_journal ) ) {
+			/* translators: %s: refund revenue reversal error. */
+			$order->add_order_note( sprintf( __( 'Gshoping refund revenue reversal needs review: %s', 'gshoping' ), $revenue_journal->get_error_message() ) );
+		}
+
+		if ( $stock_return_succeeded && ! empty( $items ) ) {
 			$cost_journal = Gshoping_Accounting::post_woocommerce_return_cogs( $order->get_id(), 'refund', $refund_id );
 			if ( is_wp_error( $cost_journal ) ) {
 				/* translators: %s: refund accounting posting error. */
@@ -63,7 +70,6 @@ final class Gshoping_Order_Returns {
 			}
 		}
 	}
-
 	/**
 	 * Restore the unreturned balance of an order when it is cancelled.
 	 *
@@ -74,30 +80,32 @@ final class Gshoping_Order_Returns {
 		if ( ! $order instanceof WC_Order ) {
 			return;
 		}
+
 		$items = self::get_remaining_sold_items( $order->get_id() );
+		$stock_return_succeeded = false;
 		if ( is_wp_error( $items ) ) {
 			self::add_order_note( $order, $items, 'cancellation' );
-			return;
+		} elseif ( ! empty( $items ) ) {
+			$result = self::record_return( $order, $items, 'cancel', $order->get_id() );
+			self::add_order_note( $order, $result, 'cancellation' );
+			$stock_return_succeeded = ! is_wp_error( $result ) || 'gshoping_duplicate_return' === $result->get_error_code();
 		}
-		if ( empty( $items ) ) {
-			return;
+
+		// Cancellation revenue is independent of whether any stock remains to return.
+		$revenue_journal = Gshoping_Accounting::post_woocommerce_return_revenue( $order->get_id(), 'cancellation', $order->get_id() );
+		if ( is_wp_error( $revenue_journal ) ) {
+			/* translators: %s: cancellation revenue reversal error. */
+			$order->add_order_note( sprintf( __( 'Gshoping cancellation revenue reversal needs review: %s', 'gshoping' ), $revenue_journal->get_error_message() ) );
 		}
-		$result = self::record_return( $order, $items, 'cancel', $order->get_id() );
-		self::add_order_note( $order, $result, 'cancellation' );
-		if ( ! is_wp_error( $result ) || 'gshoping_duplicate_return' === $result->get_error_code() ) {
-			$revenue_journal = Gshoping_Accounting::post_woocommerce_return_revenue( $order->get_id(), 'cancellation', $order->get_id() );
-			if ( is_wp_error( $revenue_journal ) ) {
-				/* translators: %s: cancellation revenue reversal error. */
-				$order->add_order_note( sprintf( __( 'Gshoping cancellation revenue reversal needs review: %s', 'gshoping' ), $revenue_journal->get_error_message() ) );
-			}
+
+		if ( $stock_return_succeeded && ! empty( $items ) ) {
 			$cost_journal = Gshoping_Accounting::post_woocommerce_return_cogs( $order->get_id(), 'cancellation', $order->get_id() );
 			if ( is_wp_error( $cost_journal ) ) {
-				/* translators: %s: cancellation accounting posting error. */
+				/* translators: %s: cancellation COGS reversal error. */
 				$order->add_order_note( sprintf( __( 'Gshoping cancellation COGS reversal needs review: %s', 'gshoping' ), $cost_journal->get_error_message() ) );
 			}
 		}
 	}
-
 	/**
 	 * Compute original sold quantities minus previously returned quantities.
 	 *
