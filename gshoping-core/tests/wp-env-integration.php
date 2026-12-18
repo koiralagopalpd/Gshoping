@@ -29,13 +29,20 @@ global $wpdb;
 $engine_test_table = $wpdb->prefix . 'gshoping_audit_logs';
 $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ENGINE=MyISAM', $engine_test_table ) );
 $engine_before_upgrade = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS WHERE Name = %s', $engine_test_table ) );
-gshoping_integration_assert( $engine_before_upgrade && 'MyISAM' === $engine_before_upgrade->Engine, 'Integration fixture can reproduce a legacy non-transactional Gshoping table' );
+$engine_before_data = $engine_before_upgrade ? array_change_key_case( get_object_vars( $engine_before_upgrade ) ) : array();
+gshoping_integration_assert(
+	isset( $engine_before_data['engine'] ) && 'MyISAM' === $engine_before_data['engine'],
+	'Integration fixture can reproduce a legacy non-transactional Gshoping table'
+);
 Gshoping_Installer::install();
 $engine_after_upgrade = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS WHERE Name = %s', $engine_test_table ) );
+$engine_after_data = $engine_after_upgrade ? array_change_key_case( get_object_vars( $engine_after_upgrade ) ) : array();
 $branch_engine_after_upgrade = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS WHERE Name = %s', $wpdb->prefix . 'gshoping_branches' ) );
+$branch_engine_data = $branch_engine_after_upgrade ? array_change_key_case( get_object_vars( $branch_engine_after_upgrade ) ) : array();
 gshoping_integration_assert(
-	$engine_after_upgrade && 'InnoDB' === $engine_after_upgrade->Engine &&
-	$branch_engine_after_upgrade && 'InnoDB' === $branch_engine_after_upgrade->Engine,
+	isset( $engine_after_data['engine'], $branch_engine_data['engine'] ) &&
+	'InnoDB' === $engine_after_data['engine'] &&
+	'InnoDB' === $branch_engine_data['engine'],
 	'Schema upgrade converts legacy Gshoping tables to InnoDB for transactions and row-level locks'
 );
 $privacy_test_email = 'gshoping-privacy-test@example.com';
