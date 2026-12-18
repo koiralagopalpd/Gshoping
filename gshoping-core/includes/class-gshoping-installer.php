@@ -583,12 +583,17 @@ final class Gshoping_Installer {
 			if ( ! $table_status ) {
 				return;
 			}
-			if ( 'innodb' !== strtolower( (string) $table_status->Engine ) ) {
+			$table_status_data = array_change_key_case( get_object_vars( $table_status ) );
+			if ( 'innodb' !== strtolower( (string) ( isset( $table_status_data['engine'] ) ? $table_status_data['engine'] : '' ) ) ) {
 				if ( false === $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ENGINE=InnoDB', $table_name ) ) ) {
 					return;
 				}
 				$table_status = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS WHERE Name = %s', $table_name ) );
-				if ( ! $table_status || 'innodb' !== strtolower( (string) $table_status->Engine ) ) {
+				if ( ! $table_status ) {
+					return;
+				}
+				$table_status_data = array_change_key_case( get_object_vars( $table_status ) );
+				if ( 'innodb' !== strtolower( (string) ( isset( $table_status_data['engine'] ) ? $table_status_data['engine'] : '' ) ) ) {
 					return;
 				}
 			}
