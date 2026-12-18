@@ -212,6 +212,24 @@ final class Gshoping_Supplier_Finance {
 		$payment_id = (int) $wpdb->insert_id;
 		$journal_id = Gshoping_Accounting::post_supplier_payment( $payment_id, $invoice_id, substr( $now, 0, 10 ), $amount, $method );
 		if ( is_wp_error( $journal_id ) ) {
+			$journal_table = $wpdb->prefix . 'gshoping_journal_entries';
+			$committed_journal_id = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE source_type = %s AND source_id = %d LIMIT 1',
+					$journal_table,
+					'supplier_payment',
+					$payment_id
+				)
+			);
+			if ( $committed_journal_id ) {
+				Gshoping_Audit::record(
+					'supplier_payment_journal_commit_recovered',
+					'supplier_payment',
+					$payment_id,
+					array( 'journal_id' => $committed_journal_id )
+				);
+				return $payment_id;
+			}
 			if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 				Gshoping_Audit::record(
 					'supplier_payment_compensation_failed',
