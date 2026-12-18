@@ -542,7 +542,14 @@ $journal = Gshoping_Accounting::get_entry( $journal_id );
 gshoping_integration_assert( $journal && 'posted' === $journal->status && 2 === count( $journal->lines ), 'Posted journal header and its two lines are persisted' );
 gshoping_integration_assert( '100.00' === $journal->total_debit && '100.00' === $journal->total_credit, 'Journal header stores equal debit and credit totals' );
 $journal_replay = Gshoping_Accounting::post_entry( $journal_input );
-gshoping_integration_assert( $journal_id === $journal_replay, 'Repeating a journal request key returns the original entry without duplicating it' );
+gshoping_integration_assert( $journal_id === $journal_replay, 'Repeating an identical journal request returns the original entry without duplicating it' );
+$conflicting_journal_input = $journal_input;
+$conflicting_journal_input['description'] = 'Conflicting journal payload';
+$conflicting_journal_replay = Gshoping_Accounting::post_entry( $conflicting_journal_input );
+gshoping_integration_assert(
+	is_wp_error( $conflicting_journal_replay ) && 'gshoping_journal_key_conflict' === $conflicting_journal_replay->get_error_code(),
+	'Reusing a journal request key with different details is rejected instead of silently returning the old journal'
+);
 
 $expense_journal_id = Gshoping_Accounting::post_entry(
 	array(

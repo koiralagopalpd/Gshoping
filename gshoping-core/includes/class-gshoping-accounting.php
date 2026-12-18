@@ -488,6 +488,55 @@ final class Gshoping_Accounting {
 	}
 
 	/**
+	 * Confirm an idempotency-key replay contains the same journal payload.
+	 *
+	 * @param int    $entry_id Existing journal entry ID.
+	 * @param string $entry_date Requested posting date.
+	 * @param string $description Requested journal description.
+	 * @param string $source_type Requested source type.
+	 * @param int    $source_id Requested source record ID.
+	 * @param int    $reversal_of Requested reversal source ID.
+	 * @param array  $lines Normalized journal lines.
+	 * @return bool Whether the stored entry exactly matches the request.
+	 */
+	private static function journal_request_matches( $entry_id, $entry_date, $description, $source_type, $source_id, $reversal_of, $lines ) {
+		global $wpdb;
+		$stored = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT entry_date, description, source_type, source_id, reversal_of
+				FROM %i WHERE id = %d',
+				$wpdb->prefix . 'gshoping_journal_entries',
+				absint( $entry_id )
+			)
+		);
+		if ( ! $stored || $stored->entry_date !== $entry_date || $stored->description !== $description || $stored->source_type !== $source_type || (int) $stored->source_id !== (int) $source_id || (int) $stored->reversal_of !== (int) $reversal_of ) {
+			return false;
+		}
+		$stored_lines = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT account_id, memo, debit, credit FROM %i WHERE entry_id = %d ORDER BY line_number ASC',
+				$wpdb->prefix . 'gshoping_journal_lines',
+				absint( $entry_id )
+			)
+		);
+		if ( count( $stored_lines ) !== count( $lines ) ) {
+			return false;
+		}
+		foreach ( $lines as $index => $line ) {
+			$stored_line = $stored_lines[ $index ];
+			if (
+				(int) $stored_line->account_id !== (int) $line['account_id']
+				|| (string) $stored_line->memo !== (string) $line['memo']
+				|| number_format( (float) $stored_line->debit, 2, '.', '' ) !== number_format( (float) $line['debit'], 2, '.', '' )
+				|| number_format( (float) $stored_line->credit, 2, '.', '' ) !== number_format( (float) $line['credit'], 2, '.', '' )
+			) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * Persist a journal entry after the shared period lock has been acquired.
 	 *
 	 * @param array $input Journal entry data.
@@ -584,6 +633,9 @@ final class Gshoping_Accounting {
 			)
 		);
 		if ( $existing_id ) {
+			if ( ! self::journal_request_matches( $existing_id, $entry_date, $description, $source_type, $source_id, $reversal_of, $lines ) ) {
+				return new WP_Error( 'gshoping_journal_key_conflict', __( 'This journal request key has already been used with different entry details.', 'gshoping' ) );
+			}
 			return (int) $existing_id;
 		}
 
@@ -599,6 +651,9 @@ final class Gshoping_Accounting {
 		);
 		if ( $existing_id ) {
 			$wpdb->query( 'ROLLBACK' );
+			if ( ! self::journal_request_matches( $existing_id, $entry_date, $description, $source_type, $source_id, $reversal_of, $lines ) ) {
+				return new WP_Error( 'gshoping_journal_key_conflict', __( 'This journal request key has already been used with different entry details.', 'gshoping' ) );
+			}
 			return (int) $existing_id;
 		}
 		if ( $reversal_of ) {
