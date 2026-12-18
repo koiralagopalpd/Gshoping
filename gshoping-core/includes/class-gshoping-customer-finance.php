@@ -69,6 +69,34 @@ final class Gshoping_Customer_Finance {
 	}
 
 	/**
+	 * Assign a deterministic document number and fail safely if the database update fails.
+	 *
+	 * @param string $table Database table.
+	 * @param string $column Number column from the internal allow-list.
+	 * @param string $prefix Number prefix.
+	 * @param int    $id Record ID.
+	 * @return string|WP_Error
+	 */
+	private static function assign_document_number( $table, $column, $prefix, $id ) {
+		global $wpdb;
+		if ( ! in_array( $column, array( 'invoice_number', 'receipt_number', 'credit_number' ), true ) || ! absint( $id ) ) {
+			return new WP_Error( 'gshoping_customer_document_number_invalid', __( 'The customer document number could not be generated.', 'gshoping' ) );
+		}
+		$number = $prefix . '-' . str_pad( (string) absint( $id ), 8, '0', STR_PAD_LEFT );
+		$updated = $wpdb->update(
+			$table,
+			array( $column => $number ),
+			array( 'id' => absint( $id ) ),
+			array( '%s' ),
+			array( '%d' )
+		);
+		if ( false === $updated ) {
+			return new WP_Error( 'gshoping_customer_document_number_failed', __( 'The customer record was saved, but its official number could not be assigned. Retry the same request; no accounting entry was posted.', 'gshoping' ) );
+		}
+		return $number;
+	}
+
+	/**
 	 * Create and post a standalone customer invoice.
 	 *
 	 * @param array $input Invoice details.
@@ -127,7 +155,10 @@ final class Gshoping_Customer_Finance {
 				return new WP_Error( 'gshoping_customer_invoice_save_failed', __( 'The customer invoice could not be saved.', 'gshoping' ) );
 			}
 			$invoice_id = (int) $wpdb->insert_id;
-			$wpdb->update( $table, array( 'invoice_number' => 'CI-' . str_pad( (string) $invoice_id, 8, '0', STR_PAD_LEFT ) ), array( 'id' => $invoice_id ), array( '%s' ), array( '%d' ) );
+		}
+		$invoice_number = self::assign_document_number( $table, 'invoice_number', 'CI', $invoice_id );
+		if ( is_wp_error( $invoice_number ) ) {
+			return $invoice_number;
 		}
 		$invoice = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $table, $invoice_id ) );
 		if ( ! $invoice ) {
@@ -262,7 +293,10 @@ final class Gshoping_Customer_Finance {
 					return new WP_Error( 'gshoping_customer_receipt_save_failed', __( 'The customer receipt could not be saved.', 'gshoping' ) );
 				}
 				$receipt_id = (int) $wpdb->insert_id;
-				$wpdb->update( $receipt_table, array( 'receipt_number' => 'CR-' . str_pad( (string) $receipt_id, 8, '0', STR_PAD_LEFT ) ), array( 'id' => $receipt_id ), array( '%s' ), array( '%d' ) );
+			}
+			$receipt_number = self::assign_document_number( $receipt_table, 'receipt_number', 'CR', $receipt_id );
+			if ( is_wp_error( $receipt_number ) ) {
+				return $receipt_number;
 			}
 			$receipt = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $receipt_table, $receipt_id ) );
 			if ( ! $receipt ) {
@@ -305,13 +339,15 @@ final class Gshoping_Customer_Finance {
 						return new WP_Error( 'gshoping_customer_receipt_credit_save_failed', __( 'The overpayment credit could not be saved.', 'gshoping' ) );
 					}
 					$credit_id = (int) $wpdb->insert_id;
-					$credit_number = 'CC-' . str_pad( (string) $credit_id, 8, '0', STR_PAD_LEFT );
-					$wpdb->update( $credit_table, array( 'credit_number' => $credit_number ), array( 'id' => $credit_id ), array( '%s' ), array( '%d' ) );
 				} else {
 					$credit_id = (int) $credit->id;
 					if ( (int) $credit->customer_id !== (int) $invoice->customer_id || strtolower( $credit->customer_email ) !== strtolower( $invoice->customer_email ) || abs( (float) $credit->amount - $credit_amount ) > 0.001 ) {
 						return new WP_Error( 'gshoping_customer_receipt_credit_conflict', __( 'The receipt overpayment credit does not match the invoice customer or amount.', 'gshoping' ) );
 					}
+				}
+				$credit_number = self::assign_document_number( $credit_table, 'credit_number', 'CC', $credit_id );
+				if ( is_wp_error( $credit_number ) ) {
+					return $credit_number;
 				}
 			}
 			$lines = array(
@@ -785,14 +821,10 @@ final class Gshoping_Customer_Finance {
 					return new WP_Error( 'gshoping_customer_credit_save_failed', __( 'Customer credit could not be saved.', 'gshoping' ) );
 				}
 				$credit_id = (int) $wpdb->insert_id;
-				$number    = 'CC-' . str_pad( (string) $credit_id, 8, '0', STR_PAD_LEFT );
-				$wpdb->update(
-					$table,
-					array( 'credit_number' => $number ),
-					array( 'id' => $credit_id ),
-					array( '%s' ),
-					array( '%d' )
-				);
+			}
+			$number = self::assign_document_number( $table, 'credit_number', 'CC', $credit_id );
+			if ( is_wp_error( $number ) ) {
+				return $number;
 			}
 
 			$return_id    = self::account_id( '4100' );

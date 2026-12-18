@@ -1878,6 +1878,96 @@ gshoping_integration_assert(
 );
 
 wp_set_current_user( 1 );
+$number_recovery_invoice_input = array(
+	'customer_name' => 'Document Number Recovery Customer',
+	'customer_email' => 'document-number-recovery@example.com',
+	'issue_date' => current_time( 'Y-m-d' ),
+	'due_date' => current_time( 'Y-m-d' ),
+	'description' => 'Invoice number recovery integration test',
+	'amount' => '25.00',
+	'request_key' => 'integration-number-recovery-invoice-001',
+);
+$fail_customer_invoice_number = function ( $query ) use ( $wpdb ) {
+	$target = 'UPDATE `' . $wpdb->prefix . 'gshoping_customer_invoices` SET `invoice_number`';
+	return false !== strpos( $query, $target ) ? false : $query;
+};
+add_filter( 'query', $fail_customer_invoice_number, 10, 1 );
+$failed_customer_invoice_number = Gshoping_Customer_Finance::create_invoice( $number_recovery_invoice_input );
+remove_filter( 'query', $fail_customer_invoice_number, 10 );
+gshoping_integration_assert(
+	is_wp_error( $failed_customer_invoice_number ) && 'gshoping_customer_document_number_failed' === $failed_customer_invoice_number->get_error_code(),
+	'Customer invoice is not posted when its official number cannot be assigned'
+);
+$number_recovery_invoice_id = Gshoping_Customer_Finance::create_invoice( $number_recovery_invoice_input );
+$number_recovery_invoice_row = is_int( $number_recovery_invoice_id )
+	? $wpdb->get_row( $wpdb->prepare( 'SELECT invoice_number, status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_customer_invoices', $number_recovery_invoice_id ) )
+	: false;
+gshoping_integration_assert(
+	is_int( $number_recovery_invoice_id ) && $number_recovery_invoice_row &&
+	'CI-' . str_pad( (string) $number_recovery_invoice_id, 8, '0', STR_PAD_LEFT ) === $number_recovery_invoice_row->invoice_number &&
+	'posted' === $number_recovery_invoice_row->status,
+	'Retry assigns the deterministic customer invoice number before posting its journal'
+);
+
+$number_recovery_receipt_input = array(
+	'invoice_id' => $number_recovery_invoice_id,
+	'request_key' => 'integration-number-recovery-receipt-001',
+	'amount' => '5.00',
+	'payment_method' => 'cash',
+	'paid_date' => current_time( 'Y-m-d' ),
+);
+$fail_customer_receipt_number = function ( $query ) use ( $wpdb ) {
+	$target = 'UPDATE `' . $wpdb->prefix . 'gshoping_customer_receipts` SET `receipt_number`';
+	return false !== strpos( $query, $target ) ? false : $query;
+};
+add_filter( 'query', $fail_customer_receipt_number, 10, 1 );
+$failed_customer_receipt_number = Gshoping_Customer_Finance::record_receipt( $number_recovery_receipt_input );
+remove_filter( 'query', $fail_customer_receipt_number, 10 );
+gshoping_integration_assert(
+	is_wp_error( $failed_customer_receipt_number ) && 'gshoping_customer_document_number_failed' === $failed_customer_receipt_number->get_error_code(),
+	'Customer receipt is not journaled when its official number cannot be assigned'
+);
+$number_recovery_receipt_id = Gshoping_Customer_Finance::record_receipt( $number_recovery_receipt_input );
+$number_recovery_receipt_row = is_int( $number_recovery_receipt_id )
+	? $wpdb->get_row( $wpdb->prepare( 'SELECT receipt_number, status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_customer_receipts', $number_recovery_receipt_id ) )
+	: false;
+gshoping_integration_assert(
+	is_int( $number_recovery_receipt_id ) && $number_recovery_receipt_row &&
+	'CR-' . str_pad( (string) $number_recovery_receipt_id, 8, '0', STR_PAD_LEFT ) === $number_recovery_receipt_row->receipt_number &&
+	'posted' === $number_recovery_receipt_row->status,
+	'Retry assigns the deterministic customer receipt number before posting its journal'
+);
+
+$number_recovery_credit_input = array(
+	'customer_name' => 'Document Number Recovery Customer',
+	'customer_email' => 'document-number-recovery@example.com',
+	'issue_date' => current_time( 'Y-m-d' ),
+	'description' => 'Credit number recovery integration test',
+	'amount' => '3.00',
+	'request_key' => 'integration-number-recovery-credit-001',
+);
+$fail_customer_credit_number = function ( $query ) use ( $wpdb ) {
+	$target = 'UPDATE `' . $wpdb->prefix . 'gshoping_customer_credits` SET `credit_number`';
+	return false !== strpos( $query, $target ) ? false : $query;
+};
+add_filter( 'query', $fail_customer_credit_number, 10, 1 );
+$failed_customer_credit_number = Gshoping_Customer_Finance::issue_credit( $number_recovery_credit_input );
+remove_filter( 'query', $fail_customer_credit_number, 10 );
+gshoping_integration_assert(
+	is_wp_error( $failed_customer_credit_number ) && 'gshoping_customer_document_number_failed' === $failed_customer_credit_number->get_error_code(),
+	'Customer credit note is not posted when its official number cannot be assigned'
+);
+$number_recovery_credit_id = Gshoping_Customer_Finance::issue_credit( $number_recovery_credit_input );
+$number_recovery_credit_row = is_int( $number_recovery_credit_id )
+	? $wpdb->get_row( $wpdb->prepare( 'SELECT credit_number, status FROM %i WHERE id = %d', $wpdb->prefix . 'gshoping_customer_credits', $number_recovery_credit_id ) )
+	: false;
+gshoping_integration_assert(
+	is_int( $number_recovery_credit_id ) && $number_recovery_credit_row &&
+	'CC-' . str_pad( (string) $number_recovery_credit_id, 8, '0', STR_PAD_LEFT ) === $number_recovery_credit_row->credit_number &&
+	'posted' === $number_recovery_credit_row->status,
+	'Retry assigns the deterministic customer credit number before posting its journal'
+);
+
 $manual_invoice_id = Gshoping_Customer_Finance::create_invoice(
 	array(
 		'customer_name' => 'Manual Receivable Test Customer',
