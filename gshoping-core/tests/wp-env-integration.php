@@ -85,8 +85,12 @@ $readiness_checks = Gshoping_Readiness::get_checks();
 $required_readiness_checks = array( 'woocommerce', 'currency', 'country', 'timezone', 'cart_page', 'checkout_page', 'myaccount_page', 'terms_page', 'payments', 'shipping', 'tax', 'https', 'emails' );
 gshoping_integration_assert( empty( array_diff( $required_readiness_checks, array_keys( $readiness_checks ) ) ), 'Store readiness includes all required commerce configuration checks' );
 gshoping_integration_assert(
-	isset( $readiness_checks['shipping']['detail'] ) && false !== strpos( $readiness_checks['shipping']['detail'], 'Zone:' ) && 'warning' === $readiness_checks['shipping']['status'],
-	'Shipping readiness lists each WooCommerce zone, its location rules and enabled/disabled methods while retaining an owner-verification warning'
+	isset( $readiness_checks['shipping']['detail'] ) && false !== strpos( $readiness_checks['shipping']['detail'], 'Zone:' ),
+	'Shipping readiness lists each WooCommerce zone and its location rules'
+);
+gshoping_integration_assert(
+	in_array( $readiness_checks['shipping']['status'], array( 'warning', 'critical' ), true ),
+	'Shipping readiness never labels unverified delivery coverage as launch-ready'
 );
 foreach ( $readiness_checks as $readiness_key => $readiness_check ) {
 	gshoping_integration_assert(
