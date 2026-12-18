@@ -124,6 +124,9 @@ final class Gshoping_Accounting {
 	 * @return bool|WP_Error
 	 */
 	public static function update_account( $account_id, $input ) {
+		if ( ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			return new WP_Error( 'gshoping_account_forbidden', __( 'You do not have permission to manage accounts.', 'gshoping' ) );
+		}
 		global $wpdb;
 		$lock_name = self::account_lock_name( $account_id );
 		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) ) ) {
@@ -494,6 +497,9 @@ final class Gshoping_Accounting {
 	 * @return int|WP_Error
 	 */
 	private static function create_entry( $input, $system_post = false ) {
+		if ( ! $system_post && ! current_user_can( 'gshoping_manage_accounting' ) ) {
+			return new WP_Error( 'gshoping_journal_forbidden', __( 'You do not have permission to post journal entries.', 'gshoping' ) );
+		}
 		global $wpdb;
 		$account_ids = array();
 		if ( is_array( $input ) && isset( $input['lines'] ) && is_array( $input['lines'] ) ) {

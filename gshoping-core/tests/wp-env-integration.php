@@ -482,8 +482,16 @@ if ( $account_lock_held ) {
 			'description'     => 'Account lock concurrency test',
 			'idempotency_key' => 'integration-account-lock-001',
 			'lines'           => array(
-				array( 'account_id' => $custom_account_id, 'debit' => '1.00', 'credit' => '0' ),
-				array( 'account_id' => $cash_account_id, 'debit' => '0', 'credit' => '1.00' ),
+				array(
+					'account_id' => $custom_account_id,
+					'debit'      => '1.00',
+					'credit'     => '0',
+				),
+				array(
+					'account_id' => $cash_account_id,
+					'debit'      => '0',
+					'credit'     => '1.00',
+				),
 			),
 		)
 	);
