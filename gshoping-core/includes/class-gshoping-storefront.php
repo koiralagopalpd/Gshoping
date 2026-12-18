@@ -242,7 +242,7 @@ final class Gshoping_Storefront {
 		$tax_query = array( 'relation' => 'AND' );
 		$tax_query[] = array(
 			'taxonomy' => 'product_visibility',
-			'field'    => 'name',
+			'field'    => 'slug',
 			'terms'    => $excluded_visibility,
 			'operator' => 'NOT IN',
 		);

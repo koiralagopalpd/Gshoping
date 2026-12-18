@@ -1091,6 +1091,19 @@ gshoping_integration_assert(
 unset( $_GET['gshoping_search'] );
 wp_delete_post( $catalog_only_product_id, true );
 
+$hidden_catalog_product = new WC_Product_Simple();
+$hidden_catalog_product->set_name( 'Storefront Hidden From Catalog Fixture' );
+$hidden_catalog_product->set_status( 'publish' );
+$hidden_catalog_product->set_catalog_visibility( 'search' );
+$hidden_catalog_product->set_regular_price( '18.00' );
+$hidden_catalog_product_id = $hidden_catalog_product->save();
+$hidden_catalog_html = do_shortcode( '[gshoping_storefront products="12"]' );
+gshoping_integration_assert(
+	false === strpos( $hidden_catalog_html, 'Storefront Hidden From Catalog Fixture' ),
+	'Products excluded from the catalog are not shown on the storefront homepage'
+);
+wp_delete_post( $hidden_catalog_product_id, true );
+
 // Respect WooCommerce setting to hide out-of-stock products from the catalog.
 $original_hide_out_of_stock = get_option( 'woocommerce_hide_out_of_stock_items', 'no' );
 update_option( 'woocommerce_hide_out_of_stock_items', 'yes' );
