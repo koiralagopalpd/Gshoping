@@ -50,6 +50,20 @@ $wpdb->insert(
 );
 $privacy_export = Gshoping_Privacy::export_personal_data( $privacy_test_email, 1 );
 gshoping_integration_assert( ! empty( $privacy_export['data'] ) && false !== strpos( wp_json_encode( $privacy_export['data'] ), $privacy_test_email ), 'Customer privacy exporter includes Gshoping invoice identity and financial details' );
+$privacy_invoice_table = $wpdb->prefix . 'gshoping_customer_invoices';
+$privacy_failure_filter = static function ( $query ) use ( $privacy_invoice_table, $wpdb ) {
+	if ( 0 === strpos( $query, 'UPDATE' ) && false !== strpos( $query, $privacy_invoice_table ) ) {
+		return 'UPDATE `' . $wpdb->prefix . 'gshoping_missing_privacy_table` SET customer_id = 0';
+	}
+	return $query;
+};
+add_filter( 'query', $privacy_failure_filter, 999 );
+$privacy_erase_failure = Gshoping_Privacy::erase_personal_data( $privacy_test_email, 1 );
+remove_filter( 'query', $privacy_failure_filter, 999 );
+gshoping_integration_assert(
+	isset( $privacy_erase_failure['done'], $privacy_erase_failure['messages'][0] ) && false === $privacy_erase_failure['done'] && false === $privacy_erase_failure['items_removed'] && false !== strpos( $privacy_erase_failure['messages'][0], 'database update failed' ),
+	'Customer privacy eraser reports database failures and requests a retry instead of claiming success'
+);
 $privacy_erase = Gshoping_Privacy::erase_personal_data( $privacy_test_email, 1 );
 $privacy_row = $wpdb->get_row( $wpdb->prepare( 'SELECT customer_name, customer_email FROM %i WHERE invoice_number = %s', $wpdb->prefix . 'gshoping_customer_invoices', 'PRIVACY-TEST-01' ) );
 gshoping_integration_assert( ! empty( $privacy_erase['items_removed'] ) && $privacy_row && '' === $privacy_row->customer_email && 'Anonymized customer' === $privacy_row->customer_name, 'Customer privacy eraser anonymizes identifiers while preserving accounting records' );

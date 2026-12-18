@@ -166,12 +166,16 @@ final class Gshoping_Privacy {
 			)
 		);
 		$count = max( 0, (int) $invoice_count ) + max( 0, (int) $credit_count );
+		$failed = false === $invoice_count || false === $credit_count;
+		$messages = $failed
+			? array( __( 'Some customer identifiers could not be anonymized because a database update failed. Resolve the database error and retry the privacy erasure request.', 'gshoping' ) )
+			: array( __( 'Customer identifiers were anonymized. Financial amounts and receipt links are retained for accounting integrity and applicable statutory retention.', 'gshoping' ) );
 
 		return array(
 			'items_removed'  => $count > 0,
 			'items_retained' => true,
-			'messages'       => array( __( 'Customer identifiers were anonymized. Financial amounts and receipt links are retained for accounting integrity and applicable statutory retention.', 'gshoping' ) ),
-			'done'           => true,
+			'messages'       => $messages,
+			'done'           => ! $failed,
 		);
 	}
 
