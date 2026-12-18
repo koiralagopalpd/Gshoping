@@ -109,6 +109,118 @@ final class Gshoping_Inventory {
 	 * @return int|WP_Error New movement ID or a validation/database error.
 	 */
 	public static function record_movement( $args ) {
+		$args = wp_parse_args( $args, array( 'movement_type' => '' ) );
+		$manual_types = array( 'opening', 'adjustment_in', 'adjustment_out', 'damaged', 'expired' );
+		if ( ! in_array( sanitize_key( $args['movement_type'] ), $manual_types, true ) ) {
+			return new WP_Error(
+				'gshoping_movement_requires_source_workflow',
+				__( 'Sales, returns, purchases and transfers must be recorded through their dedicated business workflow.', 'gshoping' )
+			);
+		}
+		return self::record_movement_internal( $args, false );
+	}
+
+	/**
+	 * Restore stock only for an unfinalized POS order whose sale batch exists.
+	 *
+	 * @param int    $order_id POS order ID.
+	 * @param int    $branch_id Store branch.
+	 * @param int    $product_id Product ID.
+	 * @param int    $variation_id Variation ID.
+	 * @param string $quantity Quantity to restore.
+	 * @return int|WP_Error Movement ID or error.
+	 */
+	public static function record_pos_recovery_movement( $order_id, $branch_id, $product_id, $variation_id, $quantity ) {
+		global $wpdb;
+		$order_id = absint( $order_id );
+		if ( ! current_user_can( 'gshoping_use_pos' ) ) {
+			return new WP_Error( 'gshoping_forbidden_movement', __( 'You are not allowed to recover POS stock.', 'gshoping' ) );
+		}
+		$order = $order_id ? wc_get_order( $order_id ) : false;
+		if ( ! $order instanceof WC_Order || 'gshoping_pos' !== $order->get_created_via() || 'yes' !== $order->get_meta( '_gshoping_pos_stock_recorded', true ) || in_array( $order->get_status(), array( 'processing', 'completed' ), true ) ) {
+			return new WP_Error( 'gshoping_pos_recovery_order_invalid', __( 'Only stock-recorded, unfinalized POS orders can use automatic stock recovery.', 'gshoping' ) );
+		}
+		$quantity = wc_format_decimal( $quantity, 6 );
+		$branch_id = absint( $branch_id );
+		$product_id = absint( $product_id );
+		$variation_id = absint( $variation_id );
+		if ( ! $branch_id || ! $product_id || ! is_numeric( $quantity ) || (float) $quantity <= 0 ) {
+			return new WP_Error( 'gshoping_pos_recovery_invalid', __( 'POS stock recovery details are invalid.', 'gshoping' ) );
+		}
+		$batch_table = $wpdb->prefix . 'gshoping_stock_batches';
+		$movement_table = $wpdb->prefix . 'gshoping_stock_movements';
+		$batch_exists = $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT batch_key FROM %i WHERE batch_key = %s',
+				$batch_table,
+				'pos-order-' . $order_id
+			)
+		);
+		if ( ! $batch_exists ) {
+			return new WP_Error( 'gshoping_pos_recovery_batch_missing', __( 'The original POS stock batch is missing; automatic recovery was not attempted.', 'gshoping' ) );
+		}
+		$lock_name = 'gshoping_posrec_' . substr( md5( (string) $order_id ), 0, 32 );
+		if ( '1' !== (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) ) ) {
+			return new WP_Error( 'gshoping_pos_recovery_busy', __( 'This POS sale is already being recovered. Try again.', 'gshoping' ) );
+		}
+		try {
+			$sold_quantity = (float) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT COALESCE(SUM(quantity), 0) FROM %i
+					WHERE reference_type = %s AND reference_id = %d AND branch_id = %d
+						AND product_id = %d AND variation_id = %d AND movement_type = %s',
+					$movement_table,
+					'pos_order',
+					$order_id,
+					$branch_id,
+					$product_id,
+					$variation_id,
+					'sale'
+				)
+			);
+			$recovered_quantity = (float) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT COALESCE(SUM(quantity), 0) FROM %i
+					WHERE reference_type = %s AND reference_id = %d AND branch_id = %d
+						AND product_id = %d AND variation_id = %d AND movement_type = %s',
+					$movement_table,
+					'pos_recovery',
+					$order_id,
+					$branch_id,
+					$product_id,
+					$variation_id,
+					'sale_return'
+				)
+			);
+			if ( $sold_quantity <= 0 || (float) $quantity > $sold_quantity - $recovered_quantity + 0.0000005 ) {
+				return new WP_Error( 'gshoping_pos_recovery_exceeds_sale', __( 'POS recovery cannot exceed the quantity deducted by the original sale.', 'gshoping' ) );
+			}
+			return self::record_movement_internal(
+				array(
+					'branch_id' => $branch_id,
+					'product_id' => $product_id,
+					'variation_id' => $variation_id,
+					'movement_type' => 'sale_return',
+					'quantity' => $quantity,
+					'reference_type' => 'pos_recovery',
+					'reference_id' => $order_id,
+					'note' => __( 'Automatic stock recovery after POS order status failure.', 'gshoping' ),
+				),
+				true
+			);
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
+		}
+	}
+
+	/**
+	 * Apply a movement after the public entry point validates its source.
+	 *
+	 * @param array $args Movement details.
+	 * @param bool  $pos_recovery Whether this is a validated POS recovery.
+	 * @return int|WP_Error New movement ID or a validation/database error.
+	 */
+	private static function record_movement_internal( $args, $pos_recovery = false ) {
 		global $wpdb;
 		$args = wp_parse_args(
 			$args,
@@ -136,18 +248,19 @@ final class Gshoping_Inventory {
 			return new WP_Error( 'gshoping_invalid_movement', __( 'A branch, product and positive quantity are required.', 'gshoping' ) );
 		}
 		$manual_types = array( 'opening', 'adjustment_in', 'adjustment_out', 'damaged', 'expired' );
-		if ( ! in_array( $movement_type, $manual_types, true ) ) {
-			return new WP_Error(
-				'gshoping_movement_requires_source_workflow',
-				__( 'Sales, returns, purchases and transfers must be recorded through their dedicated business workflow.', 'gshoping' )
-			);
+		if ( ! $pos_recovery && ! in_array( $movement_type, $manual_types, true ) ) {
+			return new WP_Error( 'gshoping_movement_requires_source_workflow', __( 'Sales, returns, purchases and transfers must be recorded through their dedicated business workflow.', 'gshoping' ) );
+		}
+		if ( $pos_recovery && ( 'sale_return' !== $movement_type || 'pos_recovery' !== $reference_type || ! $reference_id ) ) {
+			return new WP_Error( 'gshoping_pos_recovery_invalid', __( 'POS recovery must reference its original POS order.', 'gshoping' ) );
 		}
 		$is_inbound  = in_array( $movement_type, self::INBOUND_TYPES, true );
 		$is_outbound = in_array( $movement_type, self::OUTBOUND_TYPES, true );
 		if ( in_array( $movement_type, array( 'opening', 'adjustment_in', 'adjustment_out', 'damaged', 'expired' ), true ) && '' === trim( $note ) ) {
 			return new WP_Error( 'gshoping_movement_reason_required', __( 'A reason is required for opening stock, adjustments, damage and expiry movements.', 'gshoping' ) );
 		}
-		if ( ! current_user_can( 'gshoping_manage_inventory' ) ) {
+		$required_capability = $pos_recovery ? 'gshoping_use_pos' : 'gshoping_manage_inventory';
+		if ( ! current_user_can( $required_capability ) ) {
 			return new WP_Error( 'gshoping_forbidden_movement', __( 'You are not allowed to record this stock movement.', 'gshoping' ) );
 		}
 		$product = wc_get_product( $product_id );

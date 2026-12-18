@@ -955,22 +955,31 @@ final class Gshoping_POS {
 		$order->save();
 
 		/* translators: %s: cashier payment method. */
+		$pos_order_id = $order->get_id();
 		$order->update_status( 'processing', sprintf( __( 'POS sale completed. Payment: %s. Stock ledger updated.', 'gshoping' ), $method_titles[ $payment_method ] ), true );
-		$order = wc_get_order( $order->get_id() );
-		if ( ! $order || 'processing' !== $order->get_status() ) {
+		$order = wc_get_order( $pos_order_id );
+		if ( ! $order || ! in_array( $order->get_status(), array( 'processing', 'completed' ), true ) ) {
+			$recovery_failed = false;
 			foreach ( $sale_items as $sale_item ) {
-				Gshoping_Inventory::record_movement(
-					array(
-						'branch_id'      => $branch_id,
-						'product_id'     => $sale_item['product_id'],
-						'variation_id'   => $sale_item['variation_id'],
-						'movement_type'  => 'sale_return',
-						'quantity'       => $sale_item['quantity'],
-						'reference_type' => 'pos_recovery',
-						'reference_id'   => $order ? $order->get_id() : 0,
-						'note'           => __( 'Automatic stock recovery after POS order status failure.', 'gshoping' ),
-					)
+				$recovery = Gshoping_Inventory::record_pos_recovery_movement(
+					$pos_order_id,
+					$branch_id,
+					$sale_item['product_id'],
+					$sale_item['variation_id'],
+					$sale_item['quantity']
 				);
+				if ( is_wp_error( $recovery ) ) {
+					$recovery_failed = true;
+					Gshoping_Audit::record(
+						'pos_stock_recovery_failed',
+						'order',
+						$pos_order_id,
+						array( 'error_code' => $recovery->get_error_code() )
+					);
+				}
+			}
+			if ( $recovery_failed && $order ) {
+				$order->add_order_note( __( 'Automatic stock recovery was incomplete. Review this order and its stock movements before further action.', 'gshoping' ) );
 			}
 			return new WP_Error( 'gshoping_pos_finalize_failed', __( 'The sale could not be finalized. Review the order and stock movements.', 'gshoping' ) );
 		}
