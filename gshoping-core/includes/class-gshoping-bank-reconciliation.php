@@ -350,7 +350,9 @@ final class Gshoping_Bank_Reconciliation {
 		if ( empty( $parsed_rows ) ) {
 			return new WP_Error( 'gshoping_bank_import_empty', __( 'The CSV contains no valid transaction rows.', 'gshoping' ) );
 		}
-		$wpdb->query( 'START TRANSACTION' );
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return new WP_Error( 'gshoping_bank_import_transaction_failed', __( 'Could not start the bank statement import transaction.', 'gshoping' ) );
+		}
 		$inserted = $wpdb->insert(
 			$imports_table,
 			array(
@@ -400,7 +402,7 @@ final class Gshoping_Bank_Reconciliation {
 			}
 			++$imported_count;
 		}
-		$wpdb->update(
+		$updated_import = $wpdb->update(
 			$imports_table,
 			array(
 				'imported_rows' => $imported_count,
@@ -410,7 +412,14 @@ final class Gshoping_Bank_Reconciliation {
 			array( '%d', '%d' ),
 			array( '%d' )
 		);
-		$wpdb->query( 'COMMIT' );
+		if ( false === $updated_import ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_bank_import_summary_failed', __( 'The bank statement import summary could not be saved.', 'gshoping' ) );
+		}
+		if ( false === $wpdb->query( 'COMMIT' ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'gshoping_bank_import_commit_failed', __( 'The bank statement import could not be committed.', 'gshoping' ) );
+		}
 
 		// Auto-match only when date and signed amount identify exactly one ledger line.
 		$transactions = self::get_transactions( $reconciliation_id );
