@@ -1085,7 +1085,7 @@ gshoping_integration_assert(
 $_GET['gshoping_search'] = 'Storefront Catalog Only Search Fixture';
 $catalog_search_html = do_shortcode( '[gshoping_storefront products="12"]' );
 gshoping_integration_assert(
-	false === strpos( $catalog_search_html, 'Storefront Catalog Only Search Fixture' ),
+	false === strpos( $catalog_search_html, get_permalink( $catalog_only_product_id ) ),
 	'Products excluded from search are not exposed by storefront search'
 );
 unset( $_GET['gshoping_search'] );
