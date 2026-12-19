@@ -1,10 +1,13 @@
 <%- include('partials/header') %>
 <div class="page-head">
   <div>
-    <h1>Orders</h1>
-    <p>Unified view of online orders and in-store POS sales. Cancelling an online order restores stock and reverses the ledger entry.</p>
+    <h1><%= t('title_orders') %></h1>
+    <p><%= lang === 'ne' ? 'अनलाइन अर्डर र POS काउन्टर बिक्रीको एकीकृत सूची। अर्डर रद्द गर्दा स्टक स्वतः फिर्ता हुन्छ।' : 'Unified view of online orders and in-store POS sales. Cancelling an online order restores stock and reverses the ledger entry.' %></p>
   </div>
-  <a class="btn btn-primary" href="/pos">New POS Sale</a>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn" href="/shipping"><%= t('sb_shipping') %></a>
+    <a class="btn btn-primary" href="/pos"><%= t('dash_open_pos') %></a>
+  </div>
 </div>
 
 <% if (result === 'updated') { %>

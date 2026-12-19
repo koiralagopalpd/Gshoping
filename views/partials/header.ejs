@@ -6,35 +6,37 @@
     currentPath === '/login' ||
     currentPath === '/bootstrap' ||
     !currentUser;
+  const switchHref = '/lang/' + t('lang_switch_code') + '?next=' + encodeURIComponent(currentUrl || currentPath || '/');
 %><!doctype html>
-<html lang="en">
+<html lang="<%= lang %>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/public/styles.css">
 </head>
 <body class="<%= isPublicLayout ? 'is-storefront' : 'is-workspace' %>">
 <% if (isPublicLayout) { %>
   <header class="store-header">
     <div class="store-header__inner">
-      <a class="store-brand" href="/">Gshoping</a>
+      <a class="store-brand" href="/"><%= t('app_name') %></a>
       <nav class="store-nav" aria-label="Main navigation">
-        <a href="/" class="<%= currentPath === '/' ? 'is-active' : '' %>">Shop</a>
-        <a href="/?gshoping_category=1">Groceries</a>
-        <a href="/?gshoping_category=2">Beverages</a>
-        <a href="/?gshoping_category=4">Electronics</a>
+        <a href="/" class="<%= currentPath === '/' ? 'is-active' : '' %>"><%= t('nav_shop') %></a>
+        <a href="/?gshoping_category=1"><%= t('nav_groceries') %></a>
+        <a href="/?gshoping_category=2"><%= t('nav_beverages') %></a>
+        <a href="/?gshoping_category=4"><%= t('nav_electronics') %></a>
         <% if (currentUser) { %>
-          <a href="<%= hasCap('view_dashboard') ? '/admin' : (hasCap('use_pos') ? '/pos' : '/inventory') %>">Workspace</a>
+          <a href="<%= hasCap('view_dashboard') ? '/admin' : (hasCap('use_pos') ? '/pos' : '/inventory') %>"><%= t('nav_workspace') %></a>
         <% } else { %>
-          <a href="/login" class="<%= currentPath === '/login' ? 'is-active' : '' %>">Staff</a>
+          <a href="/login" class="<%= currentPath === '/login' ? 'is-active' : '' %>"><%= t('nav_staff') %></a>
         <% } %>
       </nav>
       <div class="store-header__action">
-        <a class="btn btn-primary btn-sm" href="/cart">Cart (<%= cartCount %>)</a>
+        <a class="lang-switch" href="<%= switchHref %>" title="<%= lang === 'ne' ? 'Switch to English' : 'नेपालीमा हेर्नुहोस्' %>"><%= t('lang_switch_label') %></a>
+        <a class="btn btn-primary btn-sm" href="/cart"><%= t('nav_cart') %> (<%= cartCount %>)</a>
       </div>
     </div>
   </header>
@@ -43,73 +45,80 @@
   <div class="workspace">
     <div class="sidebar-backdrop" id="gs-sidebar-backdrop"></div>
     <aside class="sidebar" id="gs-sidebar" aria-label="Workspace navigation">
-      <a class="sidebar__brand" href="/">Gshoping</a>
+      <a class="sidebar__brand" href="/"><%= t('app_name') %></a>
 
       <div class="sidebar__group">
-        <div class="sidebar__label">Store</div>
+        <div class="sidebar__label"><%= t('grp_store') %></div>
         <% if (hasCap('view_dashboard')) { %>
-          <a class="sidebar__link <%= currentPath === '/admin' ? 'is-active' : '' %>" href="/admin">Overview</a>
+          <a class="sidebar__link <%= currentPath === '/admin' ? 'is-active' : '' %>" href="/admin"><%= t('sb_overview') %></a>
         <% } %>
         <% if (hasCap('use_pos')) { %>
-          <a class="sidebar__link <%= currentPath === '/pos' ? 'is-active' : '' %>" href="/pos">Point of Sale</a>
+          <a class="sidebar__link <%= currentPath === '/pos' ? 'is-active' : '' %>" href="/pos"><%= t('sb_pos') %></a>
+          <a class="sidebar__link <%= currentPath === '/pos/returns' ? 'is-active' : '' %>" href="/pos/returns"><%= t('sb_pos_returns') %></a>
         <% } %>
         <% if (hasCap('manage_orders')) { %>
-          <a class="sidebar__link <%= currentPath === '/admin/orders' ? 'is-active' : '' %>" href="/admin/orders">Orders</a>
+          <a class="sidebar__link <%= currentPath === '/admin/orders' ? 'is-active' : '' %>" href="/admin/orders"><%= t('sb_orders') %></a>
+          <a class="sidebar__link <%= currentPath === '/shipping' ? 'is-active' : '' %>" href="/shipping"><%= t('sb_shipping') %></a>
         <% } %>
         <% if (hasCap('view_dashboard')) { %>
-          <a class="sidebar__link <%= currentPath === '/customers' ? 'is-active' : '' %>" href="/customers">Customers</a>
+          <a class="sidebar__link <%= currentPath === '/customers' ? 'is-active' : '' %>" href="/customers"><%= t('sb_customers') %></a>
         <% } %>
       </div>
 
       <% if (hasCap('manage_inventory') || hasCap('manage_purchases')) { %>
         <div class="sidebar__group">
-          <div class="sidebar__label">Catalogue &amp; Stock</div>
+          <div class="sidebar__label"><%= t('grp_catalogue') %></div>
           <% if (hasCap('manage_inventory')) { %>
-            <a class="sidebar__link <%= currentPath === '/admin/products' ? 'is-active' : '' %>" href="/admin/products">Products</a>
-            <a class="sidebar__link <%= currentPath === '/inventory' ? 'is-active' : '' %>" href="/inventory">Inventory</a>
+            <a class="sidebar__link <%= currentPath === '/admin/products' ? 'is-active' : '' %>" href="/admin/products"><%= t('sb_products') %></a>
+            <a class="sidebar__link <%= currentPath === '/inventory' ? 'is-active' : '' %>" href="/inventory"><%= t('sb_inventory') %></a>
           <% } %>
           <% if (hasCap('manage_purchases')) { %>
-            <a class="sidebar__link <%= currentPath === '/suppliers' ? 'is-active' : '' %>" href="/suppliers">Suppliers</a>
-            <a class="sidebar__link <%= currentPath === '/purchases' ? 'is-active' : '' %>" href="/purchases">Purchase Orders</a>
-            <a class="sidebar__link <%= currentPath === '/receiving' ? 'is-active' : '' %>" href="/receiving">Receive Stock</a>
+            <a class="sidebar__link <%= currentPath === '/suppliers' ? 'is-active' : '' %>" href="/suppliers"><%= t('sb_suppliers') %></a>
+            <a class="sidebar__link <%= currentPath === '/purchases' ? 'is-active' : '' %>" href="/purchases"><%= t('sb_purchases') %></a>
+            <a class="sidebar__link <%= currentPath === '/receiving' ? 'is-active' : '' %>" href="/receiving"><%= t('sb_receiving') %></a>
+            <a class="sidebar__link <%= currentPath === '/purchase-returns' ? 'is-active' : '' %>" href="/purchase-returns"><%= t('sb_purchase_returns') %></a>
+            <a class="sidebar__link <%= currentPath === '/supplier-finance' ? 'is-active' : '' %>" href="/supplier-finance"><%= t('sb_supplier_finance') %></a>
           <% } %>
         </div>
       <% } %>
 
       <% if (hasCap('manage_accounting') || hasCap('manage_users') || hasCap('manage_settings')) { %>
         <div class="sidebar__group">
-          <div class="sidebar__label">Finance &amp; Admin</div>
+          <div class="sidebar__label"><%= t('grp_finance') %></div>
           <% if (hasCap('manage_accounting')) { %>
-            <a class="sidebar__link <%= currentPath === '/accounting' ? 'is-active' : '' %>" href="/accounting">Accounting</a>
+            <a class="sidebar__link <%= currentPath === '/accounting' ? 'is-active' : '' %>" href="/accounting"><%= t('sb_accounting') %></a>
+            <a class="sidebar__link <%= currentPath === '/accounting/periods' ? 'is-active' : '' %>" href="/accounting/periods"><%= t('sb_periods') %></a>
+            <a class="sidebar__link <%= currentPath === '/accounting/bank-reconciliation' ? 'is-active' : '' %>" href="/accounting/bank-reconciliation"><%= t('sb_bank_recon') %></a>
           <% } %>
           <% if (hasCap('manage_users')) { %>
-            <a class="sidebar__link <%= currentPath === '/admin/users' ? 'is-active' : '' %>" href="/admin/users">Staff Accounts</a>
+            <a class="sidebar__link <%= currentPath === '/admin/users' ? 'is-active' : '' %>" href="/admin/users"><%= t('sb_users') %></a>
           <% } %>
           <% if (hasCap('manage_settings')) { %>
-            <a class="sidebar__link <%= currentPath === '/admin/readiness' ? 'is-active' : '' %>" href="/admin/readiness">Readiness</a>
-            <a class="sidebar__link <%= currentPath === '/admin/audit' ? 'is-active' : '' %>" href="/admin/audit">Audit Log</a>
+            <a class="sidebar__link <%= currentPath === '/admin/readiness' ? 'is-active' : '' %>" href="/admin/readiness"><%= t('sb_readiness') %></a>
+            <a class="sidebar__link <%= currentPath === '/admin/audit' ? 'is-active' : '' %>" href="/admin/audit"><%= t('sb_audit') %></a>
           <% } %>
         </div>
       <% } %>
 
       <div class="sidebar__footer">
-        <a class="sidebar__link" href="/">View Online Shop</a>
+        <a class="sidebar__link" href="/"><%= t('sb_view_shop') %></a>
       </div>
     </aside>
 
     <div class="workspace__body">
       <header class="workspace__topbar">
         <div class="workspace__crumb">
-          <button type="button" class="btn btn-sm workspace__menu-btn" id="gs-menu-btn" aria-label="Toggle menu">Menu</button>
-          <span>Gshoping</span>
+          <button type="button" class="btn btn-sm workspace__menu-btn" id="gs-menu-btn" aria-label="Toggle menu"><%= t('btn_menu') %></button>
+          <span><%= t('app_name') %></span>
           <span aria-hidden="true">/</span>
           <strong><%= title %></strong>
         </div>
         <div class="workspace__user">
+          <a class="lang-switch" href="<%= switchHref %>" title="<%= lang === 'ne' ? 'Switch to English' : 'नेपालीमा हेर्नुहोस्' %>"><%= t('lang_switch_label') %></a>
           <span><%= currentUser.name %> · <%= currentUser.role_label %></span>
           <form method="post" action="/logout" style="margin:0">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button type="submit" class="btn btn-sm">Sign out</button>
+            <button type="submit" class="btn btn-sm"><%= t('btn_sign_out') %></button>
           </form>
         </div>
       </header>

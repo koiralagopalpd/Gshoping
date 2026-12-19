@@ -1,0 +1,135 @@
+<%- include('partials/header') %>
+
+<div class="page-head">
+  <div>
+    <h1><%= lang === 'ne' ? 'बैंक स्टेटमेन्ट मिलान (1010)' : 'Bank Reconciliation (1010)' %></h1>
+    <p><%= lang === 'ne' ? 'बैंक स्टेटमेन्टका जम्मा/भुक्तानीलाई प्रणालीको जर्नल एन्ट्रीसँग मिलाउनुहोस्।' : 'Match bank statement deposits and withdrawals directly to posted Bank Account (1010) journal entries.' %></p>
+  </div>
+  <a class="btn btn-sm" href="/accounting"><%= lang === 'ne' ? '← लेखामा फर्कनुहोस्' : '← Back to Accounting' %></a>
+</div>
+
+<% if (result === 'saved') { %>
+  <div class="notice notice-success"><p><%= lang === 'ne' ? 'बैंक स्टेटमेन्ट लाइन थपियो।' : 'Bank statement line added.' %></p></div>
+<% } else if (result === 'matched') { %>
+  <div class="notice notice-success"><p><%= lang === 'ne' ? 'बैंक लाइन जर्नलसँग सफलतापूर्वक मिलान भयो।' : 'Statement line reconciled with journal entry.' %></p></div>
+<% } else if (result === 'unmatched') { %>
+  <div class="notice notice-info"><p><%= lang === 'ne' ? 'मिलान हटाइयो।' : 'Match removed.' %></p></div>
+<% } else if (result === 'error' && errorMsg) { %>
+  <div class="notice notice-error"><p><%= errorMsg %></p></div>
+<% } %>
+
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <p class="kpi-card__label"><%= lang === 'ne' ? 'लेखा (GL 1010) ब्यालेन्स' : 'GL Bank Balance (1010)' %></p>
+    <p class="kpi-card__value"><%= money(recon.gl_balance) %></p>
+  </div>
+  <div class="kpi-card">
+    <p class="kpi-card__label"><%= lang === 'ne' ? 'स्टेटमेन्ट कुल' : 'Statement Net Total' %></p>
+    <p class="kpi-card__value"><%= money(recon.statement_net) %></p>
+  </div>
+  <div class="kpi-card">
+    <p class="kpi-card__label"><%= lang === 'ne' ? 'फरक रकम' : 'Difference' %></p>
+    <p class="kpi-card__value"><%= money(recon.difference) %></p>
+  </div>
+  <div class="kpi-card">
+    <p class="kpi-card__label"><%= lang === 'ne' ? 'मिलान / बाँकी' : 'Matched / Unmatched' %></p>
+    <p class="kpi-card__value"><%= recon.matched_count %> / <%= recon.unmatched_count %></p>
+  </div>
+</div>
+
+<div class="split-grid">
+  <section class="form-panel">
+    <h2 style="margin:0 0 14px; font-size:17px"><%= lang === 'ne' ? 'स्टेटमेन्ट लाइन थप्नुहोस्' : 'Add Statement Line' %></h2>
+    <form method="post" action="/api/accounting/bank-reconciliation" class="form-grid">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="field">
+        <label for="br-date"><%= t('col_date') %></label>
+        <input id="br-date" name="statement_date" type="date" value="<%= today %>" class="input" required>
+      </div>
+      <div class="field">
+        <label for="br-dir"><%= lang === 'ne' ? 'प्रकार' : 'Direction' %></label>
+        <select id="br-dir" name="direction" class="select">
+          <option value="deposit"><%= lang === 'ne' ? 'जम्मा (+ Deposit)' : 'Deposit (+)' %></option>
+          <option value="withdrawal"><%= lang === 'ne' ? 'निकासी / भुक्तानी (-)' : 'Withdrawal (-)' %></option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="br-amt"><%= t('col_amount') %></label>
+        <input id="br-amt" name="amount" type="number" step="0.01" min="0.01" class="input" required>
+      </div>
+      <div class="field">
+        <label for="br-ref"><%= t('col_ref') %></label>
+        <input id="br-ref" name="reference" type="text" maxlength="80" class="input" placeholder="e.g. TXN-9012">
+      </div>
+      <div class="field span-2">
+        <label for="br-desc"><%= t('col_description') %></label>
+        <input id="br-desc" name="description" type="text" maxlength="200" class="input" placeholder="<%= lang === 'ne' ? 'QR बिक्री / सप्लायर ट्रान्सफर' : 'QR settlement / supplier transfer' %>" required>
+      </div>
+      <div class="span-2">
+        <button type="submit" class="btn btn-primary"><%= lang === 'ne' ? 'लाइन थप्नुहोस्' : 'Add Line' %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="table-card">
+    <div style="padding:14px 16px; border-bottom:1px solid var(--border)">
+      <h2 style="margin:0; font-size:16px"><%= lang === 'ne' ? 'स्टेटमेन्ट र मिलान सूची' : 'Statement Lines' %></h2>
+    </div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th><%= t('col_date') %></th>
+            <th><%= t('col_description') %></th>
+            <th class="text-right"><%= t('col_amount') %></th>
+            <th><%= lang === 'ne' ? 'मिलान' : 'Reconcile' %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (recon.lines.length === 0) { %>
+            <tr><td colspan="4" class="empty-cell"><%= lang === 'ne' ? 'बैंक स्टेटमेन्टको कुनै लाइन थपिएको छैन।' : 'No bank statement lines entered yet.' %></td></tr>
+          <% } else { %>
+            <% const unmatchedEntries = recon.bank_entries.filter(function (e) { return !e.matched; }); %>
+            <% recon.lines.forEach(function (line) { %>
+              <tr>
+                <td class="mono"><%= line.statement_date %></td>
+                <td>
+                  <strong><%= line.description %></strong>
+                  <% if (line.reference) { %><div class="mono text-muted" style="font-size:12px"><%= line.reference %></div><% } %>
+                </td>
+                <td class="num text-right <%= line.direction === 'deposit' ? 'status-ok' : 'status-danger' %>">
+                  <%= line.direction === 'deposit' ? '+' : '-' %><%= money(line.amount) %>
+                </td>
+                <td>
+                  <% if (line.matched_journal_id) { %>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
+                      <span class="status-text status-ok mono"><%= line.matched_entry_number %></span>
+                      <form method="post" action="/api/accounting/bank-reconciliation/<%= line.id %>/unmatch" style="margin:0">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                        <button type="submit" class="btn-link"><%= lang === 'ne' ? 'हटाउनुहोस्' : 'Unmatch' %></button>
+                      </form>
+                    </div>
+                  <% } else if (unmatchedEntries.length === 0) { %>
+                    <span class="text-muted" style="font-size:12px"><%= lang === 'ne' ? 'मिल्ने 1010 जर्नल छैन' : 'No unmatched 1010 JE' %></span>
+                  <% } else { %>
+                    <form method="post" action="/api/accounting/bank-reconciliation/<%= line.id %>/match" style="display:flex; gap:6px; align-items:center; margin:0">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <select name="journal_entry_id" class="select" style="min-width:140px; min-height:34px; padding:4px 8px; font-size:12px">
+                        <% unmatchedEntries.forEach(function (je) { %>
+                          <option value="<%= je.id %>"><%= je.entry_number %> (<%= money(je.bank_delta) %>)</option>
+                        <% }) %>
+                      </select>
+                      <button type="submit" class="btn btn-sm"><%= lang === 'ne' ? 'मिलाउनुहोस्' : 'Match' %></button>
+                    </form>
+                  <% } %>
+                </td>
+              </tr>
+            <% }) %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<%- include('partials/footer') %>

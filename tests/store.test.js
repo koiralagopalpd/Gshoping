@@ -11,26 +11,41 @@ import {
   toggleStaffUserActive,
   userHasCap,
 } from '../src/auth.js';
+import { DEFAULT_LANG, createTranslator, formatMoney, normalizeLang } from '../src/i18n.js';
 import {
   accounts,
+  addBankStatementLine,
   addToCart,
+  assignOrderShipping,
   checkoutCart,
   createPurchaseOrder,
+  createPurchaseReturn,
   customers,
+  getActivePosSession,
+  getBankReconciliationSummary,
   getCartItemCount,
   getCartView,
   getDashboardSummary,
   getStockBalance,
+  getSupplierPayableSummary,
   getTrialBalance,
+  listShipments,
   listUnifiedOrders,
   markPurchaseOrderOrdered,
   openPosSession,
   posCheckout,
   postJournalEntry,
   receivePurchaseOrder,
+  reconcileBankLine,
   recordStockMovement,
+  recordSupplierPayment,
+  returnPosSale,
+  saveAccountingPeriod,
   saveProduct,
+  saveShippingZone,
   saveSupplier,
+  toggleAccountingPeriodStatus,
+  unreconcileBankLine,
   updateOnlineOrderStatus,
 } from '../src/store.js';
 import {
@@ -387,3 +402,213 @@ test('products CRUD, online order cancel rollback, GRN receiving, customers, and
   assert.ok(summary.product_count >= 9);
   assert.ok(listUnifiedOrders().length >= 1);
 });
+
+test('i18n: defaults to Nepali (ne) with clean English (en) switching and currency format', () => {
+  assert.equal(DEFAULT_LANG, 'ne');
+  assert.equal(normalizeLang(''), 'ne');
+  assert.equal(normalizeLang('fr'), 'ne');
+  assert.equal(normalizeLang('en'), 'en');
+
+  const tNe = createTranslator('ne');
+  const tEn = createTranslator('en');
+  assert.equal(tNe('currency_symbol'), 'रु');
+  assert.equal(tEn('currency_symbol'), 'NPR');
+  assert.ok(tNe('hero_title').includes('नेपाली'));
+  assert.ok(tEn('hero_title').includes('Nepali'));
+  assert.equal(formatMoney(420, 'ne'), 'रु 420.00');
+  assert.equal(formatMoney(420, 'en'), 'NPR 420.00');
+});
+
+test('posReturns: restores stock, updates open drawer cash refunds, rejects over-return', () => {
+  const cashier = { id: 105, name: 'Return Cashier', role: 'cashier' };
+  openPosSession('500.00', cashier);
+  const sale = posCheckout({
+    items: [{ product_id: 104, quantity: 2 }],
+    payment_method: 'cash',
+    cash_received: '500.00',
+    request_key: 'pos-ret-sale-1',
+    actor: cashier,
+    canDiscount: false,
+  });
+  assert.ok(sale.id);
+  const stockAfterSale = getStockBalance(1, 104, 0);
+
+  // Over-return rejected
+  const tooMany = returnPosSale({
+    order_id: sale.id,
+    product_id: 104,
+    quantity: 3,
+    refund_method: 'cash',
+    reason: 'Wrong item',
+    actor: cashier,
+  });
+  assert.ok(tooMany.error);
+
+  // Valid partial return of 1 unit
+  const okRet = returnPosSale({
+    order_id: sale.id,
+    product_id: 104,
+    quantity: 1,
+    refund_method: 'cash',
+    reason: 'Damaged lid',
+    actor: cashier,
+  });
+  assert.ok(okRet.posReturn);
+  assert.equal(getStockBalance(1, 104, 0), stockAfterSale + 1);
+  const sess = getActivePosSession(cashier.id);
+  assert.equal(sess.cash_refunds, 240);
+
+  const tb = getTrialBalance();
+  assert.equal(tb.total_debits, tb.total_credits);
+});
+
+test('accountingPeriods: closed period blocks posting and reopening restores it', () => {
+  const owner = { id: 1, name: 'Gopal Owner', role: 'owner' };
+  const pRes = saveAccountingPeriod({
+    name: 'Test Lock Period',
+    start_date: '2026-11-01',
+    end_date: '2026-11-30',
+    actor: owner,
+  });
+  assert.ok(pRes.period);
+
+  // Overlap rejected
+  const overlap = saveAccountingPeriod({
+    name: 'Overlap',
+    start_date: '2026-11-15',
+    end_date: '2026-12-05',
+    actor: owner,
+  });
+  assert.ok(overlap.error);
+
+  // Close period
+  toggleAccountingPeriodStatus(pRes.period.id, 'closed', owner);
+  const blocked = postJournalEntry({
+    entry_date: '2026-11-15',
+    description: 'Should be blocked',
+    request_key: 'je-blocked-period',
+    lines: [
+      { account_id: 17, debit: '100', credit: '0' },
+      { account_id: 1, debit: '0', credit: '100' },
+    ],
+    actor: owner,
+  });
+  assert.ok(blocked.error);
+
+  // Reopen allows posting
+  toggleAccountingPeriodStatus(pRes.period.id, 'open', owner);
+  const allowed = postJournalEntry({
+    entry_date: '2026-11-15',
+    description: 'Now allowed',
+    request_key: 'je-reopened-period',
+    lines: [
+      { account_id: 17, debit: '100', credit: '0' },
+      { account_id: 1, debit: '0', credit: '100' },
+    ],
+    actor: owner,
+  });
+  assert.ok(allowed.entry);
+});
+
+test('purchaseReturns, supplierFinance, bankReconciliation, and shipping', () => {
+  const owner = { id: 1, name: 'Gopal Owner', role: 'owner' };
+
+  // Create & receive a fresh PO for supplier 2
+  const poRes = createPurchaseOrder({
+    supplier_id: 2,
+    order_date: '2026-12-18',
+    product_id: 106,
+    quantity: 4,
+    unit_cost: '980.00',
+    actor: owner,
+  });
+  markPurchaseOrderOrdered(poRes.order.id, owner);
+  receivePurchaseOrder({ order_id: poRes.order.id, branch_id: 1, received_date: '2026-12-18', actor: owner });
+
+  // Return 1 unit back to supplier 2
+  const overPr = createPurchaseReturn({
+    purchase_order_id: poRes.order.id,
+    product_id: 106,
+    quantity: 10,
+    return_date: '2026-12-18',
+    reason: 'Too many',
+    actor: owner,
+  });
+  assert.ok(overPr.error);
+
+  const okPr = createPurchaseReturn({
+    purchase_order_id: poRes.order.id,
+    product_id: 106,
+    quantity: 1,
+    return_date: '2026-12-18',
+    reason: 'Defective plug',
+    actor: owner,
+  });
+  assert.ok(okPr.purchaseReturn);
+
+  // Supplier 2 now owes 3 * 980 = 2940
+  const sup2 = getSupplierPayableSummary().find((s) => s.supplier_id === 2);
+  assert.equal(sup2.owed, 2940);
+
+  // Overpayment rejected
+  const overPay = recordSupplierPayment({
+    supplier_id: 2,
+    payment_date: '2026-12-18',
+    payment_method: 'bank_transfer',
+    amount: '5000.00',
+    actor: owner,
+  });
+  assert.ok(overPay.error);
+
+  // Pay 2000 via bank transfer -> posts JE touching Bank 1010
+  const payRes = recordSupplierPayment({
+    supplier_id: 2,
+    payment_date: '2026-12-18',
+    payment_method: 'bank_transfer',
+    amount: '2000.00',
+    reference: 'QR-PAY-100',
+    actor: owner,
+  });
+  assert.ok(payRes.payment);
+  assert.equal(getSupplierPayableSummary().find((s) => s.supplier_id === 2).owed, 940);
+
+  // Bank Reconciliation: add statement withdrawal & match to the bank journal entry
+  const stmtLine = addBankStatementLine({
+    statement_date: '2026-12-18',
+    reference: 'QR-PAY-100',
+    description: 'Bagmati Tech transfer',
+    amount: '2000.00',
+    direction: 'withdrawal',
+    actor: owner,
+  });
+  const reconBefore = getBankReconciliationSummary();
+  assert.ok(reconBefore.bank_entries.length >= 1);
+  const targetJe = reconBefore.bank_entries.find((e) => !e.matched);
+  const matchRes = reconcileBankLine({ line_id: stmtLine.line.id, journal_entry_id: targetJe.id, actor: owner });
+  assert.ok(matchRes.line.matched_journal_id === targetJe.id);
+  const unmatchRes = unreconcileBankLine(stmtLine.line.id, owner);
+  assert.equal(unmatchRes.line.matched_journal_id, null);
+
+  // Shipping zones & tracking
+  const zRes = saveShippingZone({ name: 'Bhaktapur Local', fee: '80', estimated_days: '1 day', actor: owner });
+  assert.ok(zRes.zone);
+  const shipCart = 'd'.repeat(32);
+  addToCart(shipCart, 102, 1);
+  const onlineCo = checkoutCart(shipCart, 'Nita Sharma', { phone: '9811111111', address: 'Suryabinayak' });
+  const assigned = assignOrderShipping({
+    order_id: onlineCo.order.id,
+    zone_id: zRes.zone.id,
+    courier_name: 'Pathao Parcel',
+    tracking_number: 'PTH-9988',
+    shipping_status: 'in_transit',
+    actor: owner,
+  });
+  assert.equal(assigned.order.status, 'shipped');
+  assert.ok(listShipments().some((s) => s.tracking_number === 'PTH-9988'));
+
+  // Trial balance must remain perfectly balanced after all operations
+  const tb = getTrialBalance();
+  assert.equal(tb.total_debits, tb.total_credits);
+  assert.equal(tb.net_debits, tb.net_credits);
+});
+

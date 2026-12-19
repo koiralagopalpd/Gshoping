@@ -1,8 +1,12 @@
 <%- include('partials/header') %>
 <div class="page-head">
   <div>
-    <h1>Accounting</h1>
-    <p>Double-entry journal, live trial balance, and chart of accounts. Management reports only.</p>
+    <h1><%= t('title_accounting') %></h1>
+    <p><%= lang === 'ne' ? 'दोहोरो लेखा प्रणाली (Double-entry), लाइभ ट्रायल ब्यालेन्स र खाता सूची।' : 'Double-entry journal, live trial balance, and chart of accounts. Management reports only.' %></p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn" href="/accounting/periods"><%= t('sb_periods') %></a>
+    <a class="btn" href="/accounting/bank-reconciliation"><%= t('sb_bank_recon') %></a>
   </div>
 </div>
 

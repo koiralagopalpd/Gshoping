@@ -1,0 +1,127 @@
+<%- include('partials/header') %>
+
+<div class="page-head">
+  <div>
+    <h1><%= lang === 'ne' ? 'डेलिभरी क्षेत्र र ट्र्याकिङ' : 'Shipping & Delivery Tracking' %></h1>
+    <p><%= lang === 'ne' ? 'नेपालभरिको डेलिभरी शुल्क क्षेत्रहरू र अनलाइन अर्डरको कुरियर/ट्र्याकिङ व्यवस्थापन गर्नुहोस्।' : 'Manage Nepal delivery zones, fees, couriers, and live tracking numbers for online orders.' %></p>
+  </div>
+  <a class="btn btn-sm" href="/admin/orders"><%= lang === 'ne' ? '← अर्डरहरूमा फर्कनुहोस्' : '← Back to Orders' %></a>
+</div>
+
+<% if (result === 'zone_saved') { %>
+  <div class="notice notice-success"><p><%= lang === 'ne' ? 'नयाँ डेलिभरी क्षेत्र थपियो।' : 'Delivery zone added.' %></p></div>
+<% } else if (result === 'updated') { %>
+  <div class="notice notice-success"><p><%= lang === 'ne' ? 'डेलिभरी विवरण अद्यावधिक भयो।' : 'Shipment tracking updated.' %></p></div>
+<% } else if (result === 'error' && errorMsg) { %>
+  <div class="notice notice-error"><p><%= errorMsg %></p></div>
+<% } %>
+
+<div class="split-grid" style="margin-bottom:24px">
+  <section class="form-panel">
+    <h2 style="margin:0 0 14px; font-size:17px"><%= lang === 'ne' ? 'नयाँ डेलिभरी क्षेत्र थप्नुहोस्' : 'Add Delivery Zone' %></h2>
+    <form method="post" action="/api/shipping/zones" class="form-grid">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="field span-2">
+        <label for="sh-zone"><%= lang === 'ne' ? 'क्षेत्रको नाम' : 'Zone Name' %></label>
+        <input id="sh-zone" name="name" type="text" maxlength="100" class="input" placeholder="<%= lang === 'ne' ? 'उदाहरण: ललितपुर एक्सप्रेस' : 'e.g. Lalitpur Express' %>" required>
+      </div>
+      <div class="field">
+        <label for="sh-fee"><%= lang === 'ne' ? 'डेलिभरी शुल्क' : 'Delivery Fee' %></label>
+        <input id="sh-fee" name="fee" type="number" step="0.01" min="0" value="100" class="input" required>
+      </div>
+      <div class="field">
+        <label for="sh-days"><%= lang === 'ne' ? 'अनुमानित समय' : 'Estimated Days' %></label>
+        <input id="sh-days" name="estimated_days" type="text" maxlength="60" class="input" placeholder="1–2 days">
+      </div>
+      <div class="span-2">
+        <button type="submit" class="btn btn-primary"><%= t('btn_save') %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="table-card">
+    <div style="padding:14px 16px; border-bottom:1px solid var(--border)">
+      <h2 style="margin:0; font-size:16px"><%= lang === 'ne' ? 'सक्रिय डेलिभरी क्षेत्रहरू' : 'Active Delivery Zones' %></h2>
+    </div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th><%= lang === 'ne' ? 'क्षेत्र' : 'Zone' %></th>
+            <th><%= lang === 'ne' ? 'समय' : 'ETA' %></th>
+            <th class="text-right"><%= lang === 'ne' ? 'शुल्क' : 'Fee' %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% zones.forEach(function (z) { %>
+            <tr>
+              <td><strong><%= z.name %></strong></td>
+              <td><%= z.estimated_days %></td>
+              <td class="num text-right"><%= money(z.fee) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="table-card">
+  <div style="padding:14px 16px; border-bottom:1px solid var(--border)">
+    <h2 style="margin:0; font-size:16px"><%= lang === 'ne' ? 'अनलाइन अर्डर डेलिभरी ट्र्याकिङ' : 'Online Order Shipments' %></h2>
+  </div>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th><%= lang === 'ne' ? 'अर्डर' : 'Order' %></th>
+          <th><%= t('col_customer') %></th>
+          <th><%= lang === 'ne' ? 'क्षेत्र / कुरियर / ट्र्याकिङ' : 'Assign Delivery' %></th>
+          <th><%= t('col_status') %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (shipments.length === 0) { %>
+          <tr><td colspan="4" class="empty-cell"><%= lang === 'ne' ? 'अहिलेसम्म कुनै अनलाइन अर्डर छैन।' : 'No online orders ready for shipping yet.' %></td></tr>
+        <% } else { %>
+          <% shipments.forEach(function (sh) { %>
+            <tr>
+              <td class="mono"><%= sh.order_number %><div class="num text-muted" style="font-size:12px"><%= money(sh.total) %></div></td>
+              <td>
+                <strong><%= sh.customer_name %></strong>
+                <div class="text-muted" style="font-size:12px"><%= sh.phone %> <%= sh.address ? '· ' + sh.address : '' %></div>
+              </td>
+              <td>
+                <form method="post" action="/api/shipping/assign" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:0">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <input type="hidden" name="order_id" value="<%= sh.order_id %>">
+                  <select name="zone_id" class="select" style="width:auto; min-width:130px; min-height:34px; padding:4px 8px; font-size:12px">
+                    <option value=""><%= lang === 'ne' ? 'क्षेत्र छान्नुहोस्' : 'Zone' %></option>
+                    <% zones.forEach(function (z) { %>
+                      <option value="<%= z.id %>" <%= sh.zone_id === z.id ? 'selected' : '' %>><%= z.name %></option>
+                    <% }) %>
+                  </select>
+                  <input type="text" name="courier_name" value="<%= sh.courier_name %>" placeholder="<%= lang === 'ne' ? 'कुरियर' : 'Courier' %>" class="input" style="width:120px; min-height:34px; padding:4px 8px; font-size:12px">
+                  <input type="text" name="tracking_number" value="<%= sh.tracking_number %>" placeholder="TRK-#" class="input mono" style="width:110px; min-height:34px; padding:4px 8px; font-size:12px">
+                  <select name="shipping_status" class="select" style="width:auto; min-width:110px; min-height:34px; padding:4px 8px; font-size:12px">
+                    <% shippingStatuses.forEach(function (st) { %>
+                      <option value="<%= st %>" <%= sh.shipping_status === st ? 'selected' : '' %>><%= st %></option>
+                    <% }) %>
+                  </select>
+                  <button type="submit" class="btn btn-sm"><%= t('btn_update') %></button>
+                </form>
+              </td>
+              <td>
+                <span class="status-text <%= sh.shipping_status === 'delivered' ? 'status-ok' : sh.shipping_status === 'failed' ? 'status-danger' : 'status-warn' %>">
+                  <%= sh.shipping_status %>
+                </span>
+              </td>
+            </tr>
+          <% }) %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

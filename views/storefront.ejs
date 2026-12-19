@@ -3,12 +3,12 @@
   <% if (!search && !categoryId && !brandId && page === 1) { %>
     <section class="store-hero" aria-label="Featured store">
       <div class="store-hero__copy">
-        <p class="store-hero__kicker">New Road, Kathmandu · In-Store &amp; Online</p>
-        <h1 class="store-hero__title">Everyday Nepali goods, stocked live from our counter.</h1>
-        <p class="store-hero__lead">Order groceries, Ilam tea, natural personal care, and essentials online with Cash on Delivery or pick up directly at our main store.</p>
+        <p class="store-hero__kicker"><%= t('hero_kicker') %></p>
+        <h1 class="store-hero__title"><%= t('hero_title') %></h1>
+        <p class="store-hero__lead"><%= t('hero_lead') %></p>
         <div class="store-hero__actions">
-          <a class="btn btn-primary btn-lg" href="#catalog">Browse Products</a>
-          <a class="btn btn-lg" href="/cart">View Cart (<%= cartCount %>)</a>
+          <a class="btn btn-primary btn-lg" href="#catalog"><%= t('hero_cta_browse') %></a>
+          <a class="btn btn-lg" href="/cart"><%= t('hero_cta_cart') %> (<%= cartCount %>)</a>
         </div>
       </div>
       <div class="store-hero__media">
@@ -20,14 +20,14 @@
   <section class="store-section" id="catalog" aria-label="Product catalog">
     <div class="store-section__head">
       <h2 class="store-section__title">
-        <%= activeCategory ? activeCategory.name : (activeBrand ? activeBrand.name : (search ? `Results for "${search}"` : 'Shop the collection')) %>
+        <%= activeCategory ? activeCategory.name : (activeBrand ? activeBrand.name : (search ? `"${search}"` : t('shop_heading'))) %>
       </h2>
-      <span class="meta-line"><%= products.length %> item<%= products.length === 1 ? '' : 's' %> shown</span>
+      <span class="meta-line"><%= products.length %> <%= t('items_shown') %></span>
     </div>
 
     <div class="store-toolbar">
       <nav class="filter-tabs" aria-label="Filter by category">
-        <a href="/#catalog" class="<%= !categoryId ? 'is-selected' : '' %>">All</a>
+        <a href="/#catalog" class="<%= !categoryId ? 'is-selected' : '' %>"><%= t('filter_all') %></a>
         <% categories.forEach(cat => { %>
           <a href="/?gshoping_category=<%= cat.id %>#catalog" class="<%= categoryId === cat.id ? 'is-selected' : '' %>"><%= cat.name %></a>
         <% }) %>
@@ -37,29 +37,29 @@
         <% if (categoryId) { %>
           <input type="hidden" name="gshoping_category" value="<%= categoryId %>">
         <% } %>
-        <label class="sr-only" for="gshoping-storefront-search">Search products</label>
-        <input class="input" id="gshoping-storefront-search" type="search" name="gshoping_search" value="<%= search %>" placeholder="Search name, SKU or barcode">
-        <label class="sr-only" for="gshoping-storefront-brand">Brand</label>
+        <label class="sr-only" for="gshoping-storefront-search"><%= t('search_placeholder') %></label>
+        <input class="input" id="gshoping-storefront-search" type="search" name="gshoping_search" value="<%= search %>" placeholder="<%= t('search_placeholder') %>">
+        <label class="sr-only" for="gshoping-storefront-brand"><%= t('all_brands') %></label>
         <select class="select" id="gshoping-storefront-brand" name="gshoping_brand" onchange="this.form.submit()">
-          <option value="">All brands</option>
+          <option value=""><%= t('all_brands') %></option>
           <% brands.forEach(b => { %>
             <option value="<%= b.id %>" <%= brandId === b.id ? 'selected' : '' %>><%= b.name %></option>
           <% }) %>
         </select>
-        <label class="sr-only" for="gshoping-storefront-sort">Sort</label>
+        <label class="sr-only" for="gshoping-storefront-sort"><%= t('sort_newest') %></label>
         <select class="select" id="gshoping-storefront-sort" name="gshoping_sort" onchange="this.form.submit()">
-          <option value="newest" <%= sort === 'newest' ? 'selected' : '' %>>Newest</option>
-          <option value="price_low" <%= sort === 'price_low' ? 'selected' : '' %>>Price: Low–High</option>
-          <option value="price_high" <%= sort === 'price_high' ? 'selected' : '' %>>Price: High–Low</option>
-          <option value="name" <%= sort === 'name' ? 'selected' : '' %>>Name: A–Z</option>
+          <option value="newest" <%= sort === 'newest' ? 'selected' : '' %>><%= t('sort_newest') %></option>
+          <option value="price_low" <%= sort === 'price_low' ? 'selected' : '' %>><%= t('sort_price_low') %></option>
+          <option value="price_high" <%= sort === 'price_high' ? 'selected' : '' %>><%= t('sort_price_high') %></option>
+          <option value="name" <%= sort === 'name' ? 'selected' : '' %>><%= t('sort_name') %></option>
         </select>
-        <button type="submit" class="btn">Filter</button>
+        <button type="submit" class="btn"><%= t('btn_filter') %></button>
       </form>
     </div>
 
     <% if (!products.length) { %>
       <div class="notice notice-info">
-        <p>No products match your current filter. <a href="/">View all products</a>.</p>
+        <p><%= t('no_products') %> <a href="/"><%= t('view_all_products') %></a>.</p>
       </div>
     <% } else { %>
       <div class="product-grid">
@@ -70,7 +70,7 @@
             </a>
             <div class="product-card__body">
               <div class="product-card__meta">
-                <%= product.brand || product.category %> · <%= product.stock > 0 ? `${product.stock} ${product.unit} left` : 'Out of stock' %>
+                <%= product.brand || product.category %> · <%= product.stock > 0 ? `${product.stock} ${product.unit} ${t('left_in_stock')}` : t('out_of_stock') %>
               </div>
               <h3 class="product-card__title">
                 <a href="/product/<%= product.id %>"><%= product.name %></a>
@@ -83,7 +83,7 @@
                   <input type="hidden" name="quantity" value="1">
                   <input type="hidden" name="redirect" value="cart">
                   <button type="submit" class="btn btn-sm <%= product.stock > 0 ? 'btn-primary' : '' %>" <%= product.stock <= 0 ? 'disabled' : '' %>>
-                    <%= product.stock > 0 ? 'Add' : 'Sold out' %>
+                    <%= product.stock > 0 ? t('btn_add') : t('btn_sold_out') %>
                   </button>
                 </form>
               </div>
@@ -108,16 +108,16 @@
 
   <section class="store-values" aria-label="Store promise">
     <div>
-      <h3>Shared live inventory</h3>
-      <p>Every online order and walk-in counter sale draws from the same stock ledger, so availability stays accurate.</p>
+      <h3><%= t('val_1_title') %></h3>
+      <p><%= t('val_1_desc') %></p>
     </div>
     <div>
-      <h3>Cash on Delivery &amp; QR</h3>
-      <p>Pay conveniently when your order arrives inside Kathmandu Valley or confirm bank transfer at pickup.</p>
+      <h3><%= t('val_2_title') %></h3>
+      <p><%= t('val_2_desc') %></p>
     </div>
     <div>
-      <h3>Fast counter pickup</h3>
-      <p>Order online before visiting New Road and pick up your packed bag with zero waiting.</p>
+      <h3><%= t('val_3_title') %></h3>
+      <p><%= t('val_3_desc') %></p>
     </div>
   </section>
 </div>

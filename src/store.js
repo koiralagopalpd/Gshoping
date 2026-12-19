@@ -1313,6 +1313,12 @@ export function postJournalEntry({ entry_date, description, source_type = 'manua
   if (!isValidCalendarDate(cleanDate)) {
     return { error: 'Enter a valid journal date in YYYY-MM-DD format.' };
   }
+  const closedPeriod = accountingPeriods.find(
+    (p) => p.status === 'closed' && cleanDate >= p.start_date && cleanDate <= p.end_date
+  );
+  if (closedPeriod) {
+    return { error: `Accounting period "${closedPeriod.name}" is closed for ${cleanDate}. Reopen it before posting.` };
+  }
   if (!Array.isArray(lines) || lines.length < 2) {
     return { error: 'A journal entry requires at least two lines.' };
   }
@@ -1907,3 +1913,717 @@ export function getDashboardSummary() {
     recent_orders: listUnifiedOrders().slice(0, 6),
   };
 }
+
+// ============================================================
+// SECONDARY MODULES (All 6 Previously Stubbed Features)
+// ============================================================
+
+// --- 1. Accounting Periods ---
+
+let nextPeriodId = 2;
+export const accountingPeriods = [
+  {
+    id: 1,
+    name: 'FY 2026-12 (Mangsir/Poush)',
+    start_date: '2026-12-01',
+    end_date: '2026-12-31',
+    status: 'open',
+    closed_at: null,
+    closed_by: null,
+    created_at: '2026-12-01 09:00:00',
+  },
+];
+
+export function listAccountingPeriods() {
+  return [...accountingPeriods].sort((a, b) => b.start_date.localeCompare(a.start_date));
+}
+
+export function saveAccountingPeriod({ name, start_date, end_date, actor = null }) {
+  const cleanName = cleanText(name, 120);
+  const start = cleanText(start_date, 20);
+  const end = cleanText(end_date, 20);
+  if (!cleanName) return { error: 'Enter a period name.' };
+  if (!isValidCalendarDate(start) || !isValidCalendarDate(end)) {
+    return { error: 'Enter valid start and end dates (YYYY-MM-DD).' };
+  }
+  if (end < start) {
+    return { error: 'End date must be on or after the start date.' };
+  }
+  const overlap = accountingPeriods.find((p) => !(end < p.start_date || start > p.end_date));
+  if (overlap) {
+    return { error: `Date range overlaps with existing period "${overlap.name}".` };
+  }
+  const period = {
+    id: nextPeriodId++,
+    name: cleanName,
+    start_date: start,
+    end_date: end,
+    status: 'open',
+    closed_at: null,
+    closed_by: null,
+    created_at: nowKathmandu(),
+  };
+  accountingPeriods.push(period);
+  recordAudit('accounting_period_created', 'accounting_period', period.id, { name: cleanName, start, end }, actor);
+  return { period };
+}
+
+export function toggleAccountingPeriodStatus(rawPeriodId, nextStatus, actor = null) {
+  const periodId = parsePositiveInt(rawPeriodId);
+  const period = periodId ? accountingPeriods.find((p) => p.id === periodId) : null;
+  if (!period) return { error: 'Accounting period not found.' };
+  const target = nextStatus === 'closed' ? 'closed' : nextStatus === 'open' ? 'open' : '';
+  if (!target) return { error: 'Invalid period status.' };
+  period.status = target;
+  if (target === 'closed') {
+    period.closed_at = nowKathmandu();
+    period.closed_by = actor?.name || 'System';
+  } else {
+    period.closed_at = null;
+    period.closed_by = null;
+  }
+  recordAudit(`accounting_period_${target}`, 'accounting_period', period.id, { name: period.name }, actor);
+  return { period };
+}
+
+// --- 2. POS Returns & Refunds ---
+
+let nextPosReturnId = 1;
+export const posReturns = [];
+
+function getReturnedQtyForPosItem(orderId, productId) {
+  let qty = 0;
+  for (const ret of posReturns) {
+    if (ret.order_id !== orderId) continue;
+    for (const item of ret.items) {
+      if (item.product_id === productId) qty += Number(item.quantity);
+    }
+  }
+  return Number(qty.toFixed(6));
+}
+
+export function listPosReturns() {
+  return posReturns;
+}
+
+export function getReturnablePosOrders() {
+  const rows = [];
+  for (const order of posOrders.values()) {
+    const returnableItems = order.items
+      .map((item) => {
+        const returned = getReturnedQtyForPosItem(order.id, item.product_id);
+        const remaining = Number((Number(item.quantity) - returned).toFixed(6));
+        return { ...item, returned_qty: returned, remaining_qty: Math.max(0, remaining) };
+      })
+      .filter((item) => item.remaining_qty > 0);
+    if (returnableItems.length > 0) {
+      rows.push({
+        id: order.id,
+        order_number: order.order_number,
+        created_at: order.created_at,
+        payment_method: order.payment_method,
+        total: order.total,
+        items: returnableItems,
+      });
+    }
+  }
+  return rows.sort((a, b) => b.id - a.id);
+}
+
+export function returnPosSale({ order_id, product_id, quantity, items, refund_method = 'cash', reason = '', actor = null }) {
+  const orderId = parsePositiveInt(order_id);
+  const order = orderId ? posOrders.get(orderId) : null;
+  if (!order) return { error: 'POS sale order not found.' };
+
+  const cleanReason = cleanText(reason, 300);
+  if (!cleanReason) return { error: 'Enter a reason for the return.' };
+  const method = VALID_TENDER_METHODS.has(refund_method) ? refund_method : 'cash';
+
+  const rawItems = Array.isArray(items) && items.length > 0 ? items : [{ product_id, quantity }];
+  const subtotalCents = parseMoneyToCents(order.subtotal, { allowZero: true }) || 0;
+  const grandTotalCents = parseMoneyToCents(order.total, { allowZero: true }) || 0;
+  const ratio = subtotalCents > 0 ? grandTotalCents / subtotalCents : 1;
+
+  const aggregated = new Map();
+  for (const line of rawItems) {
+    const pid = parsePositiveInt(line?.product_id);
+    const qty = parsePositiveQty(line?.quantity);
+    if (!pid || !qty) return { error: 'Enter a valid product and positive return quantity.' };
+    aggregated.set(pid, Number(((aggregated.get(pid) || 0) + qty).toFixed(6)));
+  }
+
+  const returnItems = [];
+  let totalRefundCents = 0;
+  for (const [pid, qty] of aggregated.entries()) {
+    const soldItem = order.items.find((i) => i.product_id === pid);
+    if (!soldItem) return { error: 'Selected product was not part of this POS sale.' };
+    const alreadyReturned = getReturnedQtyForPosItem(order.id, pid);
+    const maxReturnable = Number((Number(soldItem.quantity) - alreadyReturned).toFixed(6));
+    if (qty > maxReturnable + 0.000001) {
+      return { error: `Cannot return ${qty} of ${soldItem.name}. Remaining returnable: ${maxReturnable}.` };
+    }
+    const unitCents = Math.round(Number(soldItem.price) * 100);
+    const lineRefundCents = Math.round(unitCents * qty * ratio);
+    totalRefundCents += lineRefundCents;
+    returnItems.push({
+      product_id: pid,
+      name: soldItem.name,
+      quantity: qty,
+      refund_amount: centsToNumber(lineRefundCents),
+      refund_cents: lineRefundCents,
+    });
+  }
+
+  const returnId = nextPosReturnId++;
+  const returnNumber = `RET-${String(returnId).padStart(6, '0')}`;
+
+  // Restore inventory with atomic snapshot rollback
+  const applied = [];
+  let restoredCostCents = 0;
+  for (const ri of returnItems) {
+    const prod = products.get(ri.product_id);
+    const snap = snapshotBalance(1, ri.product_id, 0);
+    const mov = recordStockMovement({
+      branch_id: 1,
+      product_id: ri.product_id,
+      variation_id: 0,
+      movement_type: 'sale_return',
+      quantity: ri.quantity,
+      unit_cost: prod ? Number(prod.cost_price || 0).toFixed(2) : '0.00',
+      reference_type: 'pos_return',
+      reference_id: returnId,
+      note: `POS return ${returnNumber} (${order.order_number}): ${cleanReason}`,
+      allowInternal: true,
+      actor,
+    });
+    if (mov.error) {
+      rollbackMovements(applied);
+      return mov;
+    }
+    applied.push({ snap, movementId: mov.id });
+    restoredCostCents += mov.movement.total_cost_cents;
+  }
+
+  const returnsAcct = accounts.find((a) => a.account_code === '4100');
+  const tenderAccountMap = { cash: '1000', bank_transfer: '1010', card: '1020', other: '1030' };
+  const refundAcct = accounts.find((a) => a.account_code === (tenderAccountMap[method] || '1000'));
+  const invAcct = accounts.find((a) => a.account_code === '1200');
+  const cogsAcct = accounts.find((a) => a.account_code === '5000');
+
+  if (returnsAcct && refundAcct && totalRefundCents > 0) {
+    const lines = [
+      { account_id: returnsAcct.id, debit_cents: totalRefundCents, credit_cents: 0, memo: `POS Return ${returnNumber}` },
+      { account_id: refundAcct.id, debit_cents: 0, credit_cents: totalRefundCents, memo: `Refund (${method}) ${returnNumber}` },
+    ];
+    if (invAcct && cogsAcct && restoredCostCents > 0) {
+      lines.push({ account_id: invAcct.id, debit_cents: restoredCostCents, credit_cents: 0, memo: `Restock ${returnNumber}` });
+      lines.push({ account_id: cogsAcct.id, debit_cents: 0, credit_cents: restoredCostCents, memo: `Reverse COGS ${returnNumber}` });
+    }
+    const jeRes = postJournalEntry({
+      entry_date: todayKathmandu(),
+      description: `POS Return ${returnNumber} (${order.order_number})`,
+      source_type: 'pos_return',
+      request_key: `pos-return-${returnId}`,
+      lines,
+      actor,
+    });
+    if (jeRes.error) {
+      rollbackMovements(applied);
+      return { error: `Return cancelled because accounting failed: ${jeRes.error}` };
+    }
+  }
+
+  // Track cash refund against active register session so drawer balance stays accurate
+  if (method === 'cash') {
+    const targetSession = getActivePosSession(actor?.id) || registerSessions.find((s) => s.id === order.session_id && s.status === 'open');
+    if (targetSession) {
+      targetSession.cash_refunds_cents += totalRefundCents;
+      targetSession.cash_refunds = centsToNumber(targetSession.cash_refunds_cents);
+      targetSession.expected_cash = centsToNumber(
+        targetSession.opening_cash_cents + targetSession.cash_sales_cents - targetSession.cash_refunds_cents
+      );
+    }
+  }
+
+  const record = {
+    id: returnId,
+    return_number: returnNumber,
+    order_id: order.id,
+    order_number: order.order_number,
+    refund_method: method,
+    total_refund: centsToNumber(totalRefundCents),
+    total_refund_cents: totalRefundCents,
+    reason: cleanReason,
+    items: returnItems,
+    processed_by: actor?.name || 'Staff',
+    created_at: nowKathmandu(),
+  };
+  posReturns.unshift(record);
+  recordAudit('pos_sale_returned', 'pos_return', returnId, { return_number: returnNumber, order_number: order.order_number, refund: centsToString(totalRefundCents) }, actor);
+  return { posReturn: record };
+}
+
+// --- 3. Bank Reconciliation ---
+
+let nextBankLineId = 1;
+export const bankStatementLines = [];
+
+export function addBankStatementLine({ statement_date, reference = '', description = '', amount, direction = 'deposit', actor = null }) {
+  const cleanDate = statement_date ? cleanText(statement_date, 20) : todayKathmandu();
+  if (!isValidCalendarDate(cleanDate)) {
+    return { error: 'Enter a valid statement date (YYYY-MM-DD).' };
+  }
+  const amountCents = parseMoneyToCents(amount, { allowZero: false });
+  if (amountCents === null) {
+    return { error: 'Enter a valid positive amount.' };
+  }
+  const dir = direction === 'withdrawal' ? 'withdrawal' : 'deposit';
+  const cleanDesc = cleanText(description, 200);
+  if (!cleanDesc) return { error: 'Enter a description from your bank statement.' };
+
+  const line = {
+    id: nextBankLineId++,
+    statement_date: cleanDate,
+    reference: cleanText(reference, 80),
+    description: cleanDesc,
+    direction: dir,
+    amount_cents: amountCents,
+    amount: centsToNumber(amountCents),
+    signed_cents: dir === 'deposit' ? amountCents : -amountCents,
+    matched_journal_id: null,
+    matched_entry_number: null,
+    reconciled_at: null,
+    reconciled_by: null,
+    created_at: nowKathmandu(),
+  };
+  bankStatementLines.unshift(line);
+  recordAudit('bank_statement_line_added', 'bank_statement_line', line.id, { direction: dir, amount: centsToString(amountCents) }, actor);
+  return { line };
+}
+
+export function reconcileBankLine({ line_id, journal_entry_id, actor = null }) {
+  const lineId = parsePositiveInt(line_id);
+  const jeId = parsePositiveInt(journal_entry_id);
+  const line = lineId ? bankStatementLines.find((l) => l.id === lineId) : null;
+  if (!line) return { error: 'Bank statement line not found.' };
+  if (line.matched_journal_id) return { error: 'This statement line is already reconciled.' };
+
+  const je = jeId ? journalEntries.find((j) => j.id === jeId && j.status === 'posted') : null;
+  if (!je) return { error: 'Select a valid posted journal entry.' };
+
+  const hasBankLine = je.lines.some((l) => l.account_code === '1010');
+  if (!hasBankLine) {
+    return { error: 'Selected journal entry does not affect Bank Account (1010).' };
+  }
+  const alreadyUsed = bankStatementLines.find((l) => l.matched_journal_id === je.id);
+  if (alreadyUsed) {
+    return { error: `Journal entry ${je.entry_number} is already matched to statement line #${alreadyUsed.id}.` };
+  }
+
+  line.matched_journal_id = je.id;
+  line.matched_entry_number = je.entry_number;
+  line.reconciled_at = nowKathmandu();
+  line.reconciled_by = actor?.name || 'Accountant';
+  recordAudit('bank_line_reconciled', 'bank_statement_line', line.id, { entry_number: je.entry_number }, actor);
+  return { line };
+}
+
+export function unreconcileBankLine(rawLineId, actor = null) {
+  const lineId = parsePositiveInt(rawLineId);
+  const line = lineId ? bankStatementLines.find((l) => l.id === lineId) : null;
+  if (!line) return { error: 'Bank statement line not found.' };
+  if (!line.matched_journal_id) return { error: 'Line is not currently reconciled.' };
+  const prevEntry = line.matched_entry_number;
+  line.matched_journal_id = null;
+  line.matched_entry_number = null;
+  line.reconciled_at = null;
+  line.reconciled_by = null;
+  recordAudit('bank_line_unreconciled', 'bank_statement_line', line.id, { previous_entry: prevEntry }, actor);
+  return { line };
+}
+
+export function getBankReconciliationSummary() {
+  let glBalanceCents = 0;
+  const bankJournalEntries = [];
+  for (const je of journalEntries) {
+    if (je.status !== 'posted') continue;
+    let delta = 0;
+    for (const l of je.lines) {
+      if (l.account_code === '1010') {
+        const d = l.debit_cents !== undefined ? l.debit_cents : Math.round(Number(l.debit) * 100);
+        const c = l.credit_cents !== undefined ? l.credit_cents : Math.round(Number(l.credit) * 100);
+        delta += d - c;
+      }
+    }
+    if (delta !== 0 || je.lines.some((l) => l.account_code === '1010')) {
+      glBalanceCents += delta;
+      bankJournalEntries.push({
+        id: je.id,
+        entry_number: je.entry_number,
+        entry_date: je.entry_date,
+        description: je.description,
+        bank_delta_cents: delta,
+        bank_delta: centsToNumber(delta),
+        matched: bankStatementLines.some((s) => s.matched_journal_id === je.id),
+      });
+    }
+  }
+
+  let statementNetCents = 0;
+  let matchedCount = 0;
+  let unmatchedCount = 0;
+  for (const line of bankStatementLines) {
+    statementNetCents += line.signed_cents;
+    if (line.matched_journal_id) matchedCount += 1;
+    else unmatchedCount += 1;
+  }
+
+  return {
+    gl_balance: centsToNumber(glBalanceCents),
+    statement_net: centsToNumber(statementNetCents),
+    difference: centsToNumber(glBalanceCents - statementNetCents),
+    matched_count: matchedCount,
+    unmatched_count: unmatchedCount,
+    lines: bankStatementLines,
+    bank_entries: bankJournalEntries,
+  };
+}
+
+// --- 4. Purchase Returns ---
+
+let nextPurchaseReturnId = 1;
+export const purchaseReturns = [];
+
+function getReturnedQtyForPoItem(poId, productId) {
+  let qty = 0;
+  for (const ret of purchaseReturns) {
+    if (ret.purchase_order_id !== poId) continue;
+    for (const item of ret.items) {
+      if (item.product_id === productId) qty += Number(item.quantity);
+    }
+  }
+  return Number(qty.toFixed(6));
+}
+
+export function listPurchaseReturns() {
+  return purchaseReturns;
+}
+
+export function getReturnablePurchaseOrders() {
+  const rows = [];
+  for (const po of purchaseOrders) {
+    if (po.status !== 'received') continue;
+    const items = po.items
+      .map((item) => {
+        const returned = getReturnedQtyForPoItem(po.id, item.product_id);
+        const remaining = Number((Number(item.quantity) - returned).toFixed(6));
+        return { ...item, returned_qty: returned, remaining_qty: Math.max(0, remaining) };
+      })
+      .filter((item) => item.remaining_qty > 0);
+    if (items.length > 0) {
+      rows.push({
+        id: po.id,
+        order_number: po.order_number,
+        supplier_id: po.supplier_id,
+        supplier_name: po.supplier_name,
+        received_date: po.received_date || po.order_date,
+        items,
+      });
+    }
+  }
+  return rows;
+}
+
+export function createPurchaseReturn({ purchase_order_id, product_id, quantity, items, return_date = '', reason = '', actor = null }) {
+  const poId = parsePositiveInt(purchase_order_id);
+  const po = poId ? purchaseOrders.find((p) => p.id === poId) : null;
+  if (!po) return { error: 'Purchase order not found.' };
+  if (po.status !== 'received') return { error: 'Only received purchase orders can be returned to suppliers.' };
+
+  const cleanDate = return_date ? cleanText(return_date, 20) : todayKathmandu();
+  if (!isValidCalendarDate(cleanDate)) return { error: 'Enter a valid return date (YYYY-MM-DD).' };
+  const cleanReason = cleanText(reason, 300);
+  if (!cleanReason) return { error: 'Enter a reason for returning stock to the supplier.' };
+
+  const rawItems = Array.isArray(items) && items.length > 0 ? items : [{ product_id, quantity }];
+  const aggregated = new Map();
+  for (const line of rawItems) {
+    const pid = parsePositiveInt(line?.product_id);
+    const qty = parsePositiveQty(line?.quantity);
+    if (!pid || !qty) return { error: 'Enter a valid product and positive return quantity.' };
+    aggregated.set(pid, Number(((aggregated.get(pid) || 0) + qty).toFixed(6)));
+  }
+
+  const returnItems = [];
+  let totalReturnCents = 0;
+  for (const [pid, qty] of aggregated.entries()) {
+    const poItem = po.items.find((i) => i.product_id === pid);
+    if (!poItem) return { error: 'Selected product was not part of this purchase order.' };
+    const returned = getReturnedQtyForPoItem(po.id, pid);
+    const maxReturnable = Number((Number(poItem.quantity) - returned).toFixed(6));
+    if (qty > maxReturnable + 0.000001) {
+      return { error: `Cannot return ${qty} of ${poItem.product_name}. Remaining returnable: ${maxReturnable}.` };
+    }
+    const costCents = Math.round(Number(poItem.unit_cost) * 100);
+    const lineCents = Math.round(costCents * qty);
+    totalReturnCents += lineCents;
+    returnItems.push({
+      product_id: pid,
+      product_name: poItem.product_name,
+      quantity: qty,
+      unit_cost: centsToNumber(costCents),
+      line_total: centsToNumber(lineCents),
+      line_cents: lineCents,
+    });
+  }
+
+  const returnId = nextPurchaseReturnId++;
+  const returnNumber = `PR-${String(returnId).padStart(6, '0')}`;
+
+  // Deduct stock atomically
+  const applied = [];
+  for (const ri of returnItems) {
+    const snap = snapshotBalance(1, ri.product_id, 0);
+    const mov = recordStockMovement({
+      branch_id: 1,
+      product_id: ri.product_id,
+      variation_id: 0,
+      movement_type: 'purchase_return',
+      quantity: ri.quantity,
+      unit_cost: ri.unit_cost.toFixed(2),
+      reference_type: 'purchase_return',
+      reference_id: returnId,
+      note: `Purchase return ${returnNumber} (${po.order_number}): ${cleanReason}`,
+      allowInternal: true,
+      actor,
+    });
+    if (mov.error) {
+      rollbackMovements(applied);
+      return mov;
+    }
+    applied.push({ snap, movementId: mov.id });
+  }
+
+  const apAcct = accounts.find((a) => a.account_code === '2000');
+  const invAcct = accounts.find((a) => a.account_code === '1200');
+  if (apAcct && invAcct && totalReturnCents > 0) {
+    const jeRes = postJournalEntry({
+      entry_date: cleanDate,
+      description: `Purchase Return ${returnNumber} (${po.order_number} — ${po.supplier_name})`,
+      source_type: 'purchase_return',
+      request_key: `purchase-return-${returnId}`,
+      lines: [
+        { account_id: apAcct.id, debit_cents: totalReturnCents, credit_cents: 0, memo: `Debit note ${po.supplier_name}` },
+        { account_id: invAcct.id, debit_cents: 0, credit_cents: totalReturnCents, memo: `Returned stock ${returnNumber}` },
+      ],
+      actor,
+    });
+    if (jeRes.error) {
+      rollbackMovements(applied);
+      return { error: `Purchase return cancelled because accounting failed: ${jeRes.error}` };
+    }
+  }
+
+  const record = {
+    id: returnId,
+    return_number: returnNumber,
+    purchase_order_id: po.id,
+    order_number: po.order_number,
+    supplier_id: po.supplier_id,
+    supplier_name: po.supplier_name,
+    return_date: cleanDate,
+    reason: cleanReason,
+    total_amount: centsToNumber(totalReturnCents),
+    total_cents: totalReturnCents,
+    items: returnItems,
+    created_at: nowKathmandu(),
+  };
+  purchaseReturns.unshift(record);
+  recordAudit('purchase_return_created', 'purchase_return', returnId, { return_number: returnNumber, total: centsToString(totalReturnCents) }, actor);
+  return { purchaseReturn: record };
+}
+
+// --- 5. Supplier Finance / Payments ---
+
+let nextSupplierPaymentId = 1;
+export const supplierPayments = [];
+
+export function listSupplierPayments() {
+  return supplierPayments;
+}
+
+export function getSupplierPayableSummary() {
+  return suppliers.map((s) => {
+    let billedCents = 0;
+    for (const po of purchaseOrders) {
+      if (po.supplier_id === s.id && po.status === 'received') {
+        billedCents += po.subtotal_cents !== undefined ? po.subtotal_cents : Math.round(Number(po.subtotal) * 100);
+      }
+    }
+    let returnedCents = 0;
+    for (const pr of purchaseReturns) {
+      if (pr.supplier_id === s.id) {
+        returnedCents += pr.total_cents !== undefined ? pr.total_cents : Math.round(Number(pr.total_amount) * 100);
+      }
+    }
+    let paidCents = 0;
+    for (const pay of supplierPayments) {
+      if (pay.supplier_id === s.id) {
+        paidCents += pay.amount_cents;
+      }
+    }
+    const owedCents = Math.max(0, billedCents - returnedCents - paidCents);
+    return {
+      supplier_id: s.id,
+      supplier_name: s.name,
+      contact_person: s.contact_person,
+      phone: s.phone,
+      billed: centsToNumber(billedCents),
+      returned: centsToNumber(returnedCents),
+      paid: centsToNumber(paidCents),
+      owed: centsToNumber(owedCents),
+      owed_cents: owedCents,
+    };
+  });
+}
+
+export function recordSupplierPayment({ supplier_id, payment_date = '', payment_method = 'bank_transfer', amount, reference = '', note = '', actor = null }) {
+  const supplierId = parsePositiveInt(supplier_id);
+  const summary = getSupplierPayableSummary().find((row) => row.supplier_id === supplierId);
+  if (!summary) return { error: 'Select a valid supplier.' };
+
+  const cleanDate = payment_date ? cleanText(payment_date, 20) : todayKathmandu();
+  if (!isValidCalendarDate(cleanDate)) return { error: 'Enter a valid payment date (YYYY-MM-DD).' };
+
+  const amountCents = parseMoneyToCents(amount, { allowZero: false });
+  if (amountCents === null) return { error: 'Enter a valid positive payment amount.' };
+  if (amountCents > summary.owed_cents) {
+    return { error: `Amount exceeds balance owed (${centsToString(summary.owed_cents)}) for ${summary.supplier_name}.` };
+  }
+
+  const method = payment_method === 'cash' ? 'cash' : 'bank_transfer';
+  const apAcct = accounts.find((a) => a.account_code === '2000');
+  const payAcct = accounts.find((a) => a.account_code === (method === 'cash' ? '1000' : '1010'));
+  const paymentId = nextSupplierPaymentId++;
+  const paymentNumber = `SPY-${String(paymentId).padStart(6, '0')}`;
+
+  if (apAcct && payAcct) {
+    const jeRes = postJournalEntry({
+      entry_date: cleanDate,
+      description: `Supplier Payment ${paymentNumber} (${summary.supplier_name})`,
+      source_type: 'supplier_payment',
+      request_key: `supplier-pay-${paymentId}`,
+      lines: [
+        { account_id: apAcct.id, debit_cents: amountCents, credit_cents: 0, memo: `Paid ${summary.supplier_name}` },
+        { account_id: payAcct.id, debit_cents: 0, credit_cents: amountCents, memo: `Payment ${method}` },
+      ],
+      actor,
+    });
+    if (jeRes.error) return jeRes;
+  }
+
+  const payment = {
+    id: paymentId,
+    payment_number: paymentNumber,
+    supplier_id: summary.supplier_id,
+    supplier_name: summary.supplier_name,
+    payment_date: cleanDate,
+    payment_method: method,
+    amount_cents: amountCents,
+    amount: centsToNumber(amountCents),
+    reference: cleanText(reference, 80),
+    note: cleanText(note, 250),
+    recorded_by: actor?.name || 'Staff',
+    created_at: nowKathmandu(),
+  };
+  supplierPayments.unshift(payment);
+  recordAudit('supplier_payment_recorded', 'supplier_payment', paymentId, { payment_number: paymentNumber, amount: centsToString(amountCents) }, actor);
+  return { payment };
+}
+
+// --- 6. Shipping Zones & Delivery Tracking ---
+
+let nextShippingZoneId = 4;
+export const shippingZones = [
+  { id: 1, name: 'Kathmandu Valley', fee: 100.0, fee_cents: 10000, estimated_days: 'Same day / 1 day', is_active: 1 },
+  { id: 2, name: 'Pokhara & Major Cities', fee: 180.0, fee_cents: 18000, estimated_days: '2–3 days', is_active: 1 },
+  { id: 3, name: 'Nationwide Courier', fee: 250.0, fee_cents: 25000, estimated_days: '3–5 days', is_active: 1 },
+];
+
+export const SHIPPING_STATUSES = ['pending', 'packed', 'in_transit', 'delivered', 'failed'];
+
+export function listShippingZones() {
+  return shippingZones;
+}
+
+export function saveShippingZone({ name, fee, estimated_days = '', is_active = 1, actor = null }) {
+  const cleanName = cleanText(name, 100);
+  if (!cleanName) return { error: 'Enter a delivery zone name.' };
+  const feeCents = parseMoneyToCents(fee, { allowZero: true });
+  if (feeCents === null) return { error: 'Enter a valid non-negative delivery fee.' };
+  const zone = {
+    id: nextShippingZoneId++,
+    name: cleanName,
+    fee: centsToNumber(feeCents),
+    fee_cents: feeCents,
+    estimated_days: cleanText(estimated_days, 60) || '1–3 days',
+    is_active: is_active ? 1 : 0,
+  };
+  shippingZones.push(zone);
+  recordAudit('shipping_zone_created', 'shipping_zone', zone.id, { name: cleanName, fee: centsToString(feeCents) }, actor);
+  return { zone };
+}
+
+export function listShipments() {
+  return Array.from(onlineOrders.values())
+    .filter((o) => o.status !== 'cancelled')
+    .sort((a, b) => b.id - a.id)
+    .map((o) => ({
+      order_id: o.id,
+      order_number: o.order_number,
+      customer_name: o.customer_name,
+      phone: o.phone || '',
+      address: o.address || '',
+      order_status: o.status,
+      total: o.total,
+      zone_id: o.shipping_zone_id || null,
+      zone_name: o.shipping_zone_name || '',
+      shipping_fee: o.shipping_fee || 0,
+      courier_name: o.courier_name || '',
+      tracking_number: o.tracking_number || '',
+      shipping_status: o.shipping_status || 'pending',
+      created_at: o.created_at,
+    }));
+}
+
+export function assignOrderShipping({ order_id, zone_id, courier_name = '', tracking_number = '', shipping_status = 'packed', actor = null }) {
+  const orderId = parsePositiveInt(order_id);
+  const order = orderId ? onlineOrders.get(orderId) : null;
+  if (!order) return { error: 'Online order not found.' };
+  if (order.status === 'cancelled') return { error: 'Cannot assign shipping to a cancelled order.' };
+
+  const zoneId = parsePositiveInt(zone_id);
+  const zone = zoneId ? shippingZones.find((z) => z.id === zoneId) : null;
+  const cleanStatus = SHIPPING_STATUSES.includes(shipping_status) ? shipping_status : 'packed';
+
+  order.shipping_zone_id = zone ? zone.id : null;
+  order.shipping_zone_name = zone ? zone.name : '';
+  order.shipping_fee = zone ? zone.fee : 0;
+  order.courier_name = cleanText(courier_name, 100);
+  order.tracking_number = cleanText(tracking_number, 80);
+  order.shipping_status = cleanStatus;
+  if (cleanStatus === 'in_transit' && ['pending', 'confirmed', 'packed'].includes(order.status)) {
+    order.status = 'shipped';
+  } else if (cleanStatus === 'delivered') {
+    order.status = 'delivered';
+  }
+  recordAudit(
+    'order_shipping_updated',
+    'online_order',
+    order.id,
+    { order_number: order.order_number, courier: order.courier_name, tracking: order.tracking_number, status: cleanStatus },
+    actor
+  );
+  return { order };
+}
+

@@ -10,11 +10,11 @@
   </main>
   <footer class="store-footer">
     <div class="store-footer__inner">
-      <span><%= storeConfig.shopName %> · New Road, Kathmandu · Prices in <%= storeConfig.currency %></span>
+      <span><%= storeConfig.shopName %> · <%= t('footer_meta') %></span>
       <nav class="store-footer__links" aria-label="Footer navigation">
-        <a href="/">Shop</a>
-        <a href="/cart">Cart</a>
-        <a href="/login">Staff Sign In</a>
+        <a href="/"><%= t('nav_shop') %></a>
+        <a href="/cart"><%= t('nav_cart') %></a>
+        <a href="/login"><%= t('footer_staff_login') %></a>
       </nav>
     </div>
   </footer>

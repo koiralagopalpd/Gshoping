@@ -1,71 +1,71 @@
 <%- include('partials/header') %>
 <div class="page-head">
   <div>
-    <h1>Store Overview</h1>
-    <p>Live retail activity across your online shop and Main Store POS counter.</p>
+    <h1><%= t('dash_title') %></h1>
+    <p><%= t('dash_lead') %></p>
   </div>
   <div style="display:flex;gap:10px;flex-wrap:wrap">
-    <% if (hasCap('use_pos')) { %><a class="btn btn-primary" href="/pos">Open POS</a><% } %>
-    <% if (hasCap('manage_inventory')) { %><a class="btn" href="/admin/products">Add Product</a><% } %>
+    <% if (hasCap('use_pos')) { %><a class="btn btn-primary" href="/pos"><%= t('dash_open_pos') %></a><% } %>
+    <% if (hasCap('manage_inventory')) { %><a class="btn" href="/admin/products"><%= t('dash_add_product') %></a><% } %>
   </div>
 </div>
 
 <div class="kpi-grid">
   <div class="kpi-card">
-    <p class="kpi-card__label">Today's sales</p>
+    <p class="kpi-card__label"><%= t('dash_today_sales') %></p>
     <p class="kpi-card__value"><%= money(summary.today_sales) %></p>
-    <p class="kpi-card__meta"><%= summary.total_orders %> total orders logged</p>
+    <p class="kpi-card__meta"><%= summary.total_orders %> <%= t('dash_total_orders') %></p>
   </div>
   <div class="kpi-card">
-    <p class="kpi-card__label">Pending online orders</p>
+    <p class="kpi-card__label"><%= t('dash_pending_online') %></p>
     <p class="kpi-card__value"><%= summary.online_pending_count %></p>
-    <p class="kpi-card__meta"><%= summary.customer_count %> customer record<%= summary.customer_count === 1 ? '' : 's' %></p>
+    <p class="kpi-card__meta"><%= summary.customer_count %> <%= t('dash_customers') %></p>
   </div>
   <div class="kpi-card">
-    <p class="kpi-card__label">Inventory value</p>
+    <p class="kpi-card__label"><%= t('dash_inventory_value') %></p>
     <p class="kpi-card__value"><%= money(summary.inventory_value) %></p>
-    <p class="kpi-card__meta"><%= summary.product_count %> products · <%= summary.branch_count %> active store</p>
+    <p class="kpi-card__meta"><%= summary.product_count %> · <%= summary.branch_count %> <%= lang === 'ne' ? 'सक्रिय पसल' : 'active store' %></p>
   </div>
   <div class="kpi-card">
-    <p class="kpi-card__label">Low-stock alerts</p>
+    <p class="kpi-card__label"><%= t('dash_low_stock') %></p>
     <p class="kpi-card__value <%= summary.low_stock_count > 0 ? 'status-warn' : '' %>"><%= summary.low_stock_count %></p>
-    <p class="kpi-card__meta"><%= summary.ordered_po_count %> PO<%= summary.ordered_po_count === 1 ? '' : 's' %> awaiting receipt</p>
+    <p class="kpi-card__meta"><%= summary.ordered_po_count %> PO <%= lang === 'ne' ? 'रिसिभ बाँकी' : 'awaiting receipt' %></p>
   </div>
 </div>
 
 <div class="notice notice-info">
-  <p>Running in lightweight in-memory preview mode. Register status: <strong><%= activeSession ? `Open (Session #${activeSession.id})` : 'Closed' %></strong>. Receipts are management records, not IRD/CBMS tax invoices.</p>
+  <p><%= t('dash_notice_prefix') %> <strong><%= activeSession ? `${t('dash_register_open')} (#${activeSession.id})` : t('dash_register_closed') %></strong>.</p>
 </div>
 
-<h2 class="section-title">Recent orders</h2>
+<h2 class="section-title"><%= t('dash_recent_orders') %></h2>
 <div class="table-card">
   <div class="table-scroll">
     <table class="data-table">
       <thead>
         <tr>
-          <th>Order</th>
-          <th>Channel</th>
-          <th>Customer</th>
-          <th>Status</th>
-          <th class="text-right">Total</th>
-          <th>Date</th>
+          <th><%= lang === 'ne' ? 'अर्डर नं.' : 'Order' %></th>
+          <th><%= t('col_channel') %></th>
+          <th><%= t('col_customer') %></th>
+          <th><%= t('col_status') %></th>
+          <th class="text-right"><%= t('col_total') %></th>
+          <th><%= t('col_date') %></th>
         </tr>
       </thead>
       <tbody>
         <% if (!summary.recent_orders.length) { %>
-          <tr><td colspan="6" class="empty-cell">No sales yet. Place a test order from the <a href="/">online shop</a> or open the <a href="/pos">POS counter</a>.</td></tr>
+          <tr><td colspan="6" class="empty-cell"><%= t('dash_no_orders') %></td></tr>
         <% } else { %>
           <% summary.recent_orders.forEach(o => { %>
             <tr>
               <td class="mono" style="font-weight:600"><%= o.order_number %></td>
-              <td><%= o.channel === 'pos' ? 'POS Counter' : 'Online' %></td>
+              <td><%= o.channel === 'pos' ? t('channel_pos') : t('channel_online') %></td>
               <td><%= o.customer_name %></td>
               <td>
                 <span class="status-text <%= o.status === 'cancelled' ? 'status-danger' : (o.status === 'pending' ? 'status-warn' : 'status-ok') %>">
                   <%= o.status %>
                 </span>
               </td>
-              <td class="text-right num"><%= o.currency %> <%= o.total %></td>
+              <td class="text-right num"><%= money(o.total) %></td>
               <td class="text-muted mono" style="font-size:12px"><%= o.created_at %></td>
             </tr>
           <% }) %>

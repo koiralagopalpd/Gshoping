@@ -2,11 +2,11 @@
 <div class="auth-wrap">
   <div class="auth-card">
     <% if (needsBootstrap) { %>
-      <h1>Set up Shop Owner</h1>
-      <p class="auth-card__lead">Create your primary owner login to unlock the POS, inventory, orders, and accounting workspace.</p>
+      <h1><%= t('setup_title') %></h1>
+      <p class="auth-card__lead"><%= t('setup_lead') %></p>
     <% } else { %>
-      <h1>Staff Sign In</h1>
-      <p class="auth-card__lead">Enter your staff email and password to open the Gshoping workspace.</p>
+      <h1><%= t('login_title') %></h1>
+      <p class="auth-card__lead"><%= t('login_lead') %></p>
     <% } %>
 
     <% if (errorMsg) { %>
@@ -19,29 +19,29 @@
 
       <% if (needsBootstrap) { %>
         <div class="field" style="margin-bottom:14px">
-          <label for="setup_name">Full name</label>
+          <label for="setup_name"><%= t('label_full_name') %></label>
           <input class="input" id="setup_name" name="name" type="text" required maxlength="120" autocomplete="name">
         </div>
       <% } %>
 
       <div class="field" style="margin-bottom:14px">
-        <label for="auth_email">Email address</label>
+        <label for="auth_email"><%= t('label_email') %></label>
         <input class="input" id="auth_email" name="email" type="email" required maxlength="190" autocomplete="email" value="<%= email || '' %>">
       </div>
 
       <div class="field" style="margin-bottom:20px">
-        <label for="auth_password">Password</label>
+        <label for="auth_password"><%= t('label_password') %></label>
         <input class="input" id="auth_password" name="password" type="password" required <%= needsBootstrap ? 'minlength="8"' : '' %> autocomplete="<%= needsBootstrap ? 'new-password' : 'current-password' %>">
         <% if (needsBootstrap) { %>
-          <span class="field-hint">Use at least 8 characters.</span>
+          <span class="field-hint"><%= t('password_hint') %></span>
         <% } %>
       </div>
 
       <button type="submit" class="btn btn-primary btn-lg" style="width:100%">
-        <%= needsBootstrap ? 'Create Owner Account' : 'Sign In' %>
+        <%= needsBootstrap ? t('btn_create_owner') : t('btn_sign_in') %>
       </button>
     </form>
   </div>
-  <p style="text-align:center;margin-top:16px;font-size:13.5px"><a href="/">&larr; Return to online shop</a></p>
+  <p style="text-align:center;margin-top:16px;font-size:13.5px"><a href="/"><%= t('return_to_shop') %></a></p>
 </div>
 <%- include('partials/footer') %>

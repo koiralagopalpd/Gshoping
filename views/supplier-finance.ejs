@@ -1,0 +1,128 @@
+<%- include('partials/header') %>
+
+<div class="page-head">
+  <div>
+    <h1><%= lang === 'ne' ? 'सप्लायर भुक्तानी र बाँकी रकम' : 'Supplier Payments & Payables' %></h1>
+    <p><%= lang === 'ne' ? 'रिसिभ भएका खरिद अर्डरअनुसार सप्लायरलाई तिर्न बाँकी रकम हेर्नुहोस् र भुक्तानी दर्ता गर्नुहोस्।' : 'Track balances owed from received purchase orders minus returns, and record cash or bank payments.' %></p>
+  </div>
+  <a class="btn btn-sm" href="/receiving"><%= lang === 'ne' ? 'सामान रिसिभ (GRN)' : 'Receive Stock' %></a>
+</div>
+
+<% if (result === 'saved') { %>
+  <div class="notice notice-success"><p><%= lang === 'ne' ? 'सप्लायर भुक्तानी दर्ता भयो र लेखामा पोस्ट गरियो।' : 'Supplier payment recorded and posted to Accounts Payable.' %></p></div>
+<% } else if (result === 'error' && errorMsg) { %>
+  <div class="notice notice-error"><p><%= errorMsg %></p></div>
+<% } %>
+
+<section class="table-card" style="margin-bottom:24px">
+  <div style="padding:14px 16px; border-bottom:1px solid var(--border)">
+    <h2 style="margin:0; font-size:16px"><%= lang === 'ne' ? 'सप्लायर बाँकी सारांश' : 'Payables Summary' %></h2>
+  </div>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th><%= t('col_supplier') %></th>
+          <th class="text-right"><%= lang === 'ne' ? 'कुल खरिद (GRN)' : 'Billed (GRN)' %></th>
+          <th class="text-right"><%= lang === 'ne' ? 'फिर्ता' : 'Returned' %></th>
+          <th class="text-right"><%= lang === 'ne' ? 'तिरेको' : 'Paid' %></th>
+          <th class="text-right"><%= lang === 'ne' ? 'तिर्न बाँकी' : 'Balance Owed' %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% summary.forEach(function (s) { %>
+          <tr>
+            <td>
+              <strong><%= s.supplier_name %></strong>
+              <div class="text-muted" style="font-size:12px"><%= s.contact_person %> <%= s.phone ? '· ' + s.phone : '' %></div>
+            </td>
+            <td class="num text-right"><%= money(s.billed) %></td>
+            <td class="num text-right"><%= money(s.returned) %></td>
+            <td class="num text-right"><%= money(s.paid) %></td>
+            <td class="num text-right <%= s.owed > 0 ? 'status-warn' : 'status-ok' %>"><strong><%= money(s.owed) %></strong></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="split-grid">
+  <section class="form-panel">
+    <h2 style="margin:0 0 14px; font-size:17px"><%= lang === 'ne' ? 'भुक्तानी दर्ता गर्नुहोस्' : 'Record Payment' %></h2>
+    <form method="post" action="/api/supplier-finance" class="form-grid">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="field span-2">
+        <label for="sp-sup"><%= t('col_supplier') %></label>
+        <select id="sp-sup" name="supplier_id" class="select" required>
+          <% summary.forEach(function (s) { %>
+            <option value="<%= s.supplier_id %>"><%= s.supplier_name %> — <%= lang === 'ne' ? 'बाँकी:' : 'Owed:' %> <%= money(s.owed) %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="field">
+        <label for="sp-date"><%= t('col_date') %></label>
+        <input id="sp-date" name="payment_date" type="date" value="<%= today %>" class="input" required>
+      </div>
+      <div class="field">
+        <label for="sp-method"><%= t('col_payment') %></label>
+        <select id="sp-method" name="payment_method" class="select">
+          <option value="bank_transfer"><%= lang === 'ne' ? 'बैंक ट्रान्सफर (1010)' : 'Bank Transfer (1010)' %></option>
+          <option value="cash"><%= lang === 'ne' ? 'नगद (1000)' : 'Cash (1000)' %></option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="sp-amount"><%= t('col_amount') %></label>
+        <input id="sp-amount" name="amount" type="number" step="0.01" min="0.01" class="input" required>
+      </div>
+      <div class="field">
+        <label for="sp-ref"><%= t('col_ref') %></label>
+        <input id="sp-ref" name="reference" type="text" maxlength="80" class="input" placeholder="Cheque / QR Ref">
+      </div>
+      <div class="field span-2">
+        <label for="sp-note"><%= t('col_notes') %></label>
+        <input id="sp-note" name="note" type="text" maxlength="250" class="input">
+      </div>
+      <div class="span-2">
+        <button type="submit" class="btn btn-primary"><%= lang === 'ne' ? 'भुक्तानी सेभ गर्नुहोस्' : 'Post Payment' %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="table-card">
+    <div style="padding:14px 16px; border-bottom:1px solid var(--border)">
+      <h2 style="margin:0; font-size:16px"><%= lang === 'ne' ? 'पछिल्ला भुक्तानीहरू' : 'Payment History' %></h2>
+    </div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th><%= lang === 'ne' ? 'रसिद नं.' : 'Payment #' %></th>
+            <th><%= t('col_supplier') %></th>
+            <th><%= t('col_date') %></th>
+            <th class="text-right"><%= t('col_amount') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (payments.length === 0) { %>
+            <tr><td colspan="4" class="empty-cell"><%= lang === 'ne' ? 'अहिलेसम्म कुनै सप्लायर भुक्तानी भएको छैन।' : 'No supplier payments recorded yet.' %></td></tr>
+          <% } else { %>
+            <% payments.forEach(function (pay) { %>
+              <tr>
+                <td class="mono"><%= pay.payment_number %></td>
+                <td>
+                  <%= pay.supplier_name %>
+                  <div class="text-muted" style="font-size:12px"><%= pay.payment_method %> <%= pay.reference ? '· ' + pay.reference : '' %></div>
+                </td>
+                <td class="mono"><%= pay.payment_date %></td>
+                <td class="num text-right"><%= money(pay.amount) %></td>
+              </tr>
+            <% }) %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<%- include('partials/footer') %>

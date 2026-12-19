@@ -1,9 +1,11 @@
 import { getSession, safeTokenEquals, userHasCap } from './auth.js';
+import { createTranslator, DEFAULT_LANG, formatMoney, normalizeLang } from './i18n.js';
 import { getCartItemCount, storeConfig } from './store.js';
 import { parseCookies, randomToken, setAppCookie } from './utils.js';
 
 export const AUTH_COOKIE = 'gshoping_sid';
 export const CART_COOKIE = 'gshoping_cart';
+export const LANG_COOKIE = 'gshoping_lang';
 
 // Ephemeral CSRF token for anonymous storefront forms (bound per cartId)
 const anonCsrfTokens = new Map();
@@ -40,20 +42,27 @@ export function attachSessionAndLocals(req, res, next) {
 
   const session = getSession(token);
   const cartId = getOrCreateCartId(req, res);
+  const lang = cookies[LANG_COOKIE] ? normalizeLang(cookies[LANG_COOKIE]) : DEFAULT_LANG;
+  const t = createTranslator(lang);
 
   req.sessionToken = token;
   req.session = session;
   req.user = session ? session.user : null;
   req.cartId = cartId;
+  req.lang = lang;
+  req.t = t;
   req.csrfToken = session ? session.csrfToken : getAnonCsrf(cartId);
 
   res.locals.storeConfig = storeConfig;
   res.locals.currentPath = req.path;
+  res.locals.currentUrl = req.originalUrl || req.path;
   res.locals.currentUser = req.user;
   res.locals.csrfToken = req.csrfToken;
+  res.locals.lang = lang;
+  res.locals.t = t;
   res.locals.cartCount = getCartItemCount(cartId);
   res.locals.hasCap = (cap) => userHasCap(req.user, cap);
-  res.locals.money = (val) => `${storeConfig.currency} ${Number(val || 0).toFixed(2)}`;
+  res.locals.money = (val) => formatMoney(val, lang);
   next();
 }
 

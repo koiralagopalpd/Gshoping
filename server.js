@@ -16,8 +16,10 @@ import {
   toggleStaffUserActive,
   userHasCap,
 } from './src/auth.js';
+import { SUPPORTED_LANGS, normalizeLang } from './src/i18n.js';
 import {
   AUTH_COOKIE,
+  LANG_COOKIE,
   attachSessionAndLocals,
   csrfProtect,
   requireCap,
@@ -25,8 +27,11 @@ import {
 import {
   HERO_IMAGE_URL,
   ONLINE_ORDER_STATUSES,
+  SHIPPING_STATUSES,
   accounts,
+  addBankStatementLine,
   addToCart,
+  assignOrderShipping,
   auditLogs,
   branches,
   brands,
@@ -34,18 +39,29 @@ import {
   checkoutCart,
   closePosSession,
   createPurchaseOrder,
+  createPurchaseReturn,
   customers,
   findProductByCode,
   getActivePosSession,
+  getBankReconciliationSummary,
   getCartView,
   getDashboardSummary,
   getLowStockItems,
+  getReturnablePosOrders,
+  getReturnablePurchaseOrders,
   getStockBalance,
   getStockOnHandReport,
   getStockValuation,
+  getSupplierPayableSummary,
   getTrialBalance,
   journalEntries,
+  listAccountingPeriods,
   listParkedPosSales,
+  listPosReturns,
+  listPurchaseReturns,
+  listShipments,
+  listShippingZones,
+  listSupplierPayments,
   listUnifiedOrders,
   markPurchaseOrderOrdered,
   openPosSession,
@@ -56,18 +72,25 @@ import {
   products,
   purchaseOrders,
   receivePurchaseOrder,
+  reconcileBankLine,
   recordAudit,
   recordStockMovement,
+  recordSupplierPayment,
   registerSessions,
   removeFromCart,
   resumeParkedPosSale,
+  returnPosSale,
   reverseStockMovement,
+  saveAccountingPeriod,
   saveCustomer,
   saveProduct,
+  saveShippingZone,
   saveSupplier,
   stockMovements,
   storeConfig,
   suppliers,
+  toggleAccountingPeriodStatus,
+  unreconcileBankLine,
   updateOnlineOrderStatus,
 } from './src/store.js';
 import {
@@ -143,9 +166,18 @@ const apiLimiter = rateLimit({
   },
 });
 
-// Session, per-visitor cart cookie, template locals, and CSRF protection
+// Session, per-visitor cart cookie, language preference, template locals, and CSRF protection
 app.use(attachSessionAndLocals);
 app.use(csrfProtect);
+
+// Language switcher (Nepali default, English optional)
+app.get('/lang/:code', (req, res) => {
+  const raw = String(req.params.code || '').toLowerCase();
+  const chosen = SUPPORTED_LANGS.includes(raw) ? normalizeLang(raw) : 'ne';
+  setAppCookie(res, LANG_COOKIE, chosen, { maxAgeSeconds: 60 * 60 * 24 * 365 });
+  const nextUrl = safeRedirectPath(req.query.next, '/');
+  return res.redirect(nextUrl);
+});
 
 // ==========================================
 // 1. AUTHENTICATION & FIRST-RUN SETUP
@@ -852,19 +884,209 @@ app.post('/api/purchases/:id/order', apiLimiter, requireCap('manage_purchases'),
 });
 
 // ==========================================
-// 7. STUBBED SECONDARY ROUTES (501 Not yet migrated)
+// 7. RETURNS, FINANCE, PERIODS, RECONCILIATION & SHIPPING
 // ==========================================
 
-const stubNotMigrated = (req, res) => {
-  res.status(501).json({ error: 'Not yet migrated' });
-};
+// POS Returns & Refunds
+app.get('/pos/returns', requireCap('use_pos'), (req, res) => {
+  res.render('pos-returns', {
+    title: req.t('title_pos_returns'),
+    returnableOrders: getReturnablePosOrders(),
+    returnsList: listPosReturns(),
+    activeSession: getActivePosSession(req.user.id),
+    result: String(req.query.result || ''),
+    errorMsg: String(req.query.error || ''),
+  });
+});
 
-app.all('/pos/returns', requireCap('use_pos'), stubNotMigrated);
-app.all('/accounting/periods', requireCap('manage_accounting'), stubNotMigrated);
-app.all('/accounting/bank-reconciliation', requireCap('manage_accounting'), stubNotMigrated);
-app.all('/supplier-finance', requireCap('manage_purchases'), stubNotMigrated);
-app.all('/purchase-returns', requireCap('manage_purchases'), stubNotMigrated);
-app.all('/shipping', requireCap('manage_orders'), stubNotMigrated);
+app.post('/api/pos/returns', apiLimiter, requireCap('use_pos'), (req, res) => {
+  const result = returnPosSale({
+    order_id: req.body.order_id,
+    product_id: req.body.product_id,
+    quantity: req.body.quantity,
+    refund_method: req.body.refund_method,
+    reason: req.body.reason,
+    actor: req.user,
+  });
+  if (result.error) {
+    return res.redirect(`/pos/returns?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/pos/returns?result=saved');
+});
+
+// Accounting Periods
+app.get('/accounting/periods', requireCap('manage_accounting'), (req, res) => {
+  res.render('accounting-periods', {
+    title: req.t('title_periods'),
+    periods: listAccountingPeriods(),
+    today: todayKathmandu(),
+    result: String(req.query.result || ''),
+    errorMsg: String(req.query.error || ''),
+  });
+});
+
+app.post('/api/accounting/periods', apiLimiter, requireCap('manage_accounting'), (req, res) => {
+  const result = saveAccountingPeriod({
+    name: req.body.name,
+    start_date: req.body.start_date,
+    end_date: req.body.end_date,
+    actor: req.user,
+  });
+  if (result.error) {
+    return res.redirect(`/accounting/periods?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/accounting/periods?result=saved');
+});
+
+app.post('/api/accounting/periods/:id/status', apiLimiter, requireCap('manage_accounting'), (req, res) => {
+  const result = toggleAccountingPeriodStatus(req.params.id, req.body.status, req.user);
+  if (result.error) {
+    return res.redirect(`/accounting/periods?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/accounting/periods?result=updated');
+});
+
+// Bank Reconciliation
+app.get('/accounting/bank-reconciliation', requireCap('manage_accounting'), (req, res) => {
+  res.render('bank-reconciliation', {
+    title: req.t('title_bank_recon'),
+    recon: getBankReconciliationSummary(),
+    today: todayKathmandu(),
+    result: String(req.query.result || ''),
+    errorMsg: String(req.query.error || ''),
+  });
+});
+
+app.post('/api/accounting/bank-reconciliation', apiLimiter, requireCap('manage_accounting'), (req, res) => {
+  const result = addBankStatementLine({
+    statement_date: req.body.statement_date,
+    reference: req.body.reference,
+    description: req.body.description,
+    amount: req.body.amount,
+    direction: req.body.direction,
+    actor: req.user,
+  });
+  if (result.error) {
+    return res.redirect(`/accounting/bank-reconciliation?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/accounting/bank-reconciliation?result=saved');
+});
+
+app.post('/api/accounting/bank-reconciliation/:id/match', apiLimiter, requireCap('manage_accounting'), (req, res) => {
+  const result = reconcileBankLine({
+    line_id: req.params.id,
+    journal_entry_id: req.body.journal_entry_id,
+    actor: req.user,
+  });
+  if (result.error) {
+    return res.redirect(`/accounting/bank-reconciliation?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/accounting/bank-reconciliation?result=matched');
+});
+
+app.post('/api/accounting/bank-reconciliation/:id/unmatch', apiLimiter, requireCap('manage_accounting'), (req, res) => {
+  const result = unreconcileBankLine(req.params.id, req.user);
+  if (result.error) {
+    return res.redirect(`/accounting/bank-reconciliation?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/accounting/bank-reconciliation?result=unmatched');
+});
+
+// Supplier Finance & Payments
+app.get('/supplier-finance', requireCap('manage_purchases'), (req, res) => {
+  res.render('supplier-finance', {
+    title: req.t('title_supplier_finance'),
+    summary: getSupplierPayableSummary(),
+    payments: listSupplierPayments(),
+    today: todayKathmandu(),
+    result: String(req.query.result || ''),
+    errorMsg: String(req.query.error || ''),
+  });
+});
+
+app.post('/api/supplier-finance', apiLimiter, requireCap('manage_purchases'), (req, res) => {
+  const result = recordSupplierPayment({
+    supplier_id: req.body.supplier_id,
+    payment_date: req.body.payment_date,
+    payment_method: req.body.payment_method,
+    amount: req.body.amount,
+    reference: req.body.reference,
+    note: req.body.note,
+    actor: req.user,
+  });
+  if (result.error) {
+    return res.redirect(`/supplier-finance?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/supplier-finance?result=saved');
+});
+
+// Purchase Returns
+app.get('/purchase-returns', requireCap('manage_purchases'), (req, res) => {
+  res.render('purchase-returns', {
+    title: req.t('title_purchase_returns'),
+    returnableOrders: getReturnablePurchaseOrders(),
+    returnsList: listPurchaseReturns(),
+    today: todayKathmandu(),
+    result: String(req.query.result || ''),
+    errorMsg: String(req.query.error || ''),
+  });
+});
+
+app.post('/api/purchase-returns', apiLimiter, requireCap('manage_purchases'), (req, res) => {
+  const result = createPurchaseReturn({
+    purchase_order_id: req.body.purchase_order_id,
+    product_id: req.body.product_id,
+    quantity: req.body.quantity,
+    return_date: req.body.return_date,
+    reason: req.body.reason,
+    actor: req.user,
+  });
+  if (result.error) {
+    return res.redirect(`/purchase-returns?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/purchase-returns?result=saved');
+});
+
+// Shipping & Delivery Tracking
+app.get('/shipping', requireCap('manage_orders'), (req, res) => {
+  res.render('shipping', {
+    title: req.t('title_shipping'),
+    zones: listShippingZones(),
+    shipments: listShipments(),
+    shippingStatuses: SHIPPING_STATUSES,
+    result: String(req.query.result || ''),
+    errorMsg: String(req.query.error || ''),
+  });
+});
+
+app.post('/api/shipping/zones', apiLimiter, requireCap('manage_orders'), (req, res) => {
+  const result = saveShippingZone({
+    name: req.body.name,
+    fee: req.body.fee,
+    estimated_days: req.body.estimated_days,
+    is_active: 1,
+    actor: req.user,
+  });
+  if (result.error) {
+    return res.redirect(`/shipping?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/shipping?result=zone_saved');
+});
+
+app.post('/api/shipping/assign', apiLimiter, requireCap('manage_orders'), (req, res) => {
+  const result = assignOrderShipping({
+    order_id: req.body.order_id,
+    zone_id: req.body.zone_id,
+    courier_name: req.body.courier_name,
+    tracking_number: req.body.tracking_number,
+    shipping_status: req.body.shipping_status,
+    actor: req.user,
+  });
+  if (result.error) {
+    return res.redirect(`/shipping?result=error&error=${encodeURIComponent(result.error)}`);
+  }
+  res.redirect('/shipping?result=updated');
+});
 
 // ==========================================
 // 8. 404 & GLOBAL ERROR HANDLERS

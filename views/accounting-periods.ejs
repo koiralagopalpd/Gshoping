@@ -1,0 +1,90 @@
+<%- include('partials/header') %>
+
+<div class="page-head">
+  <div>
+    <h1><%= lang === 'ne' ? 'लेखा अवधि व्यवस्थापन' : 'Accounting Periods' %></h1>
+    <p><%= lang === 'ne' ? 'बन्द गरिएको अवधिमा कुनै पनि नयाँ जर्नल वा बिक्री पोस्ट हुन पाउँदैन।' : 'Closed fiscal periods lock past dates against accidental journal entries or ledger edits.' %></p>
+  </div>
+  <a class="btn btn-sm" href="/accounting"><%= lang === 'ne' ? '← लेखामा फर्कनुहोस्' : '← Back to Accounting' %></a>
+</div>
+
+<% if (result === 'saved') { %>
+  <div class="notice notice-success"><p><%= lang === 'ne' ? 'नयाँ लेखा अवधि थपियो।' : 'Accounting period created.' %></p></div>
+<% } else if (result === 'updated') { %>
+  <div class="notice notice-success"><p><%= lang === 'ne' ? 'अवधिको अवस्था अद्यावधिक गरियो।' : 'Period status updated.' %></p></div>
+<% } else if (result === 'error' && errorMsg) { %>
+  <div class="notice notice-error"><p><%= errorMsg %></p></div>
+<% } %>
+
+<div class="split-grid">
+  <section class="form-panel">
+    <h2 style="margin:0 0 14px; font-size:17px"><%= lang === 'ne' ? 'नयाँ अवधि बनाउनुहोस्' : 'Create Fiscal Period' %></h2>
+    <form method="post" action="/api/accounting/periods" class="form-grid">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="field span-2">
+        <label for="per-name"><%= lang === 'ne' ? 'अवधिको नाम' : 'Period Name' %></label>
+        <input id="per-name" name="name" type="text" maxlength="120" class="input" placeholder="<%= lang === 'ne' ? 'उदाहरण: FY 2027-01 (माघ)' : 'e.g. FY 2027-01 (January)' %>" required>
+      </div>
+      <div class="field">
+        <label for="per-start"><%= lang === 'ne' ? 'सुरु मिति' : 'Start Date' %></label>
+        <input id="per-start" name="start_date" type="date" value="<%= today %>" class="input" required>
+      </div>
+      <div class="field">
+        <label for="per-end"><%= lang === 'ne' ? 'अन्तिम मिति' : 'End Date' %></label>
+        <input id="per-end" name="end_date" type="date" value="<%= today %>" class="input" required>
+      </div>
+      <div class="span-2">
+        <button type="submit" class="btn btn-primary"><%= t('btn_save') %></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="table-card">
+    <div style="padding:14px 16px; border-bottom:1px solid var(--border)">
+      <h2 style="margin:0; font-size:16px"><%= lang === 'ne' ? 'सबै लेखा अवधिहरू' : 'All Fiscal Periods' %></h2>
+    </div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th><%= lang === 'ne' ? 'नाम' : 'Name' %></th>
+            <th><%= lang === 'ne' ? 'अवधि' : 'Date Range' %></th>
+            <th><%= t('col_status') %></th>
+            <th class="text-right"><%= t('col_action') %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% periods.forEach(function (p) { %>
+            <tr>
+              <td>
+                <strong><%= p.name %></strong>
+                <% if (p.closed_at) { %>
+                  <div class="text-muted" style="font-size:12px"><%= lang === 'ne' ? 'बन्द गर्ने:' : 'Closed by:' %> <%= p.closed_by %> · <%= p.closed_at.slice(0, 16) %></div>
+                <% } %>
+              </td>
+              <td class="mono"><%= p.start_date %> → <%= p.end_date %></td>
+              <td>
+                <% if (p.status === 'open') { %>
+                  <span class="status-text status-ok"><%= lang === 'ne' ? 'खुला' : 'Open' %></span>
+                <% } else { %>
+                  <span class="status-text status-danger"><%= lang === 'ne' ? 'बन्द' : 'Closed' %></span>
+                <% } %>
+              </td>
+              <td class="text-right">
+                <form method="post" action="/api/accounting/periods/<%= p.id %>/status" style="margin:0">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <input type="hidden" name="status" value="<%= p.status === 'open' ? 'closed' : 'open' %>">
+                  <button type="submit" class="btn btn-sm <%= p.status === 'open' ? 'btn-danger' : '' %>">
+                    <%= p.status === 'open' ? (lang === 'ne' ? 'अवधि बन्द गर्नुहोस्' : 'Close Period') : (lang === 'ne' ? 'पुनः खोल्नुहोस्' : 'Reopen') %>
+                  </button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<%- include('partials/footer') %>

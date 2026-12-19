@@ -1,0 +1,124 @@
+<%- include('partials/header') %>
+
+<div class="page-head">
+  <div>
+    <h1><%= lang === 'ne' ? 'POS बिक्री फिर्ता र रिफन्ड' : 'POS Returns & Refunds' %></h1>
+    <p><%= lang === 'ne' ? 'फिर्ता भएको सामानको स्टक स्वतः जोडिन्छ र लेखा तथा रजिस्टर नगद अद्यावधिक हुन्छ।' : 'Returned items automatically restock inventory, post balanced refund journals, and update open cash drawers.' %></p>
+  </div>
+  <a class="btn btn-sm" href="/pos"><%= lang === 'ne' ? '← POS मा फर्कनुहोस्' : '← Back to POS' %></a>
+</div>
+
+<% if (result === 'saved') { %>
+  <div class="notice notice-success"><p><%= lang === 'ne' ? 'बिक्री फिर्ता सफलतापूर्वक दर्ता भयो र स्टक अद्यावधिक गरियो।' : 'POS return recorded, stock restored, and accounting entry posted.' %></p></div>
+<% } else if (result === 'error' && errorMsg) { %>
+  <div class="notice notice-error"><p><%= errorMsg %></p></div>
+<% } %>
+
+<div class="split-grid">
+  <section class="form-panel">
+    <h2 style="margin:0 0 14px; font-size:17px"><%= lang === 'ne' ? 'नयाँ बिक्री फिर्ता दर्ता गर्नुहोस्' : 'Process a Sale Return' %></h2>
+    <% if (returnableOrders.length === 0) { %>
+      <p class="text-muted" style="margin:0"><%= lang === 'ne' ? 'अहिले फिर्ता गर्न मिल्ने कुनै POS बिक्री छैन। पहिले POS काउन्टरबाट बिक्री गर्नुहोस्।' : 'No returnable POS sales yet. Complete a sale at the POS counter first.' %></p>
+    <% } else { %>
+      <form method="post" action="/api/pos/returns" class="form-grid" id="gs-pos-return-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="field span-2">
+          <label for="ret-order"><%= lang === 'ne' ? 'POS बिल नम्बर' : 'POS Receipt Order' %></label>
+          <select id="ret-order" name="order_id" class="select" required>
+            <% returnableOrders.forEach(function (o) { %>
+              <option value="<%= o.id %>"><%= o.order_number %> · <%= money(o.total) %> (<%= o.created_at.slice(0, 16) %>)</option>
+            <% }) %>
+          </select>
+        </div>
+
+        <div class="field span-2">
+          <label for="ret-product"><%= lang === 'ne' ? 'फिर्ता हुने सामान' : 'Item to Return' %></label>
+          <select id="ret-product" name="product_id" class="select" required></select>
+        </div>
+
+        <div class="field">
+          <label for="ret-qty"><%= lang === 'ne' ? 'परिमाण' : 'Quantity' %></label>
+          <input id="ret-qty" name="quantity" type="number" step="0.001" min="0.001" value="1" class="input" required>
+        </div>
+
+        <div class="field">
+          <label for="ret-method"><%= lang === 'ne' ? 'रिफन्ड माध्यम' : 'Refund Method' %></label>
+          <select id="ret-method" name="refund_method" class="select">
+            <option value="cash"><%= lang === 'ne' ? 'नगद (Cash)' : 'Cash' %></option>
+            <option value="bank_transfer"><%= lang === 'ne' ? 'बैंक ट्रान्सफर / QR' : 'Bank Transfer / QR' %></option>
+            <option value="card"><%= lang === 'ne' ? 'कार्ड (Card)' : 'Card' %></option>
+            <option value="other"><%= lang === 'ne' ? 'अन्य' : 'Other' %></option>
+          </select>
+        </div>
+
+        <div class="field span-2">
+          <label for="ret-reason"><%= lang === 'ne' ? 'फिर्ताको कारण' : 'Return Reason' %></label>
+          <input id="ret-reason" name="reason" type="text" maxlength="300" class="input" placeholder="<%= lang === 'ne' ? 'उदाहरण: बिग्रिएको प्याक, साइज नमिलेको' : 'e.g. Damaged pack, wrong item' %>" required>
+        </div>
+
+        <div class="span-2">
+          <button type="submit" class="btn btn-primary"><%= lang === 'ne' ? 'फिर्ता र रिफन्ड निश्चित गर्नुहोस्' : 'Confirm Return & Refund' %></button>
+        </div>
+      </form>
+      <script>
+        (function () {
+          const orders = <%- JSON.stringify(returnableOrders).replace(/</g, '\\u003c') %>;
+          const orderSel = document.getElementById('ret-order');
+          const prodSel = document.getElementById('ret-product');
+          function populateItems() {
+            const found = orders.find(function (o) { return String(o.id) === String(orderSel.value); });
+            prodSel.innerHTML = '';
+            if (!found) return;
+            found.items.forEach(function (it) {
+              const opt = document.createElement('option');
+              opt.value = String(it.product_id);
+              opt.textContent = it.name + ' (' + (<%= JSON.stringify(lang === 'ne' ? 'बाँकी फिर्ता: ' : 'Returnable: ') %>) + it.remaining_qty + ')';
+              prodSel.appendChild(opt);
+            });
+          }
+          orderSel.addEventListener('change', populateItems);
+          populateItems();
+        })();
+      </script>
+    <% } %>
+  </section>
+
+  <section class="table-card">
+    <div style="padding:14px 16px; border-bottom:1px solid var(--border)">
+      <h2 style="margin:0; font-size:16px"><%= lang === 'ne' ? 'फिर्ता इतिहास' : 'Return History' %></h2>
+    </div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th><%= lang === 'ne' ? 'फिर्ता नं.' : 'Return #' %></th>
+            <th><%= lang === 'ne' ? 'बिल नं.' : 'Order #' %></th>
+            <th><%= lang === 'ne' ? 'सामान' : 'Items' %></th>
+            <th><%= lang === 'ne' ? 'माध्यम' : 'Method' %></th>
+            <th class="text-right"><%= lang === 'ne' ? 'रकम' : 'Refund' %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (returnsList.length === 0) { %>
+            <tr><td colspan="5" class="empty-cell"><%= lang === 'ne' ? 'अहिलेसम्म कुनै बिक्री फिर्ता भएको छैन।' : 'No POS returns recorded yet.' %></td></tr>
+          <% } else { %>
+            <% returnsList.forEach(function (r) { %>
+              <tr>
+                <td class="mono"><%= r.return_number %></td>
+                <td class="mono"><%= r.order_number %></td>
+                <td>
+                  <%= r.items.map(function (i) { return i.name + ' × ' + i.quantity; }).join(', ') %>
+                  <div class="text-muted" style="font-size:12px"><%= r.reason %></div>
+                </td>
+                <td><%= r.refund_method %></td>
+                <td class="num text-right"><%= money(r.total_refund) %></td>
+              </tr>
+            <% }) %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<%- include('partials/footer') %>

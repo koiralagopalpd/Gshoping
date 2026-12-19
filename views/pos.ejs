@@ -1,10 +1,13 @@
 <%- include('partials/header') %>
 <div class="page-head">
   <div>
-    <h1>Point of Sale</h1>
-    <p>Scan a barcode, search SKU, or tap a product tile to ring up counter sales. Stock and ledger update together.</p>
+    <h1><%= t('title_pos') %></h1>
+    <p><%= lang === 'ne' ? 'बारकोड स्क्यान गर्नुहोस्, SKU खोज्नुहोस् वा सामानमा थिचेर छिटो बिल काट्नुहोस्।' : 'Scan a barcode, search SKU, or tap a product tile to ring up counter sales. Stock and ledger update together.' %></p>
   </div>
-  <a class="btn" href="/admin/orders">View Orders</a>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn" href="/pos/returns"><%= t('sb_pos_returns') %></a>
+    <a class="btn" href="/admin/orders"><%= t('sb_orders') %></a>
+  </div>
 </div>
 
 <section class="pos-register" aria-label="Cash register session">
@@ -195,7 +198,7 @@
       removeCell.append(remove);
       row.append(name,qtyCell,price,total,removeCell);lines.append(row);
     });
-    subtotal.textContent='NPR '+money(sum);
+    subtotal.textContent='<%= lang === 'ne' ? 'रु ' : 'NPR ' %>'+money(sum);
   }
   function addProduct(product){
     const key=product.product_id+':'+product.variation_id;
